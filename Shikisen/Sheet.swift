@@ -239,6 +239,7 @@ struct AnimationOption: Hashable {
     var beatRange = Music.defaultBeatRange
     var loopDurBeat: Rational = 0
     var tempo = Music.defaultTempo
+    var frameRate: Rational = 60
     var previousNext = PreviousNext.none
     var keyBeats = [Rational]()
     var timelineY = Sheet.timelineY
@@ -249,6 +250,7 @@ extension AnimationOption: Protobuf {
         beatRange = (try? RationalRange(pb.beatRange).value) ?? Music.defaultBeatRange
         loopDurBeat = (try? Rational(pb.loopDurBeat)) ?? 0
         tempo = (try? Rational(pb.tempo))?.clipped(Music.tempoRange) ?? Music.defaultTempo
+        frameRate = (try? Rational(pb.frameRate))?.clipped(min: 1, max: 1000) ?? 60
         previousNext = (try? .init(pb.previousNext)) ?? .none
         keyBeats = pb.keyBeats.compactMap { try? Rational($0) }
         timelineY = pb.timelineY
@@ -259,6 +261,7 @@ extension AnimationOption: Protobuf {
             $0.beatRange = RationalRange(value: beatRange).pb
             $0.loopDurBeat = loopDurBeat.pb
             $0.tempo = tempo.pb
+            $0.frameRate = frameRate.pb
             $0.previousNext = previousNext.pb
             $0.keyBeats = keyBeats.map { $0.pb }
             $0.timelineY = timelineY
@@ -285,6 +288,7 @@ struct Animation: Hashable {
     var beatRange = Music.defaultBeatRange
     var loopDurBeat: Rational = 0
     var tempo = Music.defaultTempo
+    var frameRate: Rational = 60
     var previousNext = PreviousNext.none
     var keyBeats = [Rational]()
     var timelineY = Sheet.timelineY
@@ -321,6 +325,7 @@ extension Animation: Protobuf {
         beatRange = (try? RationalRange(pb.beatRange).value) ?? Music.defaultBeatRange
         loopDurBeat = (try? Rational(pb.loopDurBeat)) ?? 0
         tempo = (try? Rational(pb.tempo))?.clipped(Music.tempoRange) ?? Music.defaultTempo
+        frameRate = (try? Rational(pb.frameRate))?.clipped(min: 1, max: 1000) ?? 60
         previousNext = (try? .init(pb.previousNext)) ?? .none
         keyBeats = pb.keyBeats.compactMap { try? Rational($0) }
         timelineY = pb.timelineY.clipped(min: Sheet.timelineY,
@@ -335,6 +340,7 @@ extension Animation: Protobuf {
             $0.beatRange = RationalRange(value: beatRange).pb
             $0.loopDurBeat = loopDurBeat.pb
             $0.tempo = tempo.pb
+            $0.frameRate = frameRate.pb
             $0.previousNext = previousNext.pb
             $0.keyBeats = keyBeats.map { $0.pb }
             $0.timelineY = timelineY
@@ -757,11 +763,66 @@ extension Animation: BeatRangeType {
             minusStr + String(format: "%02d.%02d", iPart, idPart)
         }
     }
+    
+    static func tempoAndFrameRates() -> [(tempo: Rational, frameRate: Rational)] {
+        func tempoAndFrameRate(fps: Rational, k: Int) -> (tempo: Rational,
+                                                          frameRate: Rational) {
+            (Rational(60, k) * fps, fps)
+        }
+        return (((1 ... 48).map { tempoAndFrameRate(fps: 24, k: $0) }
+                + (1 ... 120).map { tempoAndFrameRate(fps: 60, k: $0) })
+        .filter { fpbPrime(fromTempo: $0.tempo, frameRate: $0.frameRate) != nil }
+                + (1 ..< 400).map { (Rational($0), 60) })
+        .sorted { $0.tempo < $1.tempo }
+    }
+    static func tempoName(withTempo tempo: Rational) -> String {
+        Double(tempo).string(digitsCount: 2) + " bpm"
+    }
+    static func fpbPrime(fromTempo tempo: Rational,
+                         frameRate: Rational) -> (two: Int, three: Int, fpb: Int)? {
+        let v = 60 * frameRate / tempo
+        guard v.isInteger else { return nil }
+        var i = v.integralPart, two = 0, three = 0
+        for _ in 7.range {
+            if i % 2 != 0 { break }
+            i /= 2
+            two += 1
+        }
+        if i % 3 == 0 {
+            three += 1
+        }
+        return (two, three, 2 ** two * 3 ** three)
+    }
+    var fpb: Int? {
+        Self.fpbPrime(fromTempo: tempo, frameRate: frameRate)?.fpb
+    }
+    var snappableFPB: Int? {
+        guard frameRate != 60 else { return nil }
+        let v = 60 * frameRate / tempo
+        if v.isInteger {
+            let i = v.integralPart
+            if i > 0 {
+                return i
+            }
+        }
+        return nil
+    }
+    var snappableFPBInterval: Rational? {
+        if let fpb = snappableFPB {
+            .init(1, fpb)
+        } else {
+            nil
+        }
+    }
+    static func frameRate(with frameRates: [Rational]) -> Int {
+        Int.lcd(Array(Set(frameRates.map { Int($0) }))).clipped(min: 1, max: 60)
+    }
 }
 extension Animation {
     var option: AnimationOption {
         get {
-            .init(beatRange: beatRange, loopDurBeat: loopDurBeat, tempo: tempo,
+            .init(beatRange: beatRange, loopDurBeat: loopDurBeat,
+                  tempo: tempo, frameRate: frameRate,
                   previousNext: previousNext, keyBeats: keyBeats,
                   timelineY: timelineY, isEnabled: isEnabled)
         }
@@ -769,6 +830,7 @@ extension Animation {
             beatRange = newValue.beatRange
             loopDurBeat = newValue.loopDurBeat
             tempo = newValue.tempo
+            frameRate = newValue.frameRate
             previousNext = newValue.previousNext
             keyBeats = newValue.keyBeats
             timelineY = newValue.timelineY
@@ -995,7 +1057,6 @@ struct Sheet: Hashable {
     var score = Score()
     var texts = [Text]()
     var contents = [Content]()
-    var borders = [Border]()
     var mainFrame = Sheet.defaultBounds
     var backgroundUUColor = Sheet.defalutBackgroundUUColor
     var selection = SheetSelection.empty
@@ -1011,7 +1072,6 @@ extension Sheet: Protobuf {
         score = (try? .init(pb.score)) ?? .init()
         texts = pb.texts.compactMap { try? Text($0) }
         contents = pb.contents.compactMap { try? .init($0) }
-        borders = pb.borders.compactMap { try? Border($0) }
         let mainFrame = (try? Rect(pb.mainFrame)) ?? Sheet.defaultBounds
         self.mainFrame = mainFrame.isEmpty ? Sheet.defaultBounds : mainFrame
         backgroundUUColor = (try? UUColor(pb.backgroundUucolor))
@@ -1029,7 +1089,6 @@ extension Sheet: Protobuf {
             $0.score = score.pb
             $0.texts = texts.map { $0.pb }
             $0.contents = contents.map { $0.pb }
-            $0.borders = borders.map { $0.pb }
             if mainFrame != Sheet.defaultBounds { $0.mainFrame = mainFrame.pb }
             $0.backgroundUucolor = backgroundUUColor.pb
             $0.selection = selection.pb
@@ -1157,75 +1216,6 @@ extension Sheet {
         || texts.contains { $0.timeOption != nil }
     }
     
-    static func frameRate(from sheets: [Sheet]) -> Int {
-        let qs = sheets
-            .flatMap { sheet in
-                if sheet.isEnabledAnimation {
-                    sheet.animation.keyframes.count.range
-                        .map { sheet.animation.rendableKeyframeDurSec(at: $0).q }
-                        .filter { $0 != 0 }
-                } else {
-                    sheet.captions.flatMap { [$0.secRange.start.q, $0.secRange.length.q] }
-                        .filter { $0 != 0 }
-                }
-        }
-        if !qs.isEmpty {
-            let frameRate = Int.lcd(qs)
-            return frameRate <= 60 ? frameRate : 60
-        }
-        return 60
-    }
-    static func standardFrameRate(from sheets: [Sheet]) -> Int {
-        let frameRate = frameRate(from: sheets)
-        return [24, 25, 30, 48, 50, 60].first(where: { $0 % frameRate == 0 }) ?? 60
-    }
-    
-    static func temposFromStandardFrameRate() -> [Rational] {
-        func tempo(fps: Int, k: Int) -> Rational {
-            Rational(60 * fps, k)
-        }
-        return Set((1 ... 48).map { tempo(fps: 24, k: $0) }
-                   + (1 ... 50).map { tempo(fps: 25, k: $0) }
-                   + (1 ... 60).map { tempo(fps: 30, k: $0) }
-                   + (1 ... 96).map { tempo(fps: 48, k: $0) }
-                   + (1 ... 100).map { tempo(fps: 50, k: $0) }
-                   + (1 ... 120).map { tempo(fps: 60, k: $0) }).sorted()
-            .filter { fpb(fromTempo: $0) != nil }
-    }
-    static func tempoNameFromStandardFrameRate(withTempo tempo: Rational) -> String {
-        let fpbName = if let fpb = fpb(fromTempo: tempo) {
-            fpb % 3 != 0 ? " (\(fpb) fpb)" : " (\(fpb / 3) * 3 fpb)"
-        } else {
-            ""
-        }
-        return Double(tempo).string(digitsCount: 2) + " bpm" + fpbName
-    }
-    static func fpbPrime(fromTempo tempo: Rational, fps: Int) -> (two: Int, three: Int)? {
-        let v = Rational(60 * fps) / tempo
-        guard v.isInteger else { return nil }
-        var i = v.integralPart, two = 0, three = 0
-        for _ in 7.range {
-            if i % 2 != 0 { break }
-            i /= 2
-            two += 1
-        }
-        if i % 3 == 0 {
-            three += 1
-        }
-        return (two, three)
-    }
-    static func fpb(fromTempo tempo: Rational) -> Int? {
-        let fpb48 = fpbPrime(fromTempo: tempo, fps: 48)
-        let fpb50 = fpbPrime(fromTempo: tempo, fps: 50)
-        let fpb60 = fpbPrime(fromTempo: tempo, fps: 60)
-        if let (two, three) = [fpb48, fpb50, fpb60]
-            .compactMap({ $0 }).max(by: { $0.two < $1.two }) {
-            return 2 ** two * 3 ** three
-        } else {
-            return nil
-        }
-    }
-    
     var mainLineUUColor: UUColor? {
         picture.lines.reduce(into: [UUColor: Int]()) {
             if let i = $0[$1.uuColor] {
@@ -1236,35 +1226,8 @@ extension Sheet {
         }.max { $0.value < $1.value }?.key
     }
     
-    func boundsTuple(at p: Point,
-                     in bounds: Rect) -> (bounds: Rect, isAll: Bool) {
-        guard !borders.isEmpty || mainFrame != Sheet.defaultBounds else { return (bounds, true) }
-        guard !borders.isEmpty else { return (mainFrame, false) }
-        var aabb = AABB(bounds)
-        
-        let mainBorders = mainFrame != Sheet.defaultBounds ?
-        [Border(location: mainFrame.minX, .vertical),
-         Border(location: mainFrame.maxX, .vertical),
-         Border(location: mainFrame.minY, .horizontal),
-         Border(location: mainFrame.maxY, .horizontal)] : []
-        
-        (borders + mainBorders).forEach {
-            switch $0.orientation {
-            case .horizontal:
-                if p.y > $0.location && aabb.minY < $0.location {
-                    aabb.yRange.lowerBound = $0.location
-                } else if p.y < $0.location && aabb.maxY > $0.location {
-                    aabb.yRange.upperBound = $0.location
-                }
-            case .vertical:
-                if p.x > $0.location && aabb.minX < $0.location {
-                    aabb.xRange.lowerBound = $0.location
-                } else if p.x < $0.location && aabb.maxX > $0.location {
-                    aabb.xRange.upperBound = $0.location
-                }
-            }
-        }
-        return (aabb.rect, false)
+    func boundsTuple(at p: Point, in bounds: Rect) -> (bounds: Rect, isAll: Bool) {
+        mainFrame != Sheet.defaultBounds ? (mainFrame, false) : (bounds, true)
     }
     
     static func clipped(_ lines: [Line], in bounds: Rect,
@@ -1383,21 +1346,21 @@ extension Sheet {
         return str
     }
     
-    func node(isBorder: Bool, isBackground: Bool = true,
+    func node(isBackground: Bool = true,
               pose: Pose = .init(),
               in bounds: Rect) -> CPUNode {
-        node(isBorder: isBorder, picture: picture, draftPicture: draftPicture,
+        node(picture: picture, draftPicture: draftPicture,
              isBackground: isBackground,
              pose: pose,
              in: bounds)
     }
     
-    func node(isBorder: Bool, atKeyframe ki: Int?,
+    func node(atKeyframe ki: Int?,
               isBackground: Bool = true,
               pose: Pose = .init(),
               in bounds: Rect) -> CPUNode {
         let k = ki != nil ? animation.keyframes[ki!] : nil
-        return node(isBorder: isBorder, captionNodes: [],
+        return node(captionNodes: [],
                     picture: k?.picture ?? .init(), draftPicture: k?.draftPicture ?? .init(),
                     isBackground: isBackground,
                     pose: pose,
@@ -1418,13 +1381,13 @@ extension Sheet {
         }
         
         let k = animation.keyframe(atRootBeat: rootBeat)
-        return node(isBorder: isBorder, captionNodes: captionNodes,
+        return node(captionNodes: captionNodes,
                     picture: k?.picture ?? .init(), draftPicture: k?.draftPicture ?? .init(),
                     isBackground: isBackground,
                     pose: pose,
                     in: bounds)
     }
-    func node(isBorder: Bool, captionNodes: [CPUNode] = [],
+    func node(captionNodes: [CPUNode] = [],
               picture: Picture, draftPicture: Picture,
               isBackground: Bool,
               pose: Pose = .init(),
@@ -1432,7 +1395,6 @@ extension Sheet {
         let lineNodes = picture.lines.map { $0.cpuNode }
         let planeNodes = picture.planes.map { $0.cpuNode }
         let textNodes = texts.map { $0.cpuNode }
-        let borderNodes = isBorder ? borders.map { $0.cpuNode(with: bounds) } : []
         
         let draftPlaneNodes: [CPUNode] = if !draftPicture.planes.isEmpty {
             draftPicture.planes.map {
@@ -1454,7 +1416,7 @@ extension Sheet {
         
         let children0 = draftPlaneNodes + draftLineNodes
         let children1 = planeNodes + lineNodes
-        let children2 = textNodes + borderNodes + captionNodes
+        let children2 = textNodes + captionNodes
         if isBackground {
             return .init(children: children0 + children1 + children2,
                          pose: pose,
@@ -2338,9 +2300,6 @@ enum SheetUndoItem: UndoItem {
     case removeContents(contentIs: [Int])
     case replaceContents(_ civs: [IndexValue<Content>])
     
-    case insertBorders(_ borderIndexValues: [IndexValue<Border>])
-    case removeBorders(borderIs: [Int])
-    
     case setAnimationOption(_ option: AnimationOption)
     case setScoreOption(_ option: ScoreOption)
     case setSheetOption(_ option: SheetOption)
@@ -2411,10 +2370,6 @@ extension SheetUndoItem: Protobuf {
             self = .replaceString(try .init(textValue))
         case .changedColors(let colorUndoValue):
             self = .changedColors(try .init(colorUndoValue))
-        case .insertBorders(let borders):
-            self = .insertBorders(try .init(borders))
-        case .removeBorders(let borderIs):
-            self = .removeBorders(borderIs: try [Int](borderIs))
         case .insertKeyframes(let pivs):
             self = .insertKeyframes(try .init(pivs))
         case .removeKeyframes(let kis):
@@ -2534,10 +2489,6 @@ extension SheetUndoItem: Protobuf {
                 $0.value = .replaceString(textValue.pb)
             case .changedColors(let colorUndoValue):
                 $0.value = .changedColors(colorUndoValue.pb)
-            case .insertBorders(let borders):
-                $0.value = .insertBorders(borders.pb)
-            case .removeBorders(let borderIs):
-                $0.value = .removeBorders(borderIs.pb)
             case .insertKeyframes(let pivs):
                 $0.value = .insertKeyframes(pivs.pb)
             case .removeKeyframes(let indexes):
@@ -2726,10 +2677,6 @@ extension Sheet: HisotryOwner {
             canSet(tviv)
         case .changedColors(let cv):
             canSet(cv)
-        case .insertBorders(let bivs):
-            canInsert(bivs, in: borders)
-        case .removeBorders(let bis):
-            canRemove(bis, in: borders)
         case .insertKeyframes(let kivs):
             canInsert(kivs, in: animation.keyframes)
         case .removeKeyframes(let kis):
@@ -2889,10 +2836,6 @@ extension Sheet: HisotryOwner {
             .replaceString(currentTextValueIndexValue(tviv))
         case .changedColors(let cv):
             .changedColors(currentColorValue(from: cv))
-        case .insertBorders(let bivs):
-            .removeBorders(borderIs: bivs.map { $0.index })
-        case .removeBorders(let bis):
-            .insertBorders(bis.map { .init(borders[$0], at: $0) })
         case .insertKeyframes(let kivs):
             .removeKeyframes(kivs.map { $0.index })
         case .removeKeyframes(let kis):

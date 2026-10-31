@@ -1549,6 +1549,15 @@ nonisolated struct PBAnimationOption: Sendable {
   /// Clears the value of `tempo`. Subsequent reads from it will return its default value.
   mutating func clearTempo() {self._tempo = nil}
 
+  var frameRate: PBRational {
+    get {_frameRate ?? PBRational()}
+    set {_frameRate = newValue}
+  }
+  /// Returns true if `frameRate` has been explicitly set.
+  var hasFrameRate: Bool {self._frameRate != nil}
+  /// Clears the value of `frameRate`. Subsequent reads from it will return its default value.
+  mutating func clearFrameRate() {self._frameRate = nil}
+
   var previousNext: PBPreviousNext = .off
 
   var keyBeats: [PBRational] = []
@@ -1564,69 +1573,94 @@ nonisolated struct PBAnimationOption: Sendable {
   fileprivate var _beatRange: PBRationalRange? = nil
   fileprivate var _loopDurBeat: PBRational? = nil
   fileprivate var _tempo: PBRational? = nil
+  fileprivate var _frameRate: PBRational? = nil
 }
 
-nonisolated struct PBAnimation: Sendable {
+nonisolated struct PBAnimation: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  var keyframes: [PBKeyframe] = []
+  var keyframes: [PBKeyframe] {
+    get {_storage._keyframes}
+    set {_uniqueStorage()._keyframes = newValue}
+  }
 
   var rootBeat: PBRational {
-    get {_rootBeat ?? PBRational()}
-    set {_rootBeat = newValue}
+    get {_storage._rootBeat ?? PBRational()}
+    set {_uniqueStorage()._rootBeat = newValue}
   }
   /// Returns true if `rootBeat` has been explicitly set.
-  var hasRootBeat: Bool {self._rootBeat != nil}
+  var hasRootBeat: Bool {_storage._rootBeat != nil}
   /// Clears the value of `rootBeat`. Subsequent reads from it will return its default value.
-  mutating func clearRootBeat() {self._rootBeat = nil}
+  mutating func clearRootBeat() {_uniqueStorage()._rootBeat = nil}
 
   var beatRange: PBRationalRange {
-    get {_beatRange ?? PBRationalRange()}
-    set {_beatRange = newValue}
+    get {_storage._beatRange ?? PBRationalRange()}
+    set {_uniqueStorage()._beatRange = newValue}
   }
   /// Returns true if `beatRange` has been explicitly set.
-  var hasBeatRange: Bool {self._beatRange != nil}
+  var hasBeatRange: Bool {_storage._beatRange != nil}
   /// Clears the value of `beatRange`. Subsequent reads from it will return its default value.
-  mutating func clearBeatRange() {self._beatRange = nil}
+  mutating func clearBeatRange() {_uniqueStorage()._beatRange = nil}
 
   var loopDurBeat: PBRational {
-    get {_loopDurBeat ?? PBRational()}
-    set {_loopDurBeat = newValue}
+    get {_storage._loopDurBeat ?? PBRational()}
+    set {_uniqueStorage()._loopDurBeat = newValue}
   }
   /// Returns true if `loopDurBeat` has been explicitly set.
-  var hasLoopDurBeat: Bool {self._loopDurBeat != nil}
+  var hasLoopDurBeat: Bool {_storage._loopDurBeat != nil}
   /// Clears the value of `loopDurBeat`. Subsequent reads from it will return its default value.
-  mutating func clearLoopDurBeat() {self._loopDurBeat = nil}
+  mutating func clearLoopDurBeat() {_uniqueStorage()._loopDurBeat = nil}
 
   var tempo: PBRational {
-    get {_tempo ?? PBRational()}
-    set {_tempo = newValue}
+    get {_storage._tempo ?? PBRational()}
+    set {_uniqueStorage()._tempo = newValue}
   }
   /// Returns true if `tempo` has been explicitly set.
-  var hasTempo: Bool {self._tempo != nil}
+  var hasTempo: Bool {_storage._tempo != nil}
   /// Clears the value of `tempo`. Subsequent reads from it will return its default value.
-  mutating func clearTempo() {self._tempo = nil}
+  mutating func clearTempo() {_uniqueStorage()._tempo = nil}
 
-  var previousNext: PBPreviousNext = .off
+  var frameRate: PBRational {
+    get {_storage._frameRate ?? PBRational()}
+    set {_uniqueStorage()._frameRate = newValue}
+  }
+  /// Returns true if `frameRate` has been explicitly set.
+  var hasFrameRate: Bool {_storage._frameRate != nil}
+  /// Clears the value of `frameRate`. Subsequent reads from it will return its default value.
+  mutating func clearFrameRate() {_uniqueStorage()._frameRate = nil}
 
-  var isPlaying: Bool = false
+  var previousNext: PBPreviousNext {
+    get {_storage._previousNext}
+    set {_uniqueStorage()._previousNext = newValue}
+  }
 
-  var keyBeats: [PBRational] = []
+  var isPlaying: Bool {
+    get {_storage._isPlaying}
+    set {_uniqueStorage()._isPlaying = newValue}
+  }
 
-  var timelineY: Double = 0
+  var keyBeats: [PBRational] {
+    get {_storage._keyBeats}
+    set {_uniqueStorage()._keyBeats = newValue}
+  }
 
-  var isEnabled: Bool = false
+  var timelineY: Double {
+    get {_storage._timelineY}
+    set {_uniqueStorage()._timelineY = newValue}
+  }
+
+  var isEnabled: Bool {
+    get {_storage._isEnabled}
+    set {_uniqueStorage()._isEnabled = newValue}
+  }
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
-  fileprivate var _rootBeat: PBRational? = nil
-  fileprivate var _beatRange: PBRationalRange? = nil
-  fileprivate var _loopDurBeat: PBRational? = nil
-  fileprivate var _tempo: PBRational? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 nonisolated struct PBSheetOption: Sendable {
@@ -1764,11 +1798,6 @@ nonisolated struct PBSheet: @unchecked Sendable {
   var contents: [PBContent] {
     get {_storage._contents}
     set {_uniqueStorage()._contents = newValue}
-  }
-
-  var borders: [PBBorder] {
-    get {_storage._borders}
-    set {_uniqueStorage()._borders = newValue}
   }
 
   var mainFrame: PBRect {
@@ -3212,22 +3241,6 @@ nonisolated struct PBSheetUndoItem: Sendable {
     set {value = .removeContents(newValue)}
   }
 
-  var insertBorders: PBBorderIndexValueArray {
-    get {
-      if case .insertBorders(let v)? = value {return v}
-      return PBBorderIndexValueArray()
-    }
-    set {value = .insertBorders(newValue)}
-  }
-
-  var removeBorders: PBInt64Array {
-    get {
-      if case .removeBorders(let v)? = value {return v}
-      return PBInt64Array()
-    }
-    set {value = .removeBorders(newValue)}
-  }
-
   var setSheetOption: PBSheetOption {
     get {
       if case .setSheetOption(let v)? = value {return v}
@@ -3302,8 +3315,6 @@ nonisolated struct PBSheetUndoItem: Sendable {
     case insertContents(PBContentIndexValueArray)
     case replaceContents(PBContentIndexValueArray)
     case removeContents(PBInt64Array)
-    case insertBorders(PBBorderIndexValueArray)
-    case removeBorders(PBInt64Array)
     case setSheetOption(PBSheetOption)
     case setSelection(PBSheetSelection)
 
@@ -3503,43 +3514,45 @@ nonisolated struct PBPlanesValue: Sendable {
   init() {}
 }
 
-nonisolated struct PBCopiedAnimation: @unchecked Sendable {
+nonisolated struct PBCopiedAnimation: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   var animation: PBAnimation {
-    get {_storage._animation ?? PBAnimation()}
-    set {_uniqueStorage()._animation = newValue}
+    get {_animation ?? PBAnimation()}
+    set {_animation = newValue}
   }
   /// Returns true if `animation` has been explicitly set.
-  var hasAnimation: Bool {_storage._animation != nil}
+  var hasAnimation: Bool {self._animation != nil}
   /// Clears the value of `animation`. Subsequent reads from it will return its default value.
-  mutating func clearAnimation() {_uniqueStorage()._animation = nil}
+  mutating func clearAnimation() {self._animation = nil}
 
   var sheetID: PBUUID {
-    get {_storage._sheetID ?? PBUUID()}
-    set {_uniqueStorage()._sheetID = newValue}
+    get {_sheetID ?? PBUUID()}
+    set {_sheetID = newValue}
   }
   /// Returns true if `sheetID` has been explicitly set.
-  var hasSheetID: Bool {_storage._sheetID != nil}
+  var hasSheetID: Bool {self._sheetID != nil}
   /// Clears the value of `sheetID`. Subsequent reads from it will return its default value.
-  mutating func clearSheetID() {_uniqueStorage()._sheetID = nil}
+  mutating func clearSheetID() {self._sheetID = nil}
 
   var keyframeID: PBUUID {
-    get {_storage._keyframeID ?? PBUUID()}
-    set {_uniqueStorage()._keyframeID = newValue}
+    get {_keyframeID ?? PBUUID()}
+    set {_keyframeID = newValue}
   }
   /// Returns true if `keyframeID` has been explicitly set.
-  var hasKeyframeID: Bool {_storage._keyframeID != nil}
+  var hasKeyframeID: Bool {self._keyframeID != nil}
   /// Clears the value of `keyframeID`. Subsequent reads from it will return its default value.
-  mutating func clearKeyframeID() {_uniqueStorage()._keyframeID = nil}
+  mutating func clearKeyframeID() {self._keyframeID = nil}
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _animation: PBAnimation? = nil
+  fileprivate var _sheetID: PBUUID? = nil
+  fileprivate var _keyframeID: PBUUID? = nil
 }
 
 nonisolated struct PBNotesValue: Sendable {
@@ -5674,7 +5687,7 @@ nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageI
 
 nonisolated extension PBAnimationOption: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBAnimationOption"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}beatRange\0\u{1}tempo\0\u{1}timelineY\0\u{1}isEnabled\0\u{1}loopDurBeat\0\u{1}previousNext\0\u{1}keyBeats\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}beatRange\0\u{1}tempo\0\u{1}timelineY\0\u{1}isEnabled\0\u{1}loopDurBeat\0\u{1}previousNext\0\u{1}keyBeats\0\u{1}frameRate\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5689,6 +5702,7 @@ nonisolated extension PBAnimationOption: SwiftProtobuf.Message, SwiftProtobuf._M
       case 5: try { try decoder.decodeSingularMessageField(value: &self._loopDurBeat) }()
       case 6: try { try decoder.decodeSingularEnumField(value: &self.previousNext) }()
       case 7: try { try decoder.decodeRepeatedMessageField(value: &self.keyBeats) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._frameRate) }()
       default: break
       }
     }
@@ -5720,6 +5734,9 @@ nonisolated extension PBAnimationOption: SwiftProtobuf.Message, SwiftProtobuf._M
     if !self.keyBeats.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.keyBeats, fieldNumber: 7)
     }
+    try { if let v = self._frameRate {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -5727,6 +5744,7 @@ nonisolated extension PBAnimationOption: SwiftProtobuf.Message, SwiftProtobuf._M
     if lhs._beatRange != rhs._beatRange {return false}
     if lhs._loopDurBeat != rhs._loopDurBeat {return false}
     if lhs._tempo != rhs._tempo {return false}
+    if lhs._frameRate != rhs._frameRate {return false}
     if lhs.previousNext != rhs.previousNext {return false}
     if lhs.keyBeats != rhs.keyBeats {return false}
     if lhs.timelineY != rhs.timelineY {return false}
@@ -5738,78 +5756,139 @@ nonisolated extension PBAnimationOption: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension PBAnimation: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBAnimation"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}keyframes\0\u{1}rootBeat\0\u{1}beatRange\0\u{1}tempo\0\u{1}isPlaying\0\u{1}timelineY\0\u{1}isEnabled\0\u{2}\u{2}loopDurBeat\0\u{1}previousNext\0\u{1}keyBeats\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}keyframes\0\u{1}rootBeat\0\u{1}beatRange\0\u{1}tempo\0\u{1}isPlaying\0\u{1}timelineY\0\u{1}isEnabled\0\u{2}\u{2}loopDurBeat\0\u{1}previousNext\0\u{1}keyBeats\0\u{1}frameRate\0")
+
+  fileprivate class _StorageClass {
+    var _keyframes: [PBKeyframe] = []
+    var _rootBeat: PBRational? = nil
+    var _beatRange: PBRationalRange? = nil
+    var _loopDurBeat: PBRational? = nil
+    var _tempo: PBRational? = nil
+    var _frameRate: PBRational? = nil
+    var _previousNext: PBPreviousNext = .off
+    var _isPlaying: Bool = false
+    var _keyBeats: [PBRational] = []
+    var _timelineY: Double = 0
+    var _isEnabled: Bool = false
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _keyframes = source._keyframes
+      _rootBeat = source._rootBeat
+      _beatRange = source._beatRange
+      _loopDurBeat = source._loopDurBeat
+      _tempo = source._tempo
+      _frameRate = source._frameRate
+      _previousNext = source._previousNext
+      _isPlaying = source._isPlaying
+      _keyBeats = source._keyBeats
+      _timelineY = source._timelineY
+      _isEnabled = source._isEnabled
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.keyframes) }()
-      case 2: try { try decoder.decodeSingularMessageField(value: &self._rootBeat) }()
-      case 3: try { try decoder.decodeSingularMessageField(value: &self._beatRange) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._tempo) }()
-      case 5: try { try decoder.decodeSingularBoolField(value: &self.isPlaying) }()
-      case 6: try { try decoder.decodeSingularDoubleField(value: &self.timelineY) }()
-      case 7: try { try decoder.decodeSingularBoolField(value: &self.isEnabled) }()
-      case 9: try { try decoder.decodeSingularMessageField(value: &self._loopDurBeat) }()
-      case 10: try { try decoder.decodeSingularEnumField(value: &self.previousNext) }()
-      case 11: try { try decoder.decodeRepeatedMessageField(value: &self.keyBeats) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeRepeatedMessageField(value: &_storage._keyframes) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._rootBeat) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._beatRange) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._tempo) }()
+        case 5: try { try decoder.decodeSingularBoolField(value: &_storage._isPlaying) }()
+        case 6: try { try decoder.decodeSingularDoubleField(value: &_storage._timelineY) }()
+        case 7: try { try decoder.decodeSingularBoolField(value: &_storage._isEnabled) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._loopDurBeat) }()
+        case 10: try { try decoder.decodeSingularEnumField(value: &_storage._previousNext) }()
+        case 11: try { try decoder.decodeRepeatedMessageField(value: &_storage._keyBeats) }()
+        case 12: try { try decoder.decodeSingularMessageField(value: &_storage._frameRate) }()
+        default: break
+        }
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.keyframes.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.keyframes, fieldNumber: 1)
-    }
-    try { if let v = self._rootBeat {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-    } }()
-    try { if let v = self._beatRange {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-    } }()
-    try { if let v = self._tempo {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    if self.isPlaying != false {
-      try visitor.visitSingularBoolField(value: self.isPlaying, fieldNumber: 5)
-    }
-    if self.timelineY.bitPattern != 0 {
-      try visitor.visitSingularDoubleField(value: self.timelineY, fieldNumber: 6)
-    }
-    if self.isEnabled != false {
-      try visitor.visitSingularBoolField(value: self.isEnabled, fieldNumber: 7)
-    }
-    try { if let v = self._loopDurBeat {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
-    } }()
-    if self.previousNext != .off {
-      try visitor.visitSingularEnumField(value: self.previousNext, fieldNumber: 10)
-    }
-    if !self.keyBeats.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.keyBeats, fieldNumber: 11)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._keyframes.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._keyframes, fieldNumber: 1)
+      }
+      try { if let v = _storage._rootBeat {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._beatRange {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._tempo {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      if _storage._isPlaying != false {
+        try visitor.visitSingularBoolField(value: _storage._isPlaying, fieldNumber: 5)
+      }
+      if _storage._timelineY.bitPattern != 0 {
+        try visitor.visitSingularDoubleField(value: _storage._timelineY, fieldNumber: 6)
+      }
+      if _storage._isEnabled != false {
+        try visitor.visitSingularBoolField(value: _storage._isEnabled, fieldNumber: 7)
+      }
+      try { if let v = _storage._loopDurBeat {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
+      if _storage._previousNext != .off {
+        try visitor.visitSingularEnumField(value: _storage._previousNext, fieldNumber: 10)
+      }
+      if !_storage._keyBeats.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._keyBeats, fieldNumber: 11)
+      }
+      try { if let v = _storage._frameRate {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: PBAnimation, rhs: PBAnimation) -> Bool {
-    if lhs.keyframes != rhs.keyframes {return false}
-    if lhs._rootBeat != rhs._rootBeat {return false}
-    if lhs._beatRange != rhs._beatRange {return false}
-    if lhs._loopDurBeat != rhs._loopDurBeat {return false}
-    if lhs._tempo != rhs._tempo {return false}
-    if lhs.previousNext != rhs.previousNext {return false}
-    if lhs.isPlaying != rhs.isPlaying {return false}
-    if lhs.keyBeats != rhs.keyBeats {return false}
-    if lhs.timelineY != rhs.timelineY {return false}
-    if lhs.isEnabled != rhs.isEnabled {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._keyframes != rhs_storage._keyframes {return false}
+        if _storage._rootBeat != rhs_storage._rootBeat {return false}
+        if _storage._beatRange != rhs_storage._beatRange {return false}
+        if _storage._loopDurBeat != rhs_storage._loopDurBeat {return false}
+        if _storage._tempo != rhs_storage._tempo {return false}
+        if _storage._frameRate != rhs_storage._frameRate {return false}
+        if _storage._previousNext != rhs_storage._previousNext {return false}
+        if _storage._isPlaying != rhs_storage._isPlaying {return false}
+        if _storage._keyBeats != rhs_storage._keyBeats {return false}
+        if _storage._timelineY != rhs_storage._timelineY {return false}
+        if _storage._isEnabled != rhs_storage._isEnabled {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6042,14 +6121,13 @@ nonisolated extension PBSheetSelection: SwiftProtobuf.Message, SwiftProtobuf._Me
 
 nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBSheet"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{3}texts\0\u{1}borders\0\u{1}backgroundUUColor\0\u{1}animation\0\u{2}\u{4}score\0\u{1}contents\0\u{1}mainFrame\0\u{1}selection\0\u{1}keyframePose\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{3}texts\0\u{2}\u{2}backgroundUUColor\0\u{1}animation\0\u{2}\u{4}score\0\u{1}contents\0\u{1}mainFrame\0\u{1}selection\0\u{1}keyframePose\0")
 
   fileprivate class _StorageClass {
     var _animation: PBAnimation? = nil
     var _score: PBScore? = nil
     var _texts: [PBText] = []
     var _contents: [PBContent] = []
-    var _borders: [PBBorder] = []
     var _mainFrame: PBRect? = nil
     var _backgroundUucolor: PBUUColor? = nil
     var _selection: PBSheetSelection? = nil
@@ -6068,7 +6146,6 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       _score = source._score
       _texts = source._texts
       _contents = source._contents
-      _borders = source._borders
       _mainFrame = source._mainFrame
       _backgroundUucolor = source._backgroundUucolor
       _selection = source._selection
@@ -6092,7 +6169,6 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         // enabled. https://github.com/apple/swift-protobuf/issues/1034
         switch fieldNumber {
         case 3: try { try decoder.decodeRepeatedMessageField(value: &_storage._texts) }()
-        case 4: try { try decoder.decodeRepeatedMessageField(value: &_storage._borders) }()
         case 5: try { try decoder.decodeSingularMessageField(value: &_storage._backgroundUucolor) }()
         case 6: try { try decoder.decodeSingularMessageField(value: &_storage._animation) }()
         case 10: try { try decoder.decodeSingularMessageField(value: &_storage._score) }()
@@ -6114,9 +6190,6 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       // https://github.com/apple/swift-protobuf/issues/1182
       if !_storage._texts.isEmpty {
         try visitor.visitRepeatedMessageField(value: _storage._texts, fieldNumber: 3)
-      }
-      if !_storage._borders.isEmpty {
-        try visitor.visitRepeatedMessageField(value: _storage._borders, fieldNumber: 4)
       }
       try { if let v = _storage._backgroundUucolor {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
@@ -6152,7 +6225,6 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         if _storage._score != rhs_storage._score {return false}
         if _storage._texts != rhs_storage._texts {return false}
         if _storage._contents != rhs_storage._contents {return false}
-        if _storage._borders != rhs_storage._borders {return false}
         if _storage._mainFrame != rhs_storage._mainFrame {return false}
         if _storage._backgroundUucolor != rhs_storage._backgroundUucolor {return false}
         if _storage._selection != rhs_storage._selection {return false}
@@ -8051,7 +8123,7 @@ nonisolated extension Empty: SwiftProtobuf.Message, SwiftProtobuf._MessageImplem
 
 nonisolated extension PBSheetUndoItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBSheetUndoItem"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}appendLine\0\u{1}appendLines\0\u{1}appendPlanes\0\u{1}removeLastLines\0\u{1}removeLastPlanes\0\u{1}insertLines\0\u{1}insertPlanes\0\u{1}removeLines\0\u{1}removePlanes\0\u{1}setPlaneValue\0\u{1}changeToDraft\0\u{1}setPicture\0\u{1}insertDraftLines\0\u{1}insertDraftPlanes\0\u{1}removeDraftLines\0\u{1}removeDraftPlanes\0\u{1}setDraftPicture\0\u{1}insertTexts\0\u{1}removeTexts\0\u{1}replaceString\0\u{1}changedColors\0\u{1}insertBorders\0\u{1}removeBorders\0\u{1}setRootKeyframeI\0\u{1}insertKeyframes\0\u{1}removeKeyframes\0\u{1}setKeyframeOptions\0\u{1}insertKeyLines\0\u{1}replaceKeyLines\0\u{1}removeKeyLines\0\u{1}setLineIDs\0\u{1}appendKeyLine\0\u{1}removeKeyLastLines\0\u{1}insertKeyPlanes\0\u{1}removeKeyPlanes\0\u{1}insertDraftKeyLines\0\u{1}removeDraftKeyLines\0\u{1}insertDraftKeyPlanes\0\u{1}removeDraftKeyPlanes\0\u{1}setAnimationOption\0\u{1}replaceKeyPlanes\0\u{1}insertNotes\0\u{1}replaceNotes\0\u{1}removeNotes\0\u{1}setKeyPlaneValues\0\u{1}insertContents\0\u{1}replaceContents\0\u{1}removeContents\0\u{1}setScoreOption\0\u{1}insertDraftNotes\0\u{1}removeDraftNotes\0\u{1}setSheetOption\0\u{1}setSelection\0\u{1}replaceLines\0\u{1}replacePlanes\0\u{1}replaceTexts\0\u{1}appendKeyLines\0\u{1}removeLastLine\0\u{1}removeKeyLastLine\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}appendLine\0\u{1}appendLines\0\u{1}appendPlanes\0\u{1}removeLastLines\0\u{1}removeLastPlanes\0\u{1}insertLines\0\u{1}insertPlanes\0\u{1}removeLines\0\u{1}removePlanes\0\u{1}setPlaneValue\0\u{1}changeToDraft\0\u{1}setPicture\0\u{1}insertDraftLines\0\u{1}insertDraftPlanes\0\u{1}removeDraftLines\0\u{1}removeDraftPlanes\0\u{1}setDraftPicture\0\u{1}insertTexts\0\u{1}removeTexts\0\u{1}replaceString\0\u{1}changedColors\0\u{2}\u{3}setRootKeyframeI\0\u{1}insertKeyframes\0\u{1}removeKeyframes\0\u{1}setKeyframeOptions\0\u{1}insertKeyLines\0\u{1}replaceKeyLines\0\u{1}removeKeyLines\0\u{1}setLineIDs\0\u{1}appendKeyLine\0\u{1}removeKeyLastLines\0\u{1}insertKeyPlanes\0\u{1}removeKeyPlanes\0\u{1}insertDraftKeyLines\0\u{1}removeDraftKeyLines\0\u{1}insertDraftKeyPlanes\0\u{1}removeDraftKeyPlanes\0\u{1}setAnimationOption\0\u{1}replaceKeyPlanes\0\u{1}insertNotes\0\u{1}replaceNotes\0\u{1}removeNotes\0\u{1}setKeyPlaneValues\0\u{1}insertContents\0\u{1}replaceContents\0\u{1}removeContents\0\u{1}setScoreOption\0\u{1}insertDraftNotes\0\u{1}removeDraftNotes\0\u{1}setSheetOption\0\u{1}setSelection\0\u{1}replaceLines\0\u{1}replacePlanes\0\u{1}replaceTexts\0\u{1}appendKeyLines\0\u{1}removeLastLine\0\u{1}removeKeyLastLine\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -8315,32 +8387,6 @@ nonisolated extension PBSheetUndoItem: SwiftProtobuf.Message, SwiftProtobuf._Mes
         if let v = v {
           if hadOneofValue {try decoder.handleConflictingOneOf()}
           self.value = .changedColors(v)
-        }
-      }()
-      case 22: try {
-        var v: PBBorderIndexValueArray?
-        var hadOneofValue = false
-        if let current = self.value {
-          hadOneofValue = true
-          if case .insertBorders(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.value = .insertBorders(v)
-        }
-      }()
-      case 23: try {
-        var v: PBInt64Array?
-        var hadOneofValue = false
-        if let current = self.value {
-          hadOneofValue = true
-          if case .removeBorders(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.value = .removeBorders(v)
         }
       }()
       case 24: try {
@@ -8896,14 +8942,6 @@ nonisolated extension PBSheetUndoItem: SwiftProtobuf.Message, SwiftProtobuf._Mes
       guard case .changedColors(let v)? = self.value else { preconditionFailure() }
       try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
     }()
-    case .insertBorders?: try {
-      guard case .insertBorders(let v)? = self.value else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
-    }()
-    case .removeBorders?: try {
-      guard case .removeBorders(let v)? = self.value else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
-    }()
     case .setRootKeyframeI?: try {
       guard case .setRootKeyframeI(let v)? = self.value else { preconditionFailure() }
       try visitor.visitSingularInt64Field(value: v, fieldNumber: 24)
@@ -9421,81 +9459,41 @@ nonisolated extension PBCopiedAnimation: SwiftProtobuf.Message, SwiftProtobuf._M
   static let protoMessageName: String = "PBCopiedAnimation"
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}animation\0\u{1}sheetID\0\u{1}keyframeID\0")
 
-  fileprivate class _StorageClass {
-    var _animation: PBAnimation? = nil
-    var _sheetID: PBUUID? = nil
-    var _keyframeID: PBUUID? = nil
-
-      // This property is used as the initial default value for new instances of the type.
-      // The type itself is protecting the reference to its storage via CoW semantics.
-      // This will force a copy to be made of this reference when the first mutation occurs;
-      // hence, it is safe to mark this as `nonisolated(unsafe)`.
-      static nonisolated(unsafe) let defaultInstance = _StorageClass()
-
-    private init() {}
-
-    init(copying source: _StorageClass) {
-      _animation = source._animation
-      _sheetID = source._sheetID
-      _keyframeID = source._keyframeID
-    }
-  }
-
-  fileprivate mutating func _uniqueStorage() -> _StorageClass {
-    if !isKnownUniquelyReferenced(&_storage) {
-      _storage = _StorageClass(copying: _storage)
-    }
-    return _storage
-  }
-
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    _ = _uniqueStorage()
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      while let fieldNumber = try decoder.nextFieldNumber() {
-        // The use of inline closures is to circumvent an issue where the compiler
-        // allocates stack space for every case branch when no optimizations are
-        // enabled. https://github.com/apple/swift-protobuf/issues/1034
-        switch fieldNumber {
-        case 1: try { try decoder.decodeSingularMessageField(value: &_storage._animation) }()
-        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._sheetID) }()
-        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._keyframeID) }()
-        default: break
-        }
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._animation) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._sheetID) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._keyframeID) }()
+      default: break
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every if/case branch local when no optimizations
-      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-      // https://github.com/apple/swift-protobuf/issues/1182
-      try { if let v = _storage._animation {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
-      } }()
-      try { if let v = _storage._sheetID {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-      } }()
-      try { if let v = _storage._keyframeID {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-      } }()
-    }
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._animation {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._sheetID {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._keyframeID {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: PBCopiedAnimation, rhs: PBCopiedAnimation) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._animation != rhs_storage._animation {return false}
-        if _storage._sheetID != rhs_storage._sheetID {return false}
-        if _storage._keyframeID != rhs_storage._keyframeID {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
+    if lhs._animation != rhs._animation {return false}
+    if lhs._sheetID != rhs._sheetID {return false}
+    if lhs._keyframeID != rhs._keyframeID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

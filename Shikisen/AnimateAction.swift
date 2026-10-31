@@ -641,7 +641,8 @@ final class InsertAction: InputKeyEventAction {
                     let animationView = sheetView.animationView
                     let animation = animationView.model
                     
-                    let interval = rootView.currentBeatInterval
+                    let interval = animationView.model.snappableFPBInterval
+                    ?? rootView.currentKeyframeBeatInterval
                     let oBeat = animationView.beat(atX: timelineP.x, interval: interval)
                     let beat = (oBeat - animation.beatRange.start)
                         .clipped(min: 0, max: animation.beatRange.length)
@@ -1232,7 +1233,8 @@ final class InterpolateAction: InputKeyEventAction {
                         let beat = animationView.model.localBeat
                         let count = ((animationView.rootBeat - beat) / animationView.model.localDurBeat).rounded(.towardZero)
                         
-                        let oneBeat = Rational(1, animationView.frameRate)
+                        let oneBeat = animationView.model.snappableFPBInterval
+                        ?? Rational(1, animationView.frameRate)
                         
                         let nki0 = min(oKI, nKI), nki1 = max(oKI, nKI)
                         let ranges = [nki0 ..< nki1]

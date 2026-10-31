@@ -731,7 +731,7 @@ final class IOAction: Action {
                 return .init(path: .init(bounds), fillType: .color(.background))
             }
             guard let sheet = mainItem.decodedSheet() else { return nil }
-            return sheet.node(isBorder: false, pose: .init(position: mainItem.frame.origin), in: bounds)
+            return sheet.node(pose: .init(position: mainItem.frame.origin), in: bounds)
         }
         
         mutating func makeTemps() throws {
@@ -1335,7 +1335,7 @@ final class IOAction: Action {
                 try Task.checkCancellation()
             }
             
-            let frameRate = Sheet.standardFrameRate(from: tracks.flatMap { $0.sheets.map { $0.sheet }})
+            let frameRate = Animation.frameRate(with: tracks.flatMap { $0.sheets.map { $0.sheet.animation.frameRate }})
             let movieEncoder = try MovieEncoder(url: ioResult.url, renderSize: size,
                                                 isAlphaChannel: isAlphaChannel,
                                                 colorSpace, frameRate: frameRate,
@@ -1367,7 +1367,7 @@ final class IOAction: Action {
                                                                   startSec: track.secRange.start,
                                                                   frameRate: frameRate)
                         if oki != ki {
-                            let node = sheet.node(isBorder: false, atKeyframe: ki,
+                            let node = sheet.node(atKeyframe: ki,
                                                   isBackground: false,
                                                   in: sheetBounds)
                             children.append(node)
@@ -1602,7 +1602,7 @@ final class IOAction: Action {
                 nCaptions.append(preCaption)
             }
             
-            let frameRate = Sheet.standardFrameRate(from: sheets)
+            let frameRate = Animation.frameRate(with: sheets.map { $0.animation.frameRate })
             let captionEncoder = try CaptionEncoder(url: ioResult.url, frameRate: frameRate)
             do {
                 try await captionEncoder.write(captions: nCaptions, duration: currentSec) { (t) in
@@ -1721,7 +1721,6 @@ final class IOAction: Action {
                     
                     var allGroups = [(si: Int, sb: SB, version: Version?, date: Date)]()
                     for (si, sb) in sbs.enumerated() {
-                        allGroups.append((si, sb, nil, .distantPast))
                         sb.view.history.allGroups { indexPath, groups in
                             allGroups += groups.enumerated()
                                 .map { (si, sb,
@@ -1839,17 +1838,13 @@ final class IOAction: Action {
                     
                     let padding = 2.0
                     let inB = Rect(size: size).inset(by: padding * 2)
-                    
-                    let columnCount = Int(Double(minKeyframesCount).squareRoot().rounded(.up))
-                    let minCellWidth = (inB.width / Double(columnCount)).rounded(.up)
-                    let minSize = Size(width: minCellWidth,
-                                       height: (inB.height * minCellWidth / inB.width).rounded(.up))
+                    let keyframeSize = size
                     
                     let emptyColor = Color(white: 0, opacity: 0)
-                    guard let fkrImage = Image(size: minSize,
+                    guard let fkrImage = Image(size: keyframeSize,
                                                color: mainBackgroundColor),
                           let ofkImage = isMultiK ?
-                            Image(size: minSize, color: emptyColor) :
+                            Image(size: keyframeSize, color: emptyColor) :
                                 (isEnabledAnimation ? fkrImage : fkImage)
                     else { throw MovieEncoder.ExportingError() }
                     for i in sbs.count.range {
@@ -1880,7 +1875,7 @@ final class IOAction: Action {
                                                            pose: .init(position: origin),
                                                            path: Path(sheetBounds),
                                                            fillType: .color(backgroundColor))
-                                        .renderedTexture(in: b, to: minSize,
+                                        .renderedTexture(in: b, to: keyframeSize,
                                                          backgroundColor: backgroundColor)?.image
                                             else { throw MovieEncoder.ExportingError() }
                                     sb.ks[ki].image = image
@@ -1911,17 +1906,17 @@ final class IOAction: Action {
                                     if nImages.count == 1 {
                                         krs[kri].image = nImages[0]
                                     } else {
-                                        guard let nBitmap = Bitmap<UInt8>(width: .init(minSize.width),
-                                                                         height: .init(minSize.height),
+                                        guard let nBitmap = Bitmap<UInt8>(width: .init(keyframeSize.width),
+                                                                         height: .init(keyframeSize.height),
                                                                          colorSpace: .sRGB)
                                         else { throw MovieEncoder.ExportingError() }
                                         nBitmap.set(fillColor: mainBackgroundColor)
-                                        nBitmap.fill(Rect(size: minSize))
+                                        nBitmap.fill(Rect(size: keyframeSize))
                                         for nsi in 0 ..< sbs.count {
                                             if let nImage = sbs[nsi].ks.reversed()
                                                 .first(where: { $0.beat <= beat })?.image {
                                                 nBitmap.draw(nImage,
-                                                             in: .init(size: minSize))
+                                                             in: .init(size: keyframeSize))
                                             }
                                         }
                                         guard let image = nBitmap.image

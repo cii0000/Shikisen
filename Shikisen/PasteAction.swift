@@ -561,7 +561,7 @@ final class APasteAction: Action {
             [Node(path: Path(frames.map { .init(sheetView.convertToWorld($0)) }),
                   fillType: .color(.selected))]
             
-            rootView.cursor = .arrowWith(string: Sheet.tempoNameFromStandardFrameRate(withTempo: tempo))
+            rootView.cursor = .arrowWith(string: Animation.tempoName(withTempo: tempo))
             
             return true
         } else if let sheetView = rootView.sheetView(at: p),
@@ -885,15 +885,6 @@ final class APasteAction: Action {
         } else if let (sBorder, edge) = rootView.worldBorder(at: p) {
             if isSendPasteboard {
                 Pasteboard.shared.copiedObjects = [.border(sBorder)]
-            }
-            selectingLineNode.fillType = .color(.subSelected)
-            selectingLineNode.lineType = .color(.selected)
-            selectingLineNode.lineWidth = rootView.worldLineWidth
-            selectingLineNode.path = Path([Pathline([edge.p0, edge.p1])])
-            return true
-        } else if let (border, _, _, edge) = rootView.border(at: p) {
-            if isSendPasteboard {
-                Pasteboard.shared.copiedObjects = [.border(border)]
             }
             selectingLineNode.fillType = .color(.subSelected)
             selectingLineNode.lineType = .color(.selected)
@@ -1561,15 +1552,6 @@ final class APasteAction: Action {
                 sheetView.unselect()
                 sheetView.set(SheetOption(mainFrame: Sheet.defaultBounds))
             }
-            return true
-        } else if let (border, i, sheetView, edge) = rootView.border(at: p) {
-            Pasteboard.shared.copiedObjects = [.border(border)]
-            
-            selectingLineNode.path = Path([Pathline([edge.p0, edge.p1])])
-            
-            sheetView.newUndoGroup()
-            sheetView.unselect()
-            sheetView.removeBorder(at: i)
             return true
         } else if !rootView.isDefaultUUColor(at: p) {
             let colorOwners = rootView.colorOwners(at: p, isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)))

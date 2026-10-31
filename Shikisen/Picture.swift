@@ -81,11 +81,10 @@ extension Picture {
     func makePolygons(in bounds: Rect,
                       clippingBounds: Rect?,
                       renderingScale: Double = Self.defaultRenderingScale,
-                      borders: [Border] = [],
                       isOutClip: Bool) -> [Topolygon] {
         let bounds = (isOutClip ? bounds : (clippingBounds ?? bounds)).integral
         return Self.topolygons(with: bounds, from: lines,
-                               renderingScale: renderingScale, borders: borders)
+                               renderingScale: renderingScale)
     }
     static func autoFill(fromOther otherPlanes: [Plane]? = nil,
                          from nPolys: [Topolygon],
@@ -225,8 +224,7 @@ extension Picture {
                                    from lines: [Line],
                                    connectableScale cd: Double = 4.0,
                                    straightConnectableScale scd: Double = 4.0,
-                                   renderingScale: Double,
-                                   borders: [Border]) -> [Topolygon] {
+                                   renderingScale: Double) -> [Topolygon] {
         guard !lines.isEmpty else {
             return [.init(points: [bounds.minXMaxYPoint, bounds.minXMinYPoint,
                                    bounds.maxXMinYPoint, bounds.maxXMaxYPoint])]
@@ -268,26 +266,6 @@ extension Picture {
             }
             let edges = Edge.edges(from: ops.flatMap { $0 })
             return edges.isEmpty ? nil : .init(edges: edges, bounds: pathBounds, i: i)
-        } + borders.compactMap {
-            let lineWidth = 2 / renderingScale
-            let borderBounds: Rect
-            switch $0.orientation {
-            case .horizontal:
-                if $0.location == bounds.minY || $0.location == bounds.maxY {
-                    return nil
-                }
-                borderBounds = Rect(x: bounds.minX, y: $0.location - lineWidth / 2,
-                                    width: bounds.width, height: lineWidth)
-            case .vertical:
-                if $0.location == bounds.minX || $0.location == bounds.maxX {
-                    return nil
-                }
-                borderBounds = Rect(x: $0.location - lineWidth / 2, y: bounds.minY,
-                                    width: lineWidth, height: bounds.height)
-            }
-            bitmap.fill(borderBounds)
-            let edge = $0.edge(with: bounds)
-            return .init(edges: [edge], bounds: edge.bounds)
         } + bounds.edges.map {
             .init(edges: [$0], bounds: $0.bounds)
         }

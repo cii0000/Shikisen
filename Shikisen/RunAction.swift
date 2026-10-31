@@ -160,7 +160,7 @@ final class RunAction: InputKeyEventAction {
                                 @Sendable func export(progressHandler: (Double, inout Bool) -> ()) throws {
                                     var isStop = false
                                     for (j, size) in sizes.enumerated() {
-                                        let node = sheet.node(isBorder: false, in: bounds)
+                                        let node = sheet.node(in: bounds)
                                         let image = node.image(in: bounds, to: Size(square: size), .sRGB)
                                         let subIOResult = ioResult.sub(name: "\(size).png")
                                         try image?.write(.png, to: subIOResult.url)

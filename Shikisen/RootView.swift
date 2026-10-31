@@ -1851,7 +1851,7 @@ final class RootView: View, @unchecked Sendable {
             
             Task { @MainActor in
                 let result = await node
-                    .show(message: String(format: "Do you want to change the tempo of %1$d sheets to %2$@?".localized, nRecordCount, Sheet.tempoNameFromStandardFrameRate(withTempo: tempo)),
+                    .show(message: String(format: "Do you want to change the tempo of %1$d sheets to %2$@?".localized, nRecordCount, Animation.tempoName(withTempo: tempo)),
                           infomation: "This operation can be undone for each sheet, but not for all sheets at once.".localized,
                           okTitle: "Replace".localized,
                           isDefaultButton: true)
@@ -2946,7 +2946,7 @@ final class RootView: View, @unchecked Sendable {
         guard let shp = sheetPosition(at: sid) else { return nil }
         guard let sheet = model.sheet(at: sid) else { return nil }
         let frame = sheetFrame(with: shp)
-        return sheet.node(isBorder: false, pose: .init(position: frame.origin), in: frame.bounds)
+        return sheet.node(pose: .init(position: frame.origin), in: frame.bounds)
     }
     
     func readSheetView(at sid: UUID) -> SheetView? {
@@ -3443,31 +3443,6 @@ final class RootView: View, @unchecked Sendable {
         || nb.leftEdge.distanceSquared(from: animationP) < dSq
         || nb.bottomEdge.distanceSquared(from: animationP) < dSq ?
         (sheetView.mainFrame, sheetView) : nil
-    }
-    func border(at p: Point) -> (border: Border, index: Int,
-                                 sheetView: SheetView, edge: Edge)? {
-        let d = 10 * screenToWorldScale
-        let shp = sheetPosition(at: p)
-        guard let sheetView = sheetView(at: shp) else { return nil }
-        let b = sheetFrame(with: shp)
-        let sheetP = sheetView.convertFromWorld(p)
-        for (i, border) in sheetView.model.borders.enumerated() {
-            switch border.orientation {
-            case .horizontal:
-                if abs(sheetP.y - border.location) < d {
-                    return (border, i, sheetView,
-                            Edge(Point(0, border.location) + b.origin,
-                                 Point(b.width, border.location) + b.origin))
-                }
-            case .vertical:
-                if abs(sheetP.x - border.location) < d {
-                    return (border, i, sheetView,
-                            Edge(Point(border.location, 0) + b.origin,
-                                 Point(border.location, b.height) + b.origin))
-                }
-            }
-        }
-        return nil
     }
     
     func sheetViewsWithSelected(at p: Point) -> [SheetView] {

@@ -268,7 +268,7 @@ extension TextView {
         var fullEditBorderPathlines = [Pathline]()
         var borderPathlines = [Pathline]()
         
-        let fpb = Sheet.fpb(fromTempo: model.tempo)
+        let fpb = Animation.fpbPrime(fromTempo: model.tempo, frameRate: 60)?.fpb
         let sbb = Rect(x: sx - 1, y: centerY - knobH / 2,
                        width: knobW, height: knobH)
         if let fpb, !(Rational(fpb) * sBeat).isInteger {

@@ -34,7 +34,6 @@ final class MoveAction: DragEventAction {
         case content(MoveContentAction)
         case text(MoveTextAction)
         case tempo(MoveTempoAction)
-        case border(MoveBorderAction)
         case mainFrame(MoveMainFrameAction)
         case none
     }
@@ -50,7 +49,6 @@ final class MoveAction: DragEventAction {
         case .content(let action): action.updateNode()
         case .text(let action): action.updateNode()
         case .tempo(let action): action.updateNode()
-        case .border(let action): action.updateNode()
         case .mainFrame(let action): action.updateNode()
         case .none: break
         }
@@ -91,8 +89,6 @@ final class MoveAction: DragEventAction {
                     type = .score(MoveScoreAction(rootAction))
                 } else if rootView.mainFrame(at: p) != nil {
                     type = .mainFrame(MoveMainFrameAction(rootAction))
-                } else if rootView.border(at: p) != nil {
-                    type = .border(MoveBorderAction(rootAction))
                 }
             } else if rootView.mainFrame(at: p) != nil {
                 type = .mainFrame(MoveMainFrameAction(rootAction))
@@ -124,8 +120,6 @@ final class MoveAction: DragEventAction {
         case .text(let action):
             action.flow(with: event)
         case .tempo(let action):
-            action.flow(with: event)
-        case .border(let action):
             action.flow(with: event)
         case .mainFrame(let action):
             action.flow(with: event)
@@ -489,7 +483,8 @@ final class MoveAnimationAction: DragEventAction {
                                                           isArrow: true)
                     }
                 case .startBeat:
-                    let interval = rootView.currentKeyframeBeatInterval
+                    let interval = animationView.model.snappableFPBInterval
+                    ?? rootView.currentKeyframeBeatInterval
                     let beat = min(animationView.beat(atX: sheetP.x,
                                                   interval: interval),
                                    maxBeat)
@@ -555,7 +550,8 @@ final class MoveAnimationAction: DragEventAction {
                     animationView.previousNext = animationView.previousNext(at: sheetP)
                     rootView.cursor = .arrowWith(string: animationView.previousNext.displayName)
                 case .key:
-                    let interval = rootView.currentKeyframeBeatInterval
+                    let interval = animationView.model.snappableFPBInterval
+                    ?? rootView.currentKeyframeBeatInterval
                     let durBeat = animationView.model.beatRange.length
                     let beat = animationView.beat(atX: beganKeyframeX + sheetP.x - beganSheetP.x, interval: interval)
                         .clipped(min: 0, max: durBeat)
@@ -2164,11 +2160,12 @@ final class MoveTempoAction: DragEventAction {
     private var node = Node()
     private var sheetView: SheetView?
     private var beganSP = Point(), beganSheetP = Point()
-    private var beganTempo: Rational = 1, oldTempo: Rational = 1
+    private var beganTF: (tempo: Rational, frameRate: Rational) = (120, 60)
+    private var oldTF: (tempo: Rational, frameRate: Rational) = (120, 60)
     private var beganAnimationOption: AnimationOption?, beganScoreOption: ScoreOption?,
                 beganContents = [Int: Content](),
                 beganTexts = [Int: Text]()
-    private var tempos = [Rational](), beganTempoI = 0
+    private var tfs = [(tempo: Rational, frameRate: Rational)](), beganTempoI = 0
     private var isNewUndoGroup = true
     
     func flow(with event: DragEvent) {
@@ -2196,62 +2193,63 @@ final class MoveTempoAction: DragEventAction {
                 beganSP = event.screenPoint
                 beganSheetP = sheetP
                 if let tempo = sheetView.tempo(at: sheetP, scale: rootView.screenToWorldScale) {
-                    beganTempo = tempo
-                    oldTempo = beganTempo
+                    beganTF = (tempo, sheetView.model.animation.frameRate)
+                    oldTF = beganTF
                     
                     beganContents = sheetView.contentsView.elementViews.enumerated().reduce(into: .init()) { (dic, v) in
-                        if beganTempo == v.element.model.timeOption?.tempo {
+                        if beganTF.tempo == v.element.model.timeOption?.tempo {
                             dic[v.offset] = v.element.model
                         }
                     }
                     beganTexts = sheetView.textsView.elementViews.enumerated().reduce(into: .init()) { (dic, v) in
-                        if beganTempo == v.element.model.timeOption?.tempo {
+                        if beganTF.tempo == v.element.model.timeOption?.tempo {
                             dic[v.offset] = v.element.model
                         }
                     }
-                    if beganTempo == sheetView.model.animation.tempo {
+                    if beganTF.tempo == sheetView.model.animation.tempo {
                         beganAnimationOption = sheetView.model.animation.option
                     }
-                    if beganTempo == sheetView.model.score.tempo {
+                    if beganTF.tempo == sheetView.model.score.tempo {
                         beganScoreOption = sheetView.model.score.option
                     }
                     
-                    tempos = Set(Sheet.temposFromStandardFrameRate() + (1 ..< 400).map { .init($0) }).sorted()
+                    tfs = Animation.tempoAndFrameRates()
                     var ni: Int?
-                    for (i, tempo) in tempos.enumerated().reversed() {
-                        if beganTempo >= tempo {
+                    for (i, tf) in tfs.enumerated().reversed() {
+                        if beganTF.tempo >= tf.tempo {
                             ni = i
                             break
                         }
                     }
                     beganTempoI = ni ?? 0
                     
-                    rootView.cursor = .arrowWith(string: Sheet.tempoNameFromStandardFrameRate(withTempo: beganTempo))
+                    rootView.cursor = .arrowWith(string: Animation.tempoName(withTempo: beganTF.tempo) + (beganTF.frameRate != 60 ? ", \(beganTF.frameRate) fps" : ""))
                 }
             }
         case .changed:
             if let sheetView = sheetView {
                 let di = Int((event.screenPoint.x - beganSP.x) / editableTempoInterval)
-                let tempo = tempos[(beganTempoI + di).clipped(min: 0, max: tempos.count - 1)]
-                if tempo != oldTempo {
+                let tf = tfs[(beganTempoI + di).clipped(min: 0, max: tfs.count - 1)]
+                if tf != oldTF {
                     beganContents.forEach {
-                        sheetView.contentsView.elementViews[$0.key].tempo = tempo
+                        sheetView.contentsView.elementViews[$0.key].tempo = tf.tempo
                     }
                     beganTexts.forEach {
-                        sheetView.textsView.elementViews[$0.key].tempo = tempo
+                        sheetView.textsView.elementViews[$0.key].tempo = tf.tempo
                     }
                     if beganAnimationOption != nil {
-                        sheetView.animationView.tempo = tempo
+                        sheetView.animationView.tempo = tf.tempo
+                        sheetView.model.animation.frameRate = tf.frameRate
                     }
                     if beganScoreOption != nil {
-                        sheetView.scoreView.tempo = tempo
+                        sheetView.scoreView.tempo = tf.tempo
                     }
                     
                     rootView.updateSelectedFrame()
                     
-                    rootView.cursor = .arrowWith(string: Sheet.tempoNameFromStandardFrameRate(withTempo: tempo))
+                    rootView.cursor = .arrowWith(string: Animation.tempoName(withTempo: tf.tempo) + (tf.frameRate != 60 ? ", \(tf.frameRate) fps" : ""))
                     
-                    oldTempo = tempo
+                    oldTF = tf
                 }
             }
         case .ended:
@@ -2949,149 +2947,6 @@ final class MoveLineAction: DragEventAction {
                 }
             }
 
-            rootView.cursor = rootView.defaultCursor
-        }
-    }
-}
-
-final class MoveBorderAction: DragEventAction {
-    let rootAction: RootAction, rootView: RootView
-    let isEditingSheet: Bool
-    
-    func updateNode() {
-        if snapLineNode.children.isEmpty {
-            snapLineNode.lineWidth = rootView.worldLineWidth
-        } else {
-            let w = rootView.worldLineWidth
-            for node in snapLineNode.children {
-                node.lineWidth = w
-            }
-        }
-    }
-    
-    init(_ rootAction: RootAction) {
-        self.rootAction = rootAction
-        rootView = rootAction.rootView
-        isEditingSheet = rootView.isEditingSheet
-    }
-    
-    private var sheetView: SheetView?, borderI: Int?, beganBorder: Border?
-    private var beganSP = Point(), beganInP = Point(),
-                shp = IntPoint(), snapLineNode = Node()
-    
-    private var isSnapped = false {
-        didSet {
-            guard isSnapped != oldValue else { return }
-            if isSnapped {
-                Feedback.performAlignment()
-            }
-        }
-    }
-    
-    func flow(with event: DragEvent) {
-        guard isEditingSheet else {
-            rootAction.keepOut(with: event)
-            return
-        }
-        
-        let p = rootView.convertScreenToWorld(event.screenPoint)
-        switch event.phase {
-        case .began:
-            rootView.cursor = .arrow
-            rootAction.closeLookingUpAndStop(at: p)
-            
-            if let (border, i, sheetView, _) = rootView.border(at: p),
-            let shp = rootView.sheetPosition(from: sheetView) {
-                
-                let sheetP = sheetView.convertFromWorld(p)
-                beganSP = event.screenPoint
-                beganInP = sheetP
-                self.sheetView = sheetView
-                beganBorder = border
-                borderI = i
-                
-                self.shp = shp
-                
-                snapLineNode.lineType = .color(.subBorder)
-                rootView.node.append(child: snapLineNode)
-            }
-        case .changed:
-            if let sheetView, let borderI, borderI < sheetView.bordersView.elementViews.count,
-               let oldBorder = beganBorder {
-               
-                let lw = rootView.screenToWorldScale < 0.5 ? rootView.screenToWorldScale * 2 : 1
-                snapLineNode.lineWidth = lw
-                
-                let sheetFrame = rootView.sheetFrame(with: shp)
-                var paths = [Path]()
-                let values = Sheet.snappableBorderLocations(from: oldBorder.orientation,
-                                                            with: sheetFrame)
-                switch oldBorder.orientation {
-                case .horizontal:
-                    func append(_ p0: Point, _ p1: Point, lw: Double) {
-                        paths.append(Path(Rect(x: p0.x, y: p0.y - lw / 2,
-                                               width: p1.x - p0.x, height: lw)))
-                    }
-                    for value in values {
-                        append(Point(sheetFrame.minX, sheetFrame.minY + value),
-                               Point(sheetFrame.maxX, sheetFrame.minY + value), lw: lw * 1.5)
-                    }
-                    append(Point(sheetFrame.minX, sheetFrame.minY + oldBorder.location),
-                           Point(sheetFrame.maxX, sheetFrame.minY + oldBorder.location), lw: lw * 0.5)
-                case .vertical:
-                    func append(_ p0: Point, _ p1: Point, lw: Double) {
-                        paths.append(Path(Rect(x: p0.x - lw / 2, y: p0.y,
-                                               width: lw, height: p1.y - p0.y)))
-                    }
-                    for value in values {
-                        append(Point(sheetFrame.minX + value, sheetFrame.minY),
-                               Point(sheetFrame.minX + value, sheetFrame.maxY), lw: lw * 1.5)
-                    }
-                    append(Point(sheetFrame.minX + oldBorder.location, sheetFrame.minY),
-                           Point(sheetFrame.minX + oldBorder.location, sheetFrame.maxY), lw: lw * 0.5)
-                }
-                snapLineNode.children = paths.map {
-                    Node(path: $0, fillType: .color(.subSelected))
-                }
-                
-                let sheetP = p - sheetFrame.origin
-                let bnp = Sheet.borderSnappedPoint(sheetP, with: sheetFrame,
-                                                   distance: 3 / rootView.worldToScreenScale,
-                                                   oldBorder: oldBorder)
-                isSnapped = bnp.isSnapped
-                
-                let borderView = sheetView.bordersView.elementViews[borderI]
-                
-                let np = bnp.point + sheetFrame.origin, sb = sheetView.bounds
-                var nBorder = oldBorder
-                switch oldBorder.orientation {
-                case .horizontal:
-                    nBorder.location = (np.y - sheetFrame.minY).clipped(min: sb.minY, max: sb.maxY)
-                case .vertical:
-                    nBorder.location = (np.x - sheetFrame.minX).clipped(min: sb.minX, max: sb.maxX)
-                }
-                borderView.model = nBorder
-                
-                let nString0 = nBorder.location.string(digitsCount: 1, isEnabledZeroInteger: false)
-                let nString1 = ((nBorder.orientation == .horizontal ? sheetFrame.width : sheetFrame.height) - nBorder.location).string(digitsCount: 1, isEnabledZeroInteger: false)
-                rootView.cursor = switch nBorder.orientation {
-                case .horizontal: rootView.cursor(from: "\(nString0):\(nString1)")
-                case .vertical: rootView.cursor(from: "\(nString0):\(nString1)")
-                }
-            }
-        case .ended:
-            snapLineNode.removeFromParent()
-            
-            if let sheetView, let beganBorder,
-               let borderI, borderI < sheetView.bordersView.elementViews.count {
-               
-                let borderView = sheetView.bordersView.elementViews[borderI]
-                if borderView.model != beganBorder {
-                    sheetView.newUndoGroup()
-                    sheetView.capture(old: beganBorder, at: borderI)
-                }
-            }
-            
             rootView.cursor = rootView.defaultCursor
         }
     }

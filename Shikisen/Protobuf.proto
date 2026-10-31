@@ -305,6 +305,7 @@ message PBAnimationOption {
     PBRationalRange beatRange = 1;
     PBRational loopDurBeat = 5;
     PBRational tempo = 2;
+    PBRational frameRate = 8;
     PBPreviousNext previousNext = 6;
     repeated PBRational keyBeats = 7;
     double timelineY = 3;
@@ -316,6 +317,7 @@ message PBAnimation {
     PBRationalRange beatRange = 3;
     PBRational loopDurBeat = 9;
     PBRational tempo = 4;
+    PBRational frameRate = 12;
     PBPreviousNext previousNext = 10;
     bool isPlaying = 5;
     repeated PBRational keyBeats = 11;
@@ -362,7 +364,6 @@ message PBSheet {
     PBScore score = 10;
     repeated PBText texts = 3;
     repeated PBContent contents = 11;
-    repeated PBBorder borders = 4;
     PBRect mainFrame = 12;
     PBUUColor backgroundUUColor = 5;
     PBSheetSelection selection = 13;
@@ -649,9 +650,6 @@ message PBSheetUndoItem {
         PBContentIndexValueArray insertContents = 46;
         PBContentIndexValueArray replaceContents = 47;
         PBInt64Array removeContents = 48;
-        
-        PBBorderIndexValueArray insertBorders = 22;
-        PBInt64Array removeBorders = 23;
         
         PBSheetOption setSheetOption = 52;
         PBSheetSelection setSelection = 53;

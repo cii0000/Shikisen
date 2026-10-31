@@ -186,44 +186,6 @@ typealias SheetPlaneView = PlaneView<SheetBinder>
 typealias SheetTextView = TextView<SheetBinder>
 typealias SheetContentView = ContentView<SheetBinder>
 
-final class BorderView<T: BinderProtocol>: BindableView, @unchecked Sendable {
-    typealias Model = Border
-    typealias Binder = T
-    let binder: Binder
-    var keyPath: BinderKeyPath
-    let node: Node
-    
-    var bounds = Sheet.defaultBounds {
-        didSet {
-            guard bounds != oldValue else { return }
-            updateWithModel()
-        }
-    }
-    
-    init(binder: Binder, keyPath: BinderKeyPath) {
-        self.binder = binder
-        self.keyPath = keyPath
-        
-        node = Node(path: binder[keyPath: keyPath].path(with: bounds),
-                    lineWidth: 1, lineType: .color(.subBorder))
-    }
-    
-    var screenToWorldScale = 1.0 {
-        didSet {
-            guard screenToWorldScale != oldValue else { return }
-            if screenToWorldScale < 0.5 {
-                node.lineWidth = screenToWorldScale * 2
-            } else if node.lineWidth != 1 {
-                node.lineWidth = 1
-            }
-        }
-    }
-    func updateWithModel() {
-        node.path = model.path(with: bounds)
-    }
-}
-typealias SheetBorderView = BorderView<SheetBinder>
-
 final class KeyframeView: BindableView, @unchecked Sendable {
     typealias Model = Keyframe
     typealias Binder = SheetBinder
@@ -838,14 +800,32 @@ final class AnimationView: TimelineView, @unchecked Sendable {
         
         let mainBeatX = x(atBeat: model.mainBeat)
         
-        let fpb = Sheet.fpb(fromTempo: model.tempo)
+        let beatInterval = model.snappableFPBInterval ?? EditGrid.beatInterval
+        let fpb = model.snappableFPB ?? model.fpb
+        if let fpb {
+            let roundedSBeat = beatRange.start.rounded(.down)
+            let deltaBeat = Rational(1, fpb)
+            var cBeat = roundedSBeat
+            while cBeat <= beatRange.end {
+                if cBeat >= beatRange.start {
+                    let lw = cBeat % 1 == 0 || cBeat % .init(1, 2) == 0 ? 1 : 0.5
+                    let beatX = x(atBeat: cBeat)
+                    
+                    let dlh = model.frameRate != 60 ? 7.0 : 3.0
+                    let rect = Rect(x: beatX - lw / 2, y: centerY - dlh,
+                                    width: lw, height: dlh * 2)
+                    borderPathlines.append(.init(rect))
+                }
+                cBeat += deltaBeat
+            }
+        }
         var selectedFrame: Rect?
         for (i, keyframe) in model.keyframes.enumerated() {
             let beat = keyframe.beat + beatRange.start
             let kx = x(atBeat: beat)
             
             let nKnobH = keyframe.isKey ? knobH : iKnobH
-            let nKnobW = beat % EditGrid.beatInterval == 0 ?
+            let nKnobW = beat % beatInterval == 0 ?
             knobW :
             (beat % EditGrid.secondBeatInterval == 0 ? knobW / 2 : knobW / 4)
             let topD: Double
@@ -865,7 +845,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
             
             let bottomD = 0.0
             
-            let niKnobW = (keyframe.beat + beatRange.start) % EditGrid.beatInterval == 0 ? iKnobW : iKnobW / 2
+            let niKnobW = (keyframe.beat + beatRange.start) % beatInterval == 0 ? iKnobW : iKnobW / 2
             let pathline = keyframe.isKey ?
             Pathline(Rect(x: kx - nKnobW / 2,
                           y: centerY - nKnobH / 2 + bottomD,
@@ -888,7 +868,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
             contentPathlines.append(pathline)
         }
         let kx = ex
-        let nKnobW = eBeat % EditGrid.beatInterval == 0 ? knobW : knobW / 2
+        let nKnobW = eBeat % beatInterval == 0 ? knobW : knobW / 2
         let eKnobMinY = centerY - knobH / 2 - 1
         let lkb = Rect(x: kx - nKnobW / 2, y: eKnobMinY,
                        width: nKnobW, height: knobH + 2)
@@ -1511,7 +1491,6 @@ final class SheetView: View, @unchecked Sendable {
     let scoreView: ScoreView
     let contentsView: ArrayView<SheetContentView>
     let textsView: ArrayView<SheetTextView>
-    let bordersView: ArrayView<SheetBorderView>
     
     let mainFrameNode = Node()
     let keyframePoseNode = Node()
@@ -1603,8 +1582,6 @@ final class SheetView: View, @unchecked Sendable {
                                  keyPath: keyPath.appending(path: \Model.contents))
         textsView = ArrayView(binder: binder,
                               keyPath: keyPath.appending(path: \Model.texts))
-        bordersView = ArrayView(binder: binder,
-                                keyPath: keyPath.appending(path: \Model.borders))
         
         node = Node(children: [opacityNode, otherBottomNode,
                                animationView.node,
@@ -1614,7 +1591,6 @@ final class SheetView: View, @unchecked Sendable {
                                contentsView.node,
                                scoreView.node,
                                textsView.node,
-                               bordersView.node,
                                animationView.timelineNode,
                                animationView.captionNode,
                                keyframePoseNode])
@@ -1698,7 +1674,6 @@ final class SheetView: View, @unchecked Sendable {
         scoreView.updateWithModel()
         contentsView.updateWithModel()
         textsView.updateWithModel()
-        bordersView.updateWithModel()
         
         updateBackground()
         updateTimeline()
@@ -1715,13 +1690,7 @@ final class SheetView: View, @unchecked Sendable {
         animationView.updateTimeline()
     }
     
-    var screenToWorldScale = 1.0 {
-        didSet {
-            bordersView.elementViews.forEach {
-                $0.screenToWorldScale = screenToWorldScale
-            }
-        }
-    }
+    var screenToWorldScale = 1.0
     
     var bounds: Rect {
         get { node.bounds ?? Sheet.defaultBounds }
@@ -1731,7 +1700,6 @@ final class SheetView: View, @unchecked Sendable {
             scoreView.bounds = newValue
             contentsView.elementViews.forEach { $0.updateClippingNode() }
             textsView.elementViews.forEach { $0.updateClippingNode() }
-            bordersView.elementViews.forEach { $0.bounds = newValue }
         }
     }
     var backgroundUUColor: UUColor {
@@ -2098,18 +2066,18 @@ final class SheetView: View, @unchecked Sendable {
     
     func currentKeyframeString() -> String {
         Animation.timeString(fromTime: model.animation.currentKeyframe.beat + model.animation.beatRange.start,
-                             frameRate: Rational(frameRate))
+                             frameRate: Rational(beatFrameRate))
         + (model.animation.currentKeyframe.isKey ? "" : "i")
     }
     func timeString(fromBeat beat: Rational) -> String {
-        Animation.timeString(fromTime: beat, frameRate: Rational(frameRate))
+        Animation.timeString(fromTime: beat, frameRate: Rational(beatFrameRate))
     }
     func timeString(fromSec sec: Rational, frameRate: Rational) -> String {
         Animation.timeString(fromTime: sec, frameRate: frameRate)
     }
     func currentTimeString() -> String {
         Animation.timeString(fromTime: model.animation.localBeat,
-                             frameRate: Rational(frameRate))
+                             frameRate: Rational(beatFrameRate))
     }
     func currentTimeProgress() -> Double? {
         model.animation.localDurBeat != 0 && model.isEnabledAnimation ?
@@ -2123,7 +2091,7 @@ final class SheetView: View, @unchecked Sendable {
         Self.timeNodes(duration: model.animation.currentDurBeat,
                        time: model.animation.localBeat,
                        isKey: model.animation.currentKeyframe.isKey,
-                       frameRate: Rational(frameRate))
+                       frameRate: Rational(beatFrameRate))
     }
     static func timeNodes(duration: Rational,
                           time: Rational,
@@ -2510,7 +2478,7 @@ final class SheetView: View, @unchecked Sendable {
     private var audioPauseTask: Task<(), any Error>?
     private var mainDurSec: Rational = 0
     private(set) var clonePlayNode: Node?
-    let frameRate = Keyframe.defaultFrameRate
+    let beatFrameRate = Keyframe.defaultFrameRate
     var isPlaying = false {
         didSet {
             guard isPlaying != oldValue else { return }
@@ -3938,27 +3906,6 @@ final class SheetView: View, @unchecked Sendable {
                 selectedTextView = textsView.elementViews[ituv.index]
             }
             
-        case .insertBorders(let bivs):
-            insertNode(bivs)
-            if isMakeRect {
-                let rect = bivs.reduce(into: Rect?.none) {
-                    let borderView = bordersView.elementViews[$1.index]
-                    $0 += borderView.node.bounds?.inset(by: -borderView.node.lineWidth)
-                }
-                return (rect, [])
-            }
-        case .removeBorders(let borderIs):
-            if isMakeRect {
-                let rect = borderIs.reduce(into: Rect?.none) {
-                    let borderView = bordersView.elementViews[$1]
-                    $0 += borderView.node.bounds?.inset(by: -borderView.node.lineWidth)
-                }
-                removeBordersNode(at: borderIs)
-                return (rect, [])
-            } else {
-                removeBordersNode(at: borderIs)
-            }
-            
         case .insertKeyframes(let kivs):
             if !kivs.isEmpty {
                 animationView.insert(kivs)
@@ -4821,18 +4768,6 @@ final class SheetView: View, @unchecked Sendable {
         contentsView.remove(at: contentIs)
     }
     
-    private func insertNode(_ bivs: [IndexValue<Border>]) {
-        bordersView.insert(bivs)
-        let bounds = self.bounds
-        bivs.forEach {
-            bordersView.elementViews[$0.index].bounds = bounds
-            bordersView.elementViews[$0.index].screenToWorldScale = screenToWorldScale
-        }
-    }
-    private func removeBordersNode(at borderIs: [Int]) {
-        bordersView.remove(at: borderIs)
-    }
-    
     func append(_ line: Line) {
         set(.appendLine(line))
     }
@@ -5184,14 +5119,6 @@ final class SheetView: View, @unchecked Sendable {
     }
     func removeContents(at cis: [Int]) {
         set(.removeContents(contentIs: cis))
-    }
-    
-    func removeBorder(at i: Int) {
-        set(.removeBorders(borderIs: [i]))
-    }
-    func capture(old oldBorder: Border, at i: Int) {
-        cap(undo: .insertBorders([IndexValue(value: oldBorder, index: i)]))
-        cap(undo: .removeBorders(borderIs: [i]))
     }
     
     func set(_ option: SheetOption) {
@@ -5602,7 +5529,7 @@ final class SheetView: View, @unchecked Sendable {
             return fillAllFromKeyframeIndex(withClipping: cb, isOutClip: isOutClip)
         }
         
-        let b = bounds, borders = model.borders
+        let b = bounds
         let pictures = model.animation.keyframes[selectedKeyframeIs].map { $0.picture }
         
         let progressPanel = ProgressPanel(message: "Making Faces".localized)
@@ -5615,7 +5542,7 @@ final class SheetView: View, @unchecked Sendable {
                     group.addTask(priority: .high) {
                         try Task.checkCancellation()
                         let v = pictures[i].makePolygons(in: b, clippingBounds: cb,
-                                                         borders: borders, isOutClip: isOutClip)
+                                                         isOutClip: isOutClip)
                         await progress.addCount()
                         Task(priority: .high) { @MainActor in
                             progressPanel.progress = await progress.fractionCompleted
@@ -5642,7 +5569,6 @@ final class SheetView: View, @unchecked Sendable {
                                     isNewUndoGroup: Bool = true) -> Bool {
         let topolygons = model.picture.makePolygons(in: bounds,
                                                     clippingBounds: cb,
-                                                    borders: model.borders,
                                                     isOutClip: isOutClip)
         return fillAllFromKeyframeIndex(withClipping: cb,
                                           topolygons: topolygons,
@@ -5672,7 +5598,7 @@ final class SheetView: View, @unchecked Sendable {
                                           from: topolygonss[j],
                                           from: model.animation.keyframes[ki].picture.planes,
                                           in: bounds,
-                                          clippingBounds: cb, borders: model.borders,
+                                          clippingBounds: cb,
                                           isOutClip: isOutClip)
             switch result {
             case .planes(let planes):
@@ -5715,13 +5641,13 @@ final class SheetView: View, @unchecked Sendable {
                              from: topolygons,
                              from: model.picture.planes,
                              in: bounds,
-                             clippingBounds: cb, borders: model.borders,
+                             clippingBounds: cb,
                              isOutClip: isOutClip)
         } else {
             Picture.autoFill(from: topolygons,
                              from: model.picture.planes,
                              in: bounds,
-                             clippingBounds: cb, borders: model.borders,
+                             clippingBounds: cb,
                              isOutClip: isOutClip)
         }
         switch result {

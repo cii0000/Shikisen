@@ -198,7 +198,7 @@ final class LookUpAction: InputKeyEventAction {
                 let animation = animationView.model
                 let startBeatStr = sheetView.timeString(fromBeat: animation.keyframes[indexes.first!].beat)
                 let endBeatStr = sheetView.timeString(fromBeat: animation.keyframes[indexes.last!].beat)
-                let frameRate = Rational(Sheet.standardFrameRate(from: [sheetView.model]))
+                let frameRate = sheetView.model.animation.frameRate
                 let startSecStr = sheetView.timeString(fromSec: animation.sec(fromBeat: animation.keyframes[indexes.first!].beat), frameRate: frameRate)
                 let endSecStr = sheetView.timeString(fromSec: animation.sec(fromBeat: animation.keyframes[indexes.last!].beat), frameRate: frameRate)
                 rootView.show("Keyframes".localized
@@ -207,7 +207,7 @@ final class LookUpAction: InputKeyEventAction {
                               + "\n\t\("Count".localized): \(indexes.count)",
                               at: p)
             } else {
-                let fpb = Sheet.fpb(fromTempo: sheetView.model.animation.tempo)
+                let fpb = sheetView.model.animation.fpb
                 let beat = sheetView.model.animation.keyframes[ki].beat
                 let beatStr = sheetView.timeString(fromBeat: beat) + (fpb == nil || !(Rational(fpb!) * beat).isInteger ? " (" + "Rounding error".localized + ")" : "")
                 rootView.show("Keyframe".localized
@@ -218,10 +218,10 @@ final class LookUpAction: InputKeyEventAction {
                   sheetView.animationView.containsTimeline(sheetView.animationView.timelineNode.convertFromWorld(p),
                                                            scale: rootView.screenToWorldScale) {
             let animation = sheetView.animationView.model
-            let tempoStr = Sheet.tempoNameFromStandardFrameRate(withTempo: animation.tempo)
+            let tempoStr = Animation.tempoName(withTempo: animation.tempo)
             let startBeatStr = sheetView.timeString(fromBeat: animation.beatRange.start)
             let endBeatStr = sheetView.timeString(fromBeat: animation.endLoopDurBeat)
-            let frameRate = Rational(Sheet.standardFrameRate(from: [sheetView.model]))
+            let frameRate = sheetView.model.animation.frameRate
             let startSecStr = sheetView.timeString(fromSec: animation.secRange.start,
                                                    frameRate: frameRate)
             let endSecStr = sheetView.timeString(fromSec: animation.endLoopDurSec,
@@ -238,8 +238,6 @@ final class LookUpAction: InputKeyEventAction {
             showDefinition(string: string, range: range,
                            in: textView, in: sheetView)
         } else if let (_, _) = rootView.worldBorder(at: p) {
-            rootView.show("Border".localized, at: p)
-        } else if let (_, _, _, _) = rootView.border(at: p) {
             rootView.show("Border".localized, at: p)
         } else if let sheetView = rootView.sheetView(at: p),
                   let (lineView, li) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
@@ -296,10 +294,10 @@ final class LookUpAction: InputKeyEventAction {
                 let lufs = scoreView.scoreTrackItem?.lufs
                 let peakDb = scoreView.scoreTrackItem?.peakDb
                 let truePeakDb = scoreView.scoreTrackItem?.truePeakDb
-                let tempoStr = Sheet.tempoNameFromStandardFrameRate(withTempo: scoreView.model.tempo)
+                let tempoStr = Animation.tempoName(withTempo: scoreView.model.tempo)
                 let startBeatStr = sheetView.timeString(fromBeat: scoreView.model.beatRange.start)
                 let endBeatStr = sheetView.timeString(fromBeat: scoreView.model.endLoopDurBeat)
-                let frameRate = Rational(Sheet.standardFrameRate(from: [sheetView.model]))
+                let frameRate = sheetView.model.animation.frameRate
                 let startSecStr = sheetView.timeString(fromSec: scoreView.model.secRange.start,
                                                        frameRate: frameRate)
                 let endSecStr = sheetView.timeString(fromSec: scoreView.model.endLoopDurSec,
@@ -362,10 +360,10 @@ final class LookUpAction: InputKeyEventAction {
                 str += "\n\t\("Image Size".localized): \(Self.sizeString(from: size))"
             }
             if let timeOption = content.timeOption {
-                let tempoStr = Sheet.tempoNameFromStandardFrameRate(withTempo: timeOption.tempo)
+                let tempoStr = Animation.tempoName(withTempo: timeOption.tempo)
                 let startBeatStr = sheetView.timeString(fromBeat: timeOption.beatRange.start)
                 let endBeatStr = sheetView.timeString(fromBeat: timeOption.beatRange.end)
-                let frameRate = Rational(Sheet.standardFrameRate(from: [sheetView.model]))
+                let frameRate = sheetView.model.animation.frameRate
                 let startSecStr = sheetView.timeString(fromSec: timeOption.secRange.start,
                                                        frameRate: frameRate)
                 let endSecStr = sheetView.timeString(fromSec: timeOption.secRange.end,
