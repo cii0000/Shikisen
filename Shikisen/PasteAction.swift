@@ -1932,7 +1932,7 @@ final class APasteAction: Action {
                 }
                 snapLineNode.children = []
                 
-                let rect = animationView.timelineNode.convertToWorld(animationView.keyBeatRect(fromBeat: keyBeat))
+                let rect = animationView.timelineNode.convertToWorld(animationView.keyBeatRect(fromBeat: keyBeat, knobWScale: 2))
                 selectingLineNode.children = [.init(path: .init(rect),
                                                     fillType: .color(.subBorder))]
                 

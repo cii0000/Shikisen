@@ -316,9 +316,11 @@ extension TimelineView {
                 let beatX = x(atBeat: cBeat)
                 
                 let dlh = isEnabledBeatExtension && lw == 0.5 ? 3.0 : 0.0
-                let rect = Rect(x: beatX - lw / 2, y: sy - dlh,
-                                width: lw, height: ey - sy + dlh * 2)
-                if subBorderBeats.contains(cBeat) {
+                let isSB = subBorderBeats.contains(cBeat)
+                let nlw = lw * (isSB ? 2 : 1)
+                let rect = Rect(x: beatX - nlw / 2, y: sy - dlh,
+                                width: nlw, height: ey - sy + dlh * 2)
+                if isSB {
                     subBorderPathlines.append(.init(rect))
                 } else if lw == 0.0625 || lw == 0.03125 {
                     if lw == 0.0625 {
@@ -679,12 +681,12 @@ final class AnimationView: TimelineView, @unchecked Sendable {
         timelineBounds?.outset(by: Sheet.timelinePadding)
     }
     
-    func keyBeatRect(fromBeat beat: Rational) -> Rect {
+    func keyBeatRect(fromBeat beat: Rational, knobWScale: Double = 1) -> Rect {
         let x = x(atBeat: beat)
         let centerY = 0.0
         let sy = centerY - Sheet.timelineHalfHeight - 3
         let ey = centerY + Sheet.timelineHalfHeight + 3
-        let lw = ScoreView.beatLineWidth(atBeat: beat)
+        let lw = ScoreView.beatLineWidth(atBeat: beat) * knobWScale
         return .init(x: x - lw / 2, y: sy, width: lw, height: ey - sy)
     }
     func keyBeatKnobRect(fromBeat beat: Rational) -> Rect {
@@ -825,9 +827,9 @@ final class AnimationView: TimelineView, @unchecked Sendable {
             let kx = x(atBeat: beat)
             
             let nKnobH = keyframe.isKey ? knobH : iKnobH
-            let nKnobW = beat % beatInterval == 0 ?
-            knobW :
-            (beat % EditGrid.secondBeatInterval == 0 ? knobW / 2 : knobW / 4)
+            let nKnobW = beat.isInteger ? knobW : (beat % beatInterval == 0 ?
+            knobW * 3 / 4 :
+            (beat % EditGrid.secondBeatInterval == 0 ? knobW / 2 : knobW / 4))
             let topD: Double
             if !keyframe.draftPicture.isEmpty {
                 let pathline = Pathline(Rect(x: kx - nKnobW / 2,
