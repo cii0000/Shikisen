@@ -925,24 +925,27 @@ extension Tone: Protobuf {
     }
 }
 extension Tone {
-    static func empty() -> Self {
-        Self.init(overtone: .init(evenAmp: 0, oddVolm: 0),
-                  spectlope: .init(sprols: [.init(pitch: 0, volm: 1, noise: 0)]))
-    }
-    static func minNoise() -> Self {
-        Self.init(overtone: .init(evenAmp: 1, oddVolm: 1),
-                  spectlope: .init(sprols: [Sprol(pitch: 12 * 1, volm: 0, noise: 1),
-                                            Sprol(pitch: 12 * 2, volm: 1, noise: 1),
-                                            Sprol(pitch: 12 * 3, volm: 1, noise: 1),
-                                            Sprol(pitch: 12 * 4, volm: 0, noise: 1)]))
-    }
-    static func maxNoise() -> Self {
-        Self.init(overtone: .init(evenAmp: 1, oddVolm: 1),
-                  spectlope: .init(sprols: [Sprol(pitch: 12 * 5, volm: 0, noise: 1),
-                                            Sprol(pitch: 12 * 6, volm: 0.5, noise: 1),
-                                            Sprol(pitch: 12 * 9, volm: 1, noise: 1),
-                                            Sprol(pitch: 12 * 10, volm: 0, noise: 1)]))
-    }
+    static let defaultOne
+    = Self.init(overtone: .init(evenAmp: 0, oddVolm: 0),
+                spectlope: .init(sprols: [.init(pitch: 0, volm: 1, noise: 0)]))
+    static let filledOne
+    = Self.init(overtone: .init(evenAmp: 0, oddVolm: 0),
+                spectlope: .init(sprols: [Sprol(pitch: 12 * 5, volm: 0, noise: 0),
+                                          Sprol(pitch: 12 * 6, volm: 0.5, noise: 0),
+                                          Sprol(pitch: 12 * 9, volm: 1, noise: 0),
+                                          Sprol(pitch: 12 * 10, volm: 0, noise: 0)]))
+    static let minNoise
+    = Self.init(overtone: .init(evenAmp: 1, oddVolm: 1),
+                spectlope: .init(sprols: [Sprol(pitch: 12 * 1, volm: 0, noise: 1),
+                                          Sprol(pitch: 12 * 2, volm: 1, noise: 1),
+                                          Sprol(pitch: 12 * 3, volm: 1, noise: 1),
+                                          Sprol(pitch: 12 * 4, volm: 0, noise: 1)]))
+    static let maxNoise
+    = Self.init(overtone: .init(evenAmp: 1, oddVolm: 1),
+                spectlope: .init(sprols: [Sprol(pitch: 12 * 5, volm: 0, noise: 1),
+                                          Sprol(pitch: 12 * 6, volm: 0.5, noise: 1),
+                                          Sprol(pitch: 12 * 9, volm: 1, noise: 1),
+                                          Sprol(pitch: 12 * 10, volm: 0, noise: 1)]))
     
     func with(id: UUID) -> Self {
         var v = self
@@ -953,7 +956,10 @@ extension Tone {
         .init(overtone: overtone, spectlope: spectlope.with(count: spectlopeCount), id: id)
     }
     var isDefault: Bool {
-        spectlope == .init()
+        spectlope == .init() && overtone == .init()
+    }
+    var isDefaultOne: Bool {
+        spectlope == Self.defaultOne.spectlope && overtone == Self.defaultOne.overtone
     }
 }
 extension Tone: MonoInterpolatable {
@@ -1541,6 +1547,8 @@ extension Note {
         pits.allSatisfy { $0.stereo.pan == 0 }
     }
     var isDefaultTone: Bool {
+        isOneOvertone ?
+        pits.allSatisfy { $0.tone.isDefaultOne } :
         pits.allSatisfy { $0.tone.isDefault }
     }
     var isOneOvertone: Bool {

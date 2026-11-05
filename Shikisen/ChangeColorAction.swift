@@ -319,6 +319,131 @@ final class ChangeColorAction: Action {
     private var beganSP = Point(), beganVolm = 0.0, preEventTime = 0.0
     private var notePlayer: NotePlayer?, playerBeatNoteIndexes = [Int](), beganBeat = Rational(0)
     
+    func updateContentsWithSelections(in sheetView: SheetView) {
+        beganContents = sheetView.selectedContentIs.reduce(into: [Int: Content]()) {
+            let contentView = sheetView.contentsView.elementViews[$1]
+            if contentView.model.type.isAudio {
+                $0[$1] = sheetView.contentsView.elementViews[$1].model
+            }
+        }
+    }
+    
+    func updatePlayer(from vs: [Note.PitResult], in sheetView: SheetView) {
+        if let notePlayer = sheetView.notePlayer {
+            self.notePlayer = notePlayer
+            notePlayer.notes = vs
+        } else {
+            notePlayer = try? NotePlayer(notes: vs)
+            sheetView.notePlayer = notePlayer
+        }
+        notePlayer?.play()
+    }
+    
+    func updatePitsWithSelection(noteI: Int, pitI: Int?, pitIs: [Int] = [],
+                                 sprolI: Int?, _ type: PitIDType,
+                                 at p: Point, in sheetView: SheetView) {
+        let scoreView = sheetView.scoreView
+        let score = scoreView.model
+        
+        var noteAndPitIs: [Int: [Int: Set<Int>]]
+        if let sprolI {
+            if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
+                                              scale: rootView.screenToWorldScale) {
+                noteAndPitIs = sheetView.scoreView.selectedNotePitSprolIs
+            } else {
+                if let pitI {
+                    let id = score.notes[noteI].pits[pitI][type]
+                    noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
+                        $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
+                            if ip.element[type] == id {
+                                v[ip.offset] = sprolI < ip.element.tone.spectlope.count ? [sprolI] : []
+                            }
+                        }
+                        if $0[$1.offset]?.isEmpty ?? false {
+                            $0[$1.offset] = nil
+                        }
+                    }
+                } else {
+                    noteAndPitIs = [noteI: score.notes[noteI].pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
+                        v[ip.offset] = sprolI < ip.element.tone.spectlope.count ? [sprolI] : []
+                    }]
+                }
+            }
+        } else if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
+                                                 scale: rootView.screenToWorldScale) {
+            let aNoteAndPitIs = sheetView.scoreView.selectedNotePitIs
+            noteAndPitIs = [:]
+            for (noteI, v) in aNoteAndPitIs {
+                noteAndPitIs[noteI] = v.reduce(into: [Int: Set<Int>]()) {
+                    $0[$1] = []
+                }
+            }
+            if let pitI {
+                if noteAndPitIs[noteI] != nil {
+                    if noteAndPitIs[noteI]![pitI] != nil {
+                        noteAndPitIs[noteI]?[pitI] = []
+                    }
+                } else {
+                    noteAndPitIs[noteI] = [pitI: []]
+                }
+            }
+        } else {
+            if !pitIs.isEmpty {
+                noteAndPitIs = [noteI: pitIs.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
+            } else if let pitI {
+                let id = score.notes[noteI].pits[pitI][type]
+                noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
+                    $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
+                        if ip.element[type] == id {
+                            v[ip.offset] = []
+                        }
+                    }
+                    if $0[$1.offset]?.isEmpty ?? false {
+                        $0[$1.offset] = nil
+                    }
+                }
+            } else {
+                let note = score.notes[noteI]
+                if note.pits.count == 1 {
+                    let id = note.firstPit[type]
+                    noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
+                        $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
+                            if ip.element[type] == id {
+                                v[ip.offset] = []
+                            }
+                        }
+                        if $0[$1.offset]?.isEmpty ?? false {
+                            $0[$1.offset] = nil
+                        }
+                    }
+                } else {
+                    noteAndPitIs = [noteI: score.notes[noteI].pits.count.range.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
+                }
+            }
+        }
+        
+        beganNotePits = noteAndPitIs.reduce(into: .init()) { (n, v) in
+            let noteI = v.key
+            let vs = v.value.isEmpty ?
+            score.notes[noteI].pits.enumerated().reduce(into: .init()) {
+                $0[$1.offset] = Set(Array($1.element.tone.spectlope.sprols.count.range))
+            } : v.value
+            for (pitI, sprolIs) in vs {
+                let pit = score.notes[noteI].pits[pitI]
+                let id = pit[type]
+                if n[id] != nil {
+                    if n[id]!.dic[noteI] != nil {
+                        n[id]!.dic[noteI]!.pits[pitI] = (pit, sprolIs)
+                    } else {
+                        n[id]!.dic[noteI] = (score.notes[noteI], [pitI: (pit, sprolIs)])
+                    }
+                } else {
+                    n[id] = (UUID(), [noteI: (score.notes[noteI], [pitI: (pit, sprolIs)])])
+                }
+            }
+        }
+    }
+    
     func changeVolm(with event: DragEvent) {
         guard isEditingSheet else {
             rootAction.keepOut(with: event)
@@ -339,118 +464,6 @@ final class ChangeColorAction: Action {
                 self.sheetView = sheetView
                 rootView.hideSelected()
                 sheetView.hideSelected()
-                
-                func updateContentsWithSelections() {
-                    beganContents = sheetView.selectedContentIs.reduce(into: [Int: Content]()) {
-                        let contentView = sheetView.contentsView.elementViews[$1]
-                        if contentView.model.type.isAudio {
-                            $0[$1] = sheetView.contentsView.elementViews[$1].model
-                        }
-                    }
-                }
-                
-                func updatePlayer(from vs: [Note.PitResult], in sheetView: SheetView) {
-                    if let notePlayer = sheetView.notePlayer {
-                        self.notePlayer = notePlayer
-                        notePlayer.notes = vs
-                    } else {
-                        notePlayer = try? NotePlayer(notes: vs)
-                        sheetView.notePlayer = notePlayer
-                    }
-                    notePlayer?.play()
-                }
-                
-                func updatePitsWithSelection(noteI: Int, pitI: Int?, pitIs: [Int] = [],
-                                             sprolI: Int?, _ type: PitIDType) {
-                    var noteAndPitIs: [Int: [Int: Set<Int>]]
-                    if let sprolI {
-                        if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
-                                                          scale: rootView.screenToWorldScale) {
-                            noteAndPitIs = sheetView.scoreView.selectedNotePitSprolIs
-                        } else {
-                            if let pitI {
-                                let id = score.notes[noteI].pits[pitI][type]
-                                noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                    $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                        if ip.element[type] == id {
-                                            v[ip.offset] = sprolI < ip.element.tone.spectlope.count ? [sprolI] : []
-                                        }
-                                    }
-                                }
-                            } else {
-                                noteAndPitIs = [noteI: score.notes[noteI].pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                    v[ip.offset] = sprolI < ip.element.tone.spectlope.count ? [sprolI] : []
-                                }]
-                            }
-                        }
-                    } else if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
-                                                             scale: rootView.screenToWorldScale) {
-                        let aNoteAndPitIs = sheetView.scoreView.selectedNotePitIs
-                        noteAndPitIs = [:]
-                        for (noteI, v) in aNoteAndPitIs {
-                            noteAndPitIs[noteI] = v.reduce(into: [Int: Set<Int>]()) {
-                                $0[$1] = []
-                            }
-                        }
-                        if let pitI {
-                            if noteAndPitIs[noteI] != nil {
-                                if noteAndPitIs[noteI]![pitI] != nil {
-                                    noteAndPitIs[noteI]?[pitI] = []
-                                }
-                            } else {
-                                noteAndPitIs[noteI] = [pitI: []]
-                            }
-                        }
-                    } else {
-                        if !pitIs.isEmpty {
-                            noteAndPitIs = [noteI: pitIs.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
-                        } else if let pitI {
-                            let id = score.notes[noteI].pits[pitI][type]
-                            noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                    if ip.element[type] == id {
-                                        v[ip.offset] = []
-                                    }
-                                }
-                            }
-                        } else {
-                            let note = score.notes[noteI]
-                            if note.pits.count == 1 {
-                                let id = note.firstPit[type]
-                                noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                    $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                        if ip.element[type] == id {
-                                            v[ip.offset] = []
-                                        }
-                                    }
-                                }
-                            } else {
-                                noteAndPitIs = [noteI: score.notes[noteI].pits.count.range.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
-                            }
-                        }
-                    }
-                    
-                    beganNotePits = noteAndPitIs.reduce(into: .init()) { (n, v) in
-                        let noteI = v.key
-                        let vs = v.value.isEmpty ?
-                        score.notes[noteI].pits.count.range.reduce(into: .init()) {
-                            $0[$1] = Set(Array(score.notes[noteI].pits.count.range))
-                        } : v.value
-                        for (pitI, sprolIs) in vs {
-                            let pit = score.notes[noteI].pits[pitI]
-                            let id = pit[type]
-                            if n[id] != nil {
-                                if n[id]!.dic[noteI] != nil {
-                                    n[id]!.dic[noteI]!.pits[pitI] = (pit, sprolIs)
-                                } else {
-                                    n[id]!.dic[noteI] = (score.notes[noteI], [pitI: (pit, sprolIs)])
-                                }
-                            } else {
-                                n[id] = (UUID(), [noteI: (score.notes[noteI], [pitI: (pit, sprolIs)])])
-                            }
-                        }
-                    }
-                }
                 
                 let sheetP = sheetView.convertFromWorld(p)
                 let scoreP = sheetView.scoreView.convertFromWorld(p)
@@ -473,11 +486,13 @@ final class ChangeColorAction: Action {
                     switch result {
                     case .note:
                         beganVolm = scoreView.volm(atX: scoreP.x, at: noteI)
-                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .stereo)
+                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .stereo,
+                                                at: p, in: sheetView)
                         beganBeat = scoreView.beat(atX: scoreP.x)
                     case .pit(let pitI):
                         beganVolm = score.notes[noteI].pits[pitI].stereo.volm
-                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .stereo)
+                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .stereo,
+                                                at: p, in: sheetView)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
                     case .sustain, .lateReverbRVolm, .earlyReverbRVolm:
                         if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
@@ -508,23 +523,28 @@ final class ChangeColorAction: Action {
                         beganBeat = scoreView.beat(atX: scoreP.x)
                     case .evenAmp(let pitI):
                         beganVolm = score.notes[noteI].pits[pitI].tone.overtone.evenAmp
-                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
                     case .oddVolm(let pitI):
                         beganVolm = score.notes[noteI].pits[pitI].tone.overtone.oddVolm
-                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
                     case .allEven:
                         beganVolm = scoreView.evenAmp(atX: scoreP.x, from: score.notes[noteI])
-                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = scoreView.beat(atX: scoreP.x)
                     case .sprol(let pitI, let sprolI):
                         beganVolm = score.notes[noteI].pits[pitI].tone.spectlope.sprols[sprolI].volm
-                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: sprolI, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: sprolI, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
                     case .allSprol(let sprolI, let sprol):
                         beganVolm = sprol.volm
-                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: sprolI, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: sprolI, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = scoreView.beat(atX: scoreP.x)
                     }
                     
@@ -539,7 +559,7 @@ final class ChangeColorAction: Action {
                     let content = sheetView.contentsView.elementViews[ci].model
                     beganVolm = content.stereo.volm
                     
-                    updateContentsWithSelections()
+                    updateContentsWithSelections(in: sheetView)
                     beganContents[ci] = content
                 }
                 
@@ -807,118 +827,6 @@ final class ChangeColorAction: Action {
                 rootView.hideSelected()
                 sheetView.hideSelected()
                 
-                func updateContentsWithSelections() {
-                    beganContents = sheetView.selectedContentIs.reduce(into: [Int: Content]()) {
-                        let contentView = sheetView.contentsView.elementViews[$1]
-                        if contentView.model.type.isAudio {
-                            $0[$1] = sheetView.contentsView.elementViews[$1].model
-                        }
-                    }
-                }
-                
-                func updatePlayer(from vs: [Note.PitResult], in sheetView: SheetView) {
-                    if let notePlayer = sheetView.notePlayer {
-                        self.notePlayer = notePlayer
-                        notePlayer.notes = vs
-                    } else {
-                        notePlayer = try? NotePlayer(notes: vs)
-                        sheetView.notePlayer = notePlayer
-                    }
-                    notePlayer?.play()
-                }
-                
-                func updatePitsWithSelection(noteI: Int, pitI: Int?, pitIs: [Int] = [],
-                                             sprolI: Int?, _ type: PitIDType) {
-                    var noteAndPitIs: [Int: [Int: Set<Int>]]
-                    if let sprolI {
-                        if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
-                                                          scale: rootView.screenToWorldScale) {
-                            noteAndPitIs = sheetView.scoreView.selectedNotePitSprolIs
-                        } else {
-                            if let pitI {
-                                let id = score.notes[noteI].pits[pitI][type]
-                                noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                    $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                        if ip.element[type] == id {
-                                            v[ip.offset] = sprolI < ip.element.tone.spectlope.count ? [sprolI] : []
-                                        }
-                                    }
-                                }
-                            } else {
-                                noteAndPitIs = [noteI: score.notes[noteI].pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                    v[ip.offset] = sprolI < ip.element.tone.spectlope.count ? [sprolI] : []
-                                }]
-                            }
-                        }
-                    } else if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
-                                                             scale: rootView.screenToWorldScale) {
-                        let aNoteAndPitIs = sheetView.scoreView.selectedNotePitIs
-                        noteAndPitIs = [:]
-                        for (noteI, v) in aNoteAndPitIs {
-                            noteAndPitIs[noteI] = v.reduce(into: [Int: Set<Int>]()) {
-                                $0[$1] = []
-                            }
-                        }
-                        if let pitI {
-                            if noteAndPitIs[noteI] != nil {
-                                if noteAndPitIs[noteI]![pitI] != nil {
-                                    noteAndPitIs[noteI]?[pitI] = []
-                                }
-                            } else {
-                                noteAndPitIs[noteI] = [pitI: []]
-                            }
-                        }
-                    } else {
-                        if !pitIs.isEmpty {
-                            noteAndPitIs = [noteI: pitIs.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
-                        } else if let pitI {
-                            let id = score.notes[noteI].pits[pitI][type]
-                            noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                    if ip.element[type] == id {
-                                        v[ip.offset] = []
-                                    }
-                                }
-                            }
-                        } else {
-                            let note = score.notes[noteI]
-                            if note.pits.count == 1 {
-                                let id = note.firstPit[type]
-                                noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                    $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                        if ip.element[type] == id {
-                                            v[ip.offset] = []
-                                        }
-                                    }
-                                }
-                            } else {
-                                noteAndPitIs = [noteI: score.notes[noteI].pits.count.range.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
-                            }
-                        }
-                    }
-                    
-                    beganNotePits = noteAndPitIs.reduce(into: .init()) { (n, v) in
-                        let noteI = v.key
-                        let vs = v.value.isEmpty ?
-                        score.notes[noteI].pits.count.range.reduce(into: .init()) {
-                            $0[$1] = Set(Array(score.notes[noteI].pits.count.range))
-                        } : v.value
-                        for (pitI, sprolIs) in vs {
-                            let pit = score.notes[noteI].pits[pitI]
-                            let id = pit[type]
-                            if n[id] != nil {
-                                if n[id]!.dic[noteI] != nil {
-                                    n[id]!.dic[noteI]!.pits[pitI] = (pit, sprolIs)
-                                } else {
-                                    n[id]!.dic[noteI] = (score.notes[noteI], [pitI: (pit, sprolIs)])
-                                }
-                            } else {
-                                n[id] = (UUID(), [noteI: (score.notes[noteI], [pitI: (pit, sprolIs)])])
-                            }
-                        }
-                    }
-                }
-                
                 let sheetP = sheetView.convertFromWorld(p)
                 let scoreP = sheetView.scoreView.convertFromWorld(p)
                 let scoreView = sheetView.scoreView
@@ -941,18 +849,21 @@ final class ChangeColorAction: Action {
                     switch result {
                     case .note:
                         beganStereo = scoreView.stereo(atX: scoreP.x, at: noteI)
-                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .stereo)
+                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .stereo,
+                                                at: p, in: sheetView)
                         beganBeat = scoreView.beat(atX: scoreP.x)
                     case .pit(let pitI):
                         beganStereo = note.pits[pitI].stereo
-                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .stereo)
+                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .stereo,
+                                                at: p, in: sheetView)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
                     case .evenAmp, .oddVolm, .allEven, .sustain,
                             .earlyReverbRVolm, .lateReverbRVolm: return
                     case .allSprol(let sprolI, let sprol):
                         let volm = sprol.volm
                         beganNoise = sprol.noise
-                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: sprolI, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: sprolI, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = scoreView.beat(atX: scoreP.x)
                         
                         let outlineColor: Color = volm < 0.5 ? .content : .background
@@ -974,7 +885,8 @@ final class ChangeColorAction: Action {
                     case .sprol(let pitI, let sprolI):
                         let volm = score.notes[noteI].pits[pitI].tone.spectlope.sprols[sprolI].volm
                         beganNoise = score.notes[noteI].pits[pitI].tone.spectlope.sprols[sprolI].noise
-                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: sprolI, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: sprolI, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
                         
                         let outlineColor: Color = volm < 0.5 ? .content : .background
@@ -1005,7 +917,7 @@ final class ChangeColorAction: Action {
                     let content = sheetView.contentsView.elementViews[ci].model
                     beganStereo = content.stereo
                     
-                    updateContentsWithSelections()
+                    updateContentsWithSelections(in: sheetView)
                     beganContents[ci] = content
                 }
                 
@@ -1202,107 +1114,6 @@ final class ChangeColorAction: Action {
                 rootView.hideSelected()
                 sheetView.hideSelected()
                 
-                func updateContentsWithSelections() {
-                    beganContents = sheetView.selectedContentIs.reduce(into: [Int: Content]()) {
-                        let contentView = sheetView.contentsView.elementViews[$1]
-                        if contentView.model.type.isAudio {
-                            $0[$1] = sheetView.contentsView.elementViews[$1].model
-                        }
-                    }
-                }
-                
-                func updatePlayer(from vs: [Note.PitResult], in sheetView: SheetView) {
-                    if let notePlayer = sheetView.notePlayer {
-                        self.notePlayer = notePlayer
-                        notePlayer.notes = vs
-                    } else {
-                        notePlayer = try? NotePlayer(notes: vs)
-                        sheetView.notePlayer = notePlayer
-                    }
-                    notePlayer?.play()
-                }
-                
-                func updatePitsWithSelection(noteI: Int, pitI: Int?, pitIs: [Int] = [],
-                                             sprolI: Int?, _ type: PitIDType) {
-                    var noteAndPitIs: [Int: [Int: Set<Int>]]
-                    if let sprolI {
-                        if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
-                                                          scale: rootView.screenToWorldScale) {
-                            noteAndPitIs = sheetView.scoreView.selectedNotePitSprolIs
-                        } else {
-                            let id = pitI != nil ? score.notes[noteI].pits[pitI!][type] : nil
-                            noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                    if id == nil || ip.element[type] == id {
-                                        v[ip.offset] = sprolI < ip.element.tone.spectlope.count ? [sprolI] : []
-                                    }
-                                }
-                            }
-                        }
-                    } else if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
-                                                             scale: rootView.screenToWorldScale) {
-                        let aNoteAndPitIs = sheetView.scoreView.selectedNotePitIs
-                        noteAndPitIs = [:]
-                        for (noteI, v) in aNoteAndPitIs {
-                            noteAndPitIs[noteI] = v.reduce(into: [Int: Set<Int>]()) {
-                                $0[$1] = []
-                            }
-                        }
-                        if let pitI {
-                            if noteAndPitIs[noteI] != nil {
-                                if noteAndPitIs[noteI]![pitI] != nil {
-                                    noteAndPitIs[noteI]?[pitI] = []
-                                }
-                            } else {
-                                noteAndPitIs[noteI] = [pitI: []]
-                            }
-                        }
-                    } else {
-                        if !pitIs.isEmpty {
-                            noteAndPitIs = [noteI: pitIs.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
-                        } else if let pitI {
-                            let id = score.notes[noteI].pits[pitI][type]
-                            noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                    if ip.element[type] == id {
-                                        v[ip.offset] = []
-                                    }
-                                }
-                            }
-                        } else {
-                            let note = score.notes[noteI]
-                            if note.pits.count == 1 {
-                                let id = note.firstPit[type]
-                                noteAndPitIs = score.notes.enumerated().reduce(into: [Int: [Int: Set<Int>]]()) {
-                                    $0[$1.offset] = $1.element.pits.enumerated().reduce(into: [Int: Set<Int>]()) { (v, ip) in
-                                        if ip.element[type] == id {
-                                            v[ip.offset] = []
-                                        }
-                                    }
-                                }
-                            } else {
-                                noteAndPitIs = [noteI: score.notes[noteI].pits.count.range.reduce(into: [Int: Set<Int>]()) { $0[$1] = [] }]
-                            }
-                        }
-                    }
-                    
-                    beganNotePits = noteAndPitIs.reduce(into: .init()) {
-                        for (pitI, sprolIs) in $1.value {
-                            let pit = score.notes[$1.key].pits[pitI]
-                            let id = pit[type]
-                            if $0[id] != nil {
-                                if $0[id]!.dic[$1.key] != nil {
-                                    $0[id]!.dic[$1.key]!.pits[pitI] = (pit, sprolIs)
-                                } else {
-                                    $0[id]!.dic[$1.key] = (score.notes[$1.key], [pitI: (pit, sprolIs)])
-                                }
-                            } else {
-                                $0[id] = (UUID(), [$1.key: (score.notes[$1.key], [pitI: (pit, sprolIs)])])
-                            }
-                        }
-                    }
-                }
-                
                 let scoreP = sheetView.scoreView.convertFromWorld(p)
                 let scoreView = sheetView.scoreView
                 let score = scoreView.model
@@ -1316,11 +1127,13 @@ final class ChangeColorAction: Action {
                     switch result {
                     case .note:
                         beganVolm = scoreView.evenAmp(atX: scoreP.x, from: note)
-                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: nil, sprolI: nil, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = scoreView.beat(atX: scoreP.x)
                     case .pit(let pitI):
                         beganVolm = score.notes[noteI].pits[pitI].tone.overtone.evenAmp
-                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .tone)
+                        updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .tone,
+                                                at: p, in: sheetView)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
                     default: break
                     }

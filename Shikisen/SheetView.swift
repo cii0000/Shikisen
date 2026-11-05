@@ -2300,8 +2300,19 @@ final class SheetView: View, @unchecked Sendable {
     func updateScoreViewFromAround() {
         scoreView.left = left?.scoreView
         scoreView.right = right?.scoreView
-        scoreView.top = top?.scoreView
-        scoreView.bottom = bottom?.scoreView
+        scoreView.tops = topSheetViews.compactMap {
+            if let view = $0.element?.scoreView { .init(element: view) } else { nil }
+        }
+        scoreView.bottoms = bottomSheetViews.compactMap {
+            if let view = $0.element?.scoreView { .init(element: view) } else { nil }
+        }
+        
+        for topSheetView in topSheetViews {
+            topSheetView.element?.scoreView.updateFromAround()
+        }
+        for bottomSheetView in bottomSheetViews {
+            bottomSheetView.element?.scoreView.updateFromAround()
+        }
         scoreView.updateFromAround()
     }
     func updateScoreViewFromOtherAround() {
@@ -2311,11 +2322,11 @@ final class SheetView: View, @unchecked Sendable {
         if let right {
             right.updateScoreViewFromAround()
         }
-        if let top {
-            top.updateScoreViewFromAround()
+        for topSheetView in topSheetViews {
+            topSheetView.element?.updateScoreViewFromAround()
         }
-        if let bottom {
-            bottom.updateScoreViewFromAround()
+        for bottomSheetView in bottomSheetViews {
+            bottomSheetView.element?.updateScoreViewFromAround()
         }
     }
     

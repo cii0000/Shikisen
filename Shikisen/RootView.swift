@@ -939,10 +939,7 @@ final class RootView: View, @unchecked Sendable {
         for (i, v) in model.sheetRecorders.enumerated() {
             let (_, sheetRecorder) = v
             let record = sheetRecorder.sheetRecord
-            guard let sheet = record.decodedValue else {
-                print("unload", i)
-                continue
-            }
+            guard let sheet = record.decodedValue else { continue }
             record.value = sheet
             record.isWillwrite = true
             syncSave()

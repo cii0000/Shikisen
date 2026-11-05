@@ -237,8 +237,7 @@ final class LineAction: Action {
                 }
                 
                 firstTone = isMinNoise ?
-                Tone.minNoise() :
-                (isMaxNoise ? Tone.maxNoise() : (isStraight ? Tone.empty() : Tone()))
+                .minNoise : (isMaxNoise ? .maxNoise : (isStraight ? .defaultOne : Tone()))
                 firstReverb = isMinNoise || isMaxNoise ?
                 Reverb(earlySec: 0, earlyVolm: 1, lateSec: 0, lateVolm: 1, releaseSec: 0) : Reverb()
                 firstSpectlopeHeight = isMinNoise || isMaxNoise ?

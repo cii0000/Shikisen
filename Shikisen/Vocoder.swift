@@ -623,7 +623,8 @@ extension Rendnote {
         let firstClearVolm = LoudnessCurve.clearPhons40.volm(fromPitch: Pitch.pitch(fromFq: firstFq))
         
         let isOneSin = pitbend.isOneOvertone
-        if isOneSin {
+        let isDefaultTone = pitbend.pits.allSatisfy { $0.tone.isDefaultOne }
+        if isOneSin && isDefaultTone {
             let pi2rs = .pi2 * rSampleRate, rScale = Double.sqrt(2)
             if pitbend.isEqualAllPitch {
                 let a = firstFq * pi2rs
@@ -679,7 +680,8 @@ extension Rendnote {
             .init(samples[halfStftCount ..< samples.count - halfStftCount])
         }
         
-        if !isStft {
+        let isOneTone = isOneSin && !isDefaultTone
+        if !isStft || isOneTone {
             func normarizedWithRMS(from sSamples: [Double], to lSamples: [Double],
                                    scale: Double = 1) -> [Double] {
                 let v = vDSP.rootMeanSquare(sSamples)
@@ -704,19 +706,36 @@ extension Rendnote {
                 return normarizedWithRMS(from: mainSamples, to: samples)
             } else {
                 let spectlope = pitbend.firstSpectlope
-                let sinCount = Int((min(spectlope.maxFq, cutFq) / firstFq)
-                    .clipped(min: 1, max: Double(Int.max)))
+                let sinCount: Int
+                if isOneTone {
+                    let firstPitch = Pitch.pitch(fromFq: firstFq)
+                    let maxPitch = Pitch.pitch(fromFq: min(spectlope.maxFq, cutFq))
+                    let dPitch = 1.0
+                    sinCount = Int((maxPitch - firstPitch) / dPitch)
+                } else {
+                    sinCount = Int((min(spectlope.maxFq, cutFq) / firstFq)
+                        .clipped(min: 1, max: Double(Int.max)))
+                }
                 
                 var sign = true, prePitch = 0.0, mainSpectrum = [Double](capacity: sinCount)
                 let spectrum = (1 ... sinCount).map { n in
-                    let nFq = firstFq * Double(n)
+                    let nFq: Double
+                    if isOneTone {
+                        let firstPitch = Pitch.pitch(fromFq: firstFq)
+                        let dPitch = 1.0
+                        nFq = Pitch.fq(fromPitch: firstPitch + .init(n) * dPitch)
+                    } else {
+                        nFq = firstFq * Double(n)
+                    }
                     let pitch = Pitch.pitch(fromFq: nFq)
                     let loudnessVolm = LoudnessCurve.phons40.volm(fromPitch: pitch)
-                    let mainScale = (pitch - prePitch).clipped(min: 0, max: 2, newMin: 3, newMax: 1)
+                    let mainScale = isOneTone ?
+                    1 : (pitch - prePitch).clipped(min: 0, max: 2, newMin: 3, newMax: 1)
                     let spectlopeVolm = spectlope.overtonesVolm(atPitch: pitch)
                     let cutScale = nFq.clipped(min: cutStartFq, max: cutFq, newMin: 1, newMax: 0)
-                    let overtoneScale = isAll || n == 1 ? (sign ? 1 : -1) : (sign ? oddScale : evenScale)
-                    let sqfa = Double(n) ** sqfa
+                    let overtoneScale = isOneTone ?
+                    1 : (isAll || n == 1 ? (sign ? 1 : -1) : (sign ? oddScale : evenScale))
+                    let sqfa = isOneTone ? 1 : Double(n) ** sqfa
                     let a = Volm.amp(fromVolm: spectlopeVolm) * overtoneScale / sqfa * cutScale
                     let amp = Volm.amp(fromVolm: loudnessVolm) * a
                     * (loudnessCurve?.volm(fromPitch: pitch) ?? 1)
@@ -728,20 +747,6 @@ extension Rendnote {
                 
                 let dPhase = firstFq * .pi2 * rSampleRate
                 var x = startPhase
-                var sin1Xs = [Double](capacity: sampleCount)
-                var cos1Xs = [Double](capacity: sampleCount)
-                var sinMXs = [Double](capacity: sampleCount)
-                var cosMXs = [Double](capacity: sampleCount)
-                sampleCount.range.forEach { _ in
-                    let sin1X = Double.sin(x), cos1X = Double.cos(x)
-                    sin1Xs.append(sin1X)
-                    cos1Xs.append(cos1X)
-                    sinMXs.append(sin1X)
-                    cosMXs.append(cos1X)
-                    x += dPhase
-                    x = x.mod(.pi2)
-                }
-                
                 var mainSamples = [Double](repeating: 0, count: sampleCount)
                 var samples = [Double](repeating: 0, count: sampleCount)
                 var sinKXs = [Double](repeating: 0, count: sampleCount)
@@ -753,24 +758,47 @@ extension Rendnote {
                     vDSP.multiply(spectrum[n], sinNXs, result: &sinKXs)
                     vDSP.add(sinKXs, samples, result: &samples)
                 }
-                
-                var sinNXs = [Double](repeating: 0, count: sampleCount)
-                var sinNXs1 = [Double](repeating: 0, count: sampleCount)
-                var cosNXs = [Double](repeating: 0, count: sampleCount)
-                var cosNXs1 = [Double](repeating: 0, count: sampleCount)
-                append(sin1Xs, at: 0)
-                if sinCount >= 2 {
+                if isOneTone {
+                    let firstPitch = Pitch.pitch(fromFq: firstFq)
+                    let dPitch = 1.0
                     for n in 1 ..< sinCount {
-                        vDSP.multiply(sinMXs, cos1Xs, result: &sinNXs)
-                        vDSP.multiply(cosMXs, sin1Xs, result: &sinNXs1)
-                        
-                        vDSP.multiply(cosMXs, cos1Xs, result: &cosNXs)
-                        vDSP.multiply(sinMXs, sin1Xs, result: &cosNXs1)
-                        
-                        vDSP.add(sinNXs, sinNXs1, result: &sinMXs)
-                        vDSP.subtract(cosNXs, cosNXs1, result: &cosMXs)
-                        
+                        let fq = Pitch.fq(fromPitch: firstPitch + .init(n) * dPitch)
+                        let sinMXs = sampleCount.range.map { Double.sin(.init($0) * fq * .pi2 * rSampleRate + x) }
                         append(sinMXs, at: n)
+                    }
+                } else {
+                    var sin1Xs = [Double](capacity: sampleCount)
+                    var cos1Xs = [Double](capacity: sampleCount)
+                    var sinMXs = [Double](capacity: sampleCount)
+                    var cosMXs = [Double](capacity: sampleCount)
+                    sampleCount.range.forEach { _ in
+                        let sin1X = Double.sin(x), cos1X = Double.cos(x)
+                        sin1Xs.append(sin1X)
+                        cos1Xs.append(cos1X)
+                        sinMXs.append(sin1X)
+                        cosMXs.append(cos1X)
+                        x += dPhase
+                        x = x.mod(.pi2)
+                    }
+                    
+                    var sinNXs = [Double](repeating: 0, count: sampleCount)
+                    var sinNXs1 = [Double](repeating: 0, count: sampleCount)
+                    var cosNXs = [Double](repeating: 0, count: sampleCount)
+                    var cosNXs1 = [Double](repeating: 0, count: sampleCount)
+                    append(sin1Xs, at: 0)
+                    if sinCount >= 2 {
+                        for n in 1 ..< sinCount {
+                            vDSP.multiply(sinMXs, cos1Xs, result: &sinNXs)
+                            vDSP.multiply(cosMXs, sin1Xs, result: &sinNXs1)
+                            
+                            vDSP.multiply(cosMXs, cos1Xs, result: &cosNXs)
+                            vDSP.multiply(sinMXs, sin1Xs, result: &cosNXs1)
+                            
+                            vDSP.add(sinNXs, sinNXs1, result: &sinMXs)
+                            vDSP.subtract(cosNXs, cosNXs1, result: &cosMXs)
+                            
+                            append(sinMXs, at: n)
+                        }
                     }
                 }
                 

@@ -1097,9 +1097,10 @@ final class APasteAction: Action {
                 let noteI = v.key
                 let note = scoreView.model.notes[noteI]
                 let pitSprolIs = v.value
-                if (isPit && !pitSprolIs.isEmpty && note.pits.count > 1 && pitSprolIs.count != note.pits.count)
-                    || scoreView.containsTone(at: scoreP, at: noteI,
-                                              scale: rootView.screenToWorldScale) {
+                if !pitSprolIs.isEmpty
+                    && ((isPit && note.pits.count > 1 && pitSprolIs.count != note.pits.count)
+                        || scoreView.containsTone(at: scoreP, at: noteI,
+                                                  scale: rootView.screenToWorldScale)) {
                     
                     var currentBeat: Rational = 0, nPits = [Pit]()
                     for (pitI, _) in pitSprolIs {

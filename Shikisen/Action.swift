@@ -1763,8 +1763,10 @@ final class FillAction: Action {
                             for (pi, pit) in note.pits.enumerated() {
                                 if let tone = tones[pit.tone.id] {
                                     note.pits[pi].tone = tone
-                                } else if pit.tone.isDefault {
-                                    let tone = Tone(spectlope: .random())
+                                } else if note.isOneOvertone ?
+                                            pit.tone.isDefaultOne : pit.tone.isDefault {
+                                    let tone = note.isOneOvertone ?
+                                    Tone.filledOne : Tone(spectlope: .random())
                                     tones[pit.tone.id] = tone
                                     note.pits[pi].tone = tone
                                 }
@@ -1844,9 +1846,7 @@ final class FillAction: Action {
                 let scoreP = sheetView.scoreView.convertFromWorld(p)
                 let ois = sheetView.scoreView.noteIs(at: scoreP, scale: rootView.screenToWorldScale)
                 let nis = ois.isEmpty ? Array(score.notes.count.range) : ois
-                let nnis = nis
-                    .filter { !score.notes[$0].isOneOvertone && !score.notes[$0].isFullNoise }
-                    .sorted()
+                let nnis = nis.sorted()
                 if !nnis.isEmpty {
                     var nivs = [IndexValue<Note>]()
                     for ni in nnis {
@@ -1854,10 +1854,9 @@ final class FillAction: Action {
                         if note.isRendableFromLyric {
                             note = note.withSimpleLyric
                         } else {
-                            for (pi, pit) in note.pits.enumerated() {
-                                if !pit.tone.overtone.isOne && !pit.tone.spectlope.isFullNoise {
-                                    note.pits[pi].tone = .init()
-                                }
+                            for pi in note.pits.count.range {
+                                note.pits[pi].tone = note.isOneOvertone ?
+                                    .defaultOne : .init()
                             }
                         }
                         nivs.append(.init(value: note, index: ni))

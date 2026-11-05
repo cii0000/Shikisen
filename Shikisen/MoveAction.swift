@@ -728,7 +728,8 @@ final class MoveScoreAction: DragEventAction {
                 
                 let scoreP = scoreView.convert(sheetP, from: sheetView.node)
                 var v = scoreView.hitTestPoint(scoreP, scale: rootView.screenToWorldScale)
-                if let nv = v, case .pit(let pitI) = nv.result, pitI == 0 {
+                if let nv = v, case .pit(let pitI) = nv.result, pitI == 0
+                    && !(scoreView.selectedNotePitIs[nv.noteI]?.contains(pitI) ?? true) {
                     v?.result = .startBeat
                 }
                 

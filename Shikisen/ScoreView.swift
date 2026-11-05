@@ -231,7 +231,8 @@ final class ScoreView: TimelineView, @unchecked Sendable {
     }
     var mainFrame: Rect {
         let score = model
-        let sBeat = max(score.beatRange.start, -10000), eBeat = min(score.beatRange.end, 10000)
+        let sBeat = max(score.beatRange.start, -10000),
+            eBeat = min(score.beatRange.end + score.loopDurBeat, 10000)
         let sx = x(atBeat: sBeat)
         let ex = x(atBeat: eBeat)
         let sy = y(fromPitch: Score.pitchRange.start)
@@ -254,7 +255,9 @@ final class ScoreView: TimelineView, @unchecked Sendable {
         scaleFrame * node.localTransform
     }
     
-    weak var left, right, top, bottom: ScoreView?
+    weak var left, right: ScoreView?
+    var tops = [WeakElement<ScoreView>]()
+    var bottoms = [WeakElement<ScoreView>]()
     private var leftRightNotes = [Note]() {
         didSet {
             guard leftRightNotes != oldValue else { return }
@@ -299,24 +302,32 @@ final class ScoreView: TimelineView, @unchecked Sendable {
         leftRightNotes = nNotes
         
         var results = leftRightChordResults
-        if let scoreView = top, scoreView.model.isEnabled {
-            results += scoreView.chordResults
+        for top in tops {
+            if let scoreView = top.element, scoreView.model.isEnabled {
+                results += scoreView.chordResults
+            }
         }
-        if let scoreView = bottom, scoreView.model.isEnabled {
-            results += scoreView.chordResults
+        for bottom in bottoms {
+            if let scoreView = bottom.element, scoreView.model.isEnabled {
+                results += scoreView.chordResults
+            }
         }
         
         otherChordResults = results
         updateChord()
         
-        if let scoreView = top, scoreView.model.isEnabled {
-            nodes += scoreView.model.notes.count.range.map {
-                scoreView.cloneNoteNode(at: $0, color: color)
+        for top in tops {
+            if let scoreView = top.element, scoreView.model.isEnabled {
+                nodes += scoreView.model.notes.count.range.map {
+                    scoreView.cloneNoteNode(at: $0, color: color)
+                }
             }
         }
-        if let scoreView = bottom, scoreView.model.isEnabled {
-            nodes += scoreView.model.notes.count.range.map {
-                scoreView.cloneNoteNode(at: $0, color: color)
+        for bottom in bottoms {
+            if let scoreView = bottom.element, scoreView.model.isEnabled {
+                nodes += scoreView.model.notes.count.range.map {
+                    scoreView.cloneNoteNode(at: $0, color: color)
+                }
             }
         }
         otherNotesNode.children = nodes
@@ -1220,13 +1231,13 @@ extension ScoreView {
                                                 reverbNode: Node,
                                                 noteLine: Pointline) {
         guard note.beatRange.length > 0 else {
-            let path = Path(Rect(.init(x(atBeat: note.beatRange.start),
-                                       y(fromPitch: note.firstPitch)),
-                                 distance: 0).outsetBy(dx: 0.25, dy: 1))
+            let p = Point(x(atBeat: note.beatRange.start),
+                          y(fromPitch: note.firstPitch))
+            let path = Path(Rect(p, distance: 0).outsetBy(dx: 0.25, dy: 1))
             return (.init(children: [.init(path: path,
                                            fillType: .color(color != nil ? color! : .content))],
                           path: path),
-                    .init(), .init(), .init())
+                    .init(), .init(), .init(controls: [.init(point: p, pressure: 0)]))
         }
         let nh = noteH(from: note)
         let halfNH = nh / 2
@@ -2084,7 +2095,7 @@ extension ScoreView {
             }
         }
         
-        if isOneOvertone || note.isDefaultTone {//
+        if note.isDefaultTone {//
             tonePanelKnobPRCs = []
             tonePanelNodes = []
         }
@@ -2528,6 +2539,7 @@ extension ScoreView {
         
         if isFullEdit {
             for (noteI, note) in model.notes.enumerated().reversed() {
+                guard note.beatRange.length > 0 else { continue }
                 let attackP = attackP(from: note)
                 let decayP = decayP(from: note)
                 let releaseP = releaseP(from: note)
@@ -3067,7 +3079,9 @@ extension ScoreView {
                            Sheet.knobEditDistance * scale)
         return notesNode.children.firstIndex {
             $0.children.contains {
-                $0.name == "toneFrame" ? $0.bounds?.outset(by: toneMaxD).contains(p) ?? false : false
+                $0.name == "toneFrame" ?
+                $0.path.pathlines.contains { $0.bounds.outset(by: toneMaxD).contains(p) } :
+                false
             }
         }
     }
@@ -3075,11 +3089,13 @@ extension ScoreView {
         let toneMaxD = min(Sheet.tonePadding - Sheet.noteHeight / 2,
                            Sheet.knobEditDistance * scale)
         return notesNode.children[noteI].children.contains {
-            $0.name == "toneFrame" ? $0.bounds?.outset(by: toneMaxD).contains(p) ?? false : false
+            $0.name == "toneFrame" ?
+            $0.path.pathlines.contains { $0.bounds.outset(by: toneMaxD).contains(p) } :
+            false
         }
     }
     func toneFrames(from note: Note) -> [(pitIs: [Int], frame: Rect)] {
-        guard note.beatRange.length > 0 && !note.isOneOvertone && !note.isDefaultTone else {
+        guard note.beatRange.length > 0 && !note.isDefaultTone else {
             return []
         }
         let nsx = x(atBeat: note.beatRange.start)
@@ -3367,7 +3383,9 @@ extension ScoreView {
         guard score.isShownSpectrogram else { return }
         
         score.notes = score.loopedNotes
-        + leftRightNotes + (top?.model.loopedNotes ?? []) + (bottom?.model.loopedNotes ?? [])
+        + leftRightNotes
+        + (tops.flatMap { $0.element?.model.loopedNotes ?? [] })
+        + (bottoms.flatMap { $0.element?.model.loopedNotes ?? [] })
         score.beatRange.end += score.loopDurBeat
         score.loopDurBeat = 0
         
