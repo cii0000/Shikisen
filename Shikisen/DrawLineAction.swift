@@ -382,7 +382,7 @@ final class LineAction: Action {
                 let pitchInterval = rootView.currentPitchInterval
                 let beat = scoreView.beat(atX: x, interval: beatInterval)
                 let nis = (0 ..< scoreView.model.notes.count).compactMap { i in
-                    lasso.intersects(scoreView.pointline(from: scoreView.model.notes[i])) ? i : nil
+                    lasso.intersects(scoreView.pointline(at: i)) ? i : nil
                 }
                 var notes = [Note](), replaceIVs = [IndexValue<Note>]()
                 for noteI in nis {
@@ -422,7 +422,7 @@ final class LineAction: Action {
             }
             
             let nis = (0 ..< scoreView.model.notes.count).compactMap { i in
-                lasso.intersects(scoreView.pointline(from: scoreView.model.notes[i])) ? i : nil
+                lasso.intersects(scoreView.pointline(at: i)) ? i : nil
             }
             if !nis.isEmpty {
                 let pitch = scoreView.pitch(atY: scoreP.y, interval: rootView.currentPitchInterval)

@@ -58,7 +58,8 @@ final class FindAction: InputKeyEventAction {
                     rootView.finding = Finding(worldPosition: p, string: str)
                     isFind = true
                 }
-            } else if let (lineView, _) = sheetView.lineTuple(at: sheetP, isEnabledPlane: true, scale: rootView.screenToWorldScale),
+            } else if let (lineView, _) = sheetView.lineTuple(at: sheetP,
+                                                              scale: rootView.screenToWorldScale),
                       sheetView.animationView.interporatedKeyLineIs(from: [lineView.model.interID]).count > 1 {
                 let string = lineView.model.interID.uuidString
                 rootView.finding = Finding(worldPosition: p, string: string, isLine: true)
@@ -264,9 +265,6 @@ final class LookUpAction: InputKeyEventAction {
         } else if let sheetView = rootView.sheetView(at: p),
                   let noteI = sheetView.scoreView.noteIndex(at: sheetView.scoreView.convertFromWorld(p),
                                                             scale: rootView.screenToWorldScale) {
-            let note = sheetView.scoreView.model.notes[noteI]
-            let idStr = note.pits.count == 1 ? note.pits[0].tone.id.uuidString : ""
-            
             let scoreView = sheetView.scoreView
             let y = scoreView.noteY(atX: sheetView.scoreView.convertFromWorld(p).x, at: noteI)
             let scoreP = scoreView.convertFromWorld(p)
@@ -276,7 +274,6 @@ final class LookUpAction: InputKeyEventAction {
             let fqStr = "\("Note".localized) \(pitch.displayString()) (\(fq.string(digitsCount: 2)) Hz)"
             + "\n" + Animation.timeString(fromTime: beat,
                                           frameRate: Rational(Keyframe.defaultFrameRate)) + " beat"
-            + (note.isSmallAttack(fromTempo: scoreView.model.tempo) ? "\n\("Attack".localized): \(note.attackSec(fromTempo: scoreView.model.tempo)) sec" : "") + (idStr.isEmpty ? "" : "\n\tID: \(idStr)")
             rootView.show(fqStr, at: p)
         } else if let sheetView = rootView.sheetView(at: p),
                   sheetView.scoreView.contains(sheetView.scoreView.convertFromWorld(p),
@@ -308,7 +305,7 @@ final class LookUpAction: InputKeyEventAction {
                               + "\n\t\("True Peak".localized): \(truePeakDb?.string(digitsCount: 2) ?? "N/A") dBTP"
                               + "\n\t\("Beat Range".localized): \(startBeatStr) - \(endBeatStr)"
                               
-                              + "\n\t\("Seconds Range".localized): \(startSecStr) - \(endSecStr) (\(frameRate) fps"
+                              + "\n\t\("Seconds Range".localized): \(startSecStr) - \(endSecStr) (\(frameRate) fps)"
                               + "\n\t\("Tempo".localized): \(tempoStr)",
                               at: p)
             } else {

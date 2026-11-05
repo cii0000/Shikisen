@@ -27,6 +27,7 @@
 
 "Move" = "移動";
 "Move Z" = "Z移動";
+"Warp" = "ワープ変形";
 
 "Select Time" = "時間選択";
 "Play" = "再生";
@@ -51,6 +52,9 @@
 "Cut" = "カット";
 "Copy" = "コピー";
 "Paste" = "ペースト";
+
+"Cut Color" = "カラーをカット";
+"Copy Color" = "カラーをコピー";
 
 "Insert" = "挿入";
 "Find" = "検索";

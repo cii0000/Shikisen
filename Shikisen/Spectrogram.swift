@@ -42,18 +42,18 @@ extension vDSP {
     
     static func fftfreq(_ n: Int, _ d: Double) -> [Double] {
         let v = 1 / (Double(n) * d)
-        var results = [Int](capacityUninitialized: n)
+        var results = [Int](capacity: n)
         let nn = (n - 1) / 2 + 1
-        (0 ..< nn).forEach { results[$0] = $0 }
-        (nn ..< results.count).forEach { results[$0] = -(n / 2) + $0 - nn }
+        (0 ..< nn).forEach { results.append($0) }
+        (nn ..< results.count).forEach { results.append(-(n / 2) + $0 - nn) }
         return results.map { Double($0) * v }
     }
     static func fftfreq(_ n: Int, _ d: Float) -> [Float] {
         let v = 1 / (.init(n) * d)
-        var results = [Int](capacityUninitialized: n)
+        var results = [Int](capacity: n)
         let nn = (n - 1) / 2 + 1
-        (0 ..< nn).forEach { results[$0] = $0 }
-        (nn ..< results.count).forEach { results[$0] = -(n / 2) + $0 - nn }
+        (0 ..< nn).forEach { results.append($0) }
+        (nn ..< results.count).forEach { results.append(-(n / 2) + $0 - nn) }
         return results.map { .init($0) * v }
     }
     
@@ -62,13 +62,6 @@ extension vDSP {
     }
     static func window(_ type: WindowSequence, count: Int) -> [Float] {
         Self.window(ofType: Float.self, usingSequence: type, count: count, isHalfWindow: false)
-    }
-    
-    static func sinRMS<U>(_ vector: U) -> Double where U: AccelerateBuffer, U.Element == Double {
-        (vDSP.sumOfSquares(vector) / 2).squareRoot()
-    }
-    static func sinRMS<U>(_ vector: U) -> Float where U: AccelerateBuffer, U.Element == Float {
-        (vDSP.sumOfSquares(vector) / 2).squareRoot()
     }
     
     enum FIRType {

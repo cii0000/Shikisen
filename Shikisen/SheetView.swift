@@ -2017,12 +2017,18 @@ final class SheetView: View, @unchecked Sendable {
                 let v = scoreView.hitTestPoint(scoreView.convert(p, from: node),
                                                scale: scale) else { return false }
         return switch v.result {
-        case .note, .startBeat, .endBeat, .f0, .spectlopeHeight: scoreView.selectedNoteIs.contains(v.noteI)
-        case .pit(let pitI): scoreView.selectedNotePitIs[v.noteI]?.contains(pitI) ?? false
-        case .lyric(let pitI): scoreView.selectedNotePitIs[v.noteI]?.contains(pitI) ?? false
-        case .even(let pitI): scoreView.selectedNotePitIs[v.noteI]?.contains(pitI) ?? false
-        case .sprol(let pitI, let sprolI, _): scoreView.selectedNotePitSprolIs[v.noteI]?[pitI]?.contains(sprolI) ?? false
-        case .allSprol: scoreView.selectedNoteIs.contains(v.noteI)
+        case .note, .startBeat, .endBeat, .f0, .spectlopeHeight, .allSprol,
+                .attack, .decay, .release,
+                .earlyReverbSec, .lateReverbSec, .releaseReverbSec:
+            scoreView.selectedNoteIs.contains(v.noteI)
+        case .pit(let pitI), .lyric(let pitI), .even(let pitI):
+            if let v = scoreView.selectedNotePitIs[v.noteI] {
+                v.isEmpty ? true : v.contains(pitI)
+            } else { false }
+        case .sprol(let pitI, let sprolI, _):
+            if let v = scoreView.selectedNotePitSprolIs[v.noteI] {
+                v.isEmpty ? true : v[pitI]?.contains(sprolI) ?? false
+            } else { false }
         }
     }
     
@@ -2292,25 +2298,11 @@ final class SheetView: View, @unchecked Sendable {
     
     weak var left, right, top, bottom: SheetView?
     func updateScoreViewFromAround() {
-        let nBeatRange = self.scoreView.model.beatRange
-        var nNotes = [Note]()
-        if let scoreView = left?.scoreView, scoreView.model.isEnabled {
-            let beatRange = scoreView.model.beatRange
-            nNotes += scoreView.model.notes.filter { $0.beatRange.end > beatRange.end }.map {
-                var n = $0
-                n.beatRange.start -= beatRange.end
-                return n
-            }
-        }
-        if let scoreView = right?.scoreView, scoreView.model.isEnabled {
-            let startBeat = scoreView.model.beatRange.start
-            nNotes += scoreView.model.notes.filter { $0.beatRange.start < startBeat }.map {
-                var n = $0
-                n.beatRange.start += nBeatRange.end
-                return n
-            }
-        }
-        self.scoreView.otherNotes = nNotes
+        scoreView.left = left?.scoreView
+        scoreView.right = right?.scoreView
+        scoreView.top = top?.scoreView
+        scoreView.bottom = bottom?.scoreView
+        scoreView.updateFromAround()
     }
     func updateScoreViewFromOtherAround() {
         if let left {
@@ -3139,29 +3131,16 @@ final class SheetView: View, @unchecked Sendable {
         binder.enableWrite()
     }
     
-    func worldColorPathValue(with colorValue: ColorValue,
+    func worldColorPathValue(with cv: ColorValue,
                              toColor: Color?,
                              color: Color, subColor: Color) -> ColorPathValue {
-        if !colorValue.planeIs.isEmpty {
-            var paths = colorValue.planeIs.map {
+        var paths = [Path]()
+        if !cv.planeIs.isEmpty {
+            paths += cv.planeIs.map {
                 animationView.convertToWorld(planesView.elementViews[$0].node.path)
             }
-            if colorValue.isBackground, let b = node.bounds {
-                let path = Path([Pathline(b)]) * node.localTransform
-                paths.append(path)
-            }
-            if let toColor = toColor {
-                return ColorPathValue(paths: paths,
-                                      lineType: .color(color),
-                                      fillType: .color(subColor + toColor))
-            } else {
-                return ColorPathValue(paths: paths,
-                                      lineType: .color(color),
-                                      fillType: .color(subColor))
-            }
-        } else if !colorValue.keysPlaneIs.isEmpty {
-            var paths = [Path]()
-            for v in colorValue.keysPlaneIs {
+        } else if !cv.keysPlaneIs.isEmpty {
+            for v in cv.keysPlaneIs {
                 if v.index == model.animation.index {
                     let planes = model.animation.keyframes[v.index].picture.planes
                     for i in v.value {
@@ -3169,32 +3148,36 @@ final class SheetView: View, @unchecked Sendable {
                     }
                 }
             }
-            if colorValue.isBackground, let b = node.bounds {
-                let path = Path([Pathline(b)]) * node.localTransform
-                paths.append(path)
+        }
+        
+        var linePaths = [Path]()
+        if !cv.lineIs.isEmpty {
+            linePaths += cv.lineIs.map {
+                animationView.convertToWorld(linesView.elementViews[$0].node.path)
             }
-            if let toColor = toColor {
-                return ColorPathValue(paths: paths,
-                                      lineType: .color(color),
-                                      fillType: .color(subColor + toColor))
-            } else {
-                return ColorPathValue(paths: paths,
-                                      lineType: .color(color),
-                                      fillType: .color(subColor))
+        } else if !cv.keysLineIs.isEmpty {
+            for v in cv.keysLineIs {
+                if v.index == model.animation.index {
+                    let lines = model.animation.keyframes[v.index].picture.lines
+                    for i in v.value {
+                        linePaths.append(animationView.convertToWorld(lines[i].node.path))
+                    }
+                }
             }
-        } else if colorValue.isBackground, let b = node.bounds {
-            let path = Path([Pathline(b)]) * node.localTransform
-            if let toColor = toColor {
-                return ColorPathValue(paths: [path],
-                                      lineType: .color(color),
-                                      fillType: .color(subColor + toColor))
-            } else {
-                return ColorPathValue(paths: [path],
-                                      lineType: .color(color),
-                                      fillType: .color(subColor))
-            }
+        }
+        
+        if cv.isBackground, let b = node.bounds {
+            paths.append(Path([Pathline(b)]) * node.localTransform)
+        }
+        
+        if let toColor {
+            return ColorPathValue(paths: paths, linePaths: linePaths,
+                                  lineType: .color(color),
+                                  fillType: .color(subColor + toColor))
         } else {
-            return ColorPathValue(paths: [], lineType: nil, fillType: nil)
+            return ColorPathValue(paths: paths, linePaths: linePaths,
+                                  lineType: .color(color),
+                                  fillType: .color(subColor))
         }
     }
     
@@ -5180,7 +5163,7 @@ final class SheetView: View, @unchecked Sendable {
         && !model.picture.planes.isEmpty
         && !isDefaultPlaneColor(at: p, scale: scale)
         let ds = if isNoneDefaultColorPlane {
-            0.0
+            animationView.convertFromWorldScale(4 * scale)
         } else if textTuple(at: p, scale: scale) != nil {
             animationView.convertFromWorldScale(4 * scale)
         } else {
@@ -5198,7 +5181,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
             } else {
                 let (dSq, pressure) = line.minDistanceSquaredAndPressure(at: p)
-                let nd = line.size / (isNoneDefaultColorPlane ? 4 : 2) * pressure + ds
+                let nd = line.size / 2 * pressure + ds
                 let ldSq = nd * nd
                 if dSq < minDSq && dSq < ldSq {
                     minDSq = dSq

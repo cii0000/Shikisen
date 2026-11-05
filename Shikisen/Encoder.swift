@@ -487,7 +487,8 @@ extension MovieEncoder {
 extension MovieEncoder {
     static func size(from url: URL) async throws -> Size? {
         let asset = AVURLAsset(url: url)
-        return try await asset.load(.tracks).first?.load(.naturalSize).my
+        return try await asset.loadTracks(withMediaType: .video).first?
+            .load(.naturalSize).my
     }
     static func durSec(from url: URL) async throws -> Rational {
         let asset = AVURLAsset(url: url)
@@ -495,7 +496,8 @@ extension MovieEncoder {
     }
     static func frameRate(from url: URL) async throws -> Float? {
         let asset = AVURLAsset(url: url)
-        return try await asset.load(.tracks).first?.load(.nominalFrameRate)
+        return try await asset.loadTracks(withMediaType: .video).first?
+            .load(.nominalFrameRate)
     }
 }
 

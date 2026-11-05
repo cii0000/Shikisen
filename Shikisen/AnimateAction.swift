@@ -1105,7 +1105,7 @@ final class InterpolateAction: InputKeyEventAction {
                             
                             let svs = vs.sorted(by: { $0.ki < $1.ki })
                             var nodes = [Node]()
-                            let scale = 1 / rootView.worldToScreenScale
+                            let scale = rootView.screenToWorldScale
                             svs.forEach {
                                 let cv = ColorValue(uuColor: $0.uuColor,
                                                     keysPlaneIs: [.init(value: $0.pis,
@@ -1115,10 +1115,9 @@ final class InterpolateAction: InputKeyEventAction {
                                 let value = sheetView.worldColorPathValue(with: cv, toColor: nil,
                                                                      color: .selected,
                                                                      subColor: .subSelected)
-                                nodes += value.paths.map {
-                                    Node(path: $0, lineWidth: Line.defaultLineWidth * 2 * scale,
-                                         lineType: value.lineType, fillType: value.fillType)
-                                }
+                                let lineWidth = sheetView.animationView
+                                    .convertToWorldScale(Line.defaultLineWidth * 2 * scale)
+                                nodes += value.nodes(withLineWidth: lineWidth)
                             }
                             
                             linesNode.children = nodes

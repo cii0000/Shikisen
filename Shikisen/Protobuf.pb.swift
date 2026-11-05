@@ -1107,41 +1107,27 @@ nonisolated struct PBReverb: Sendable {
   fileprivate var _seedID: PBUUID? = nil
 }
 
-nonisolated struct PBNote: Sendable {
+nonisolated struct PBEnvelope: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  var pitch: PBRational {
-    get {_pitch ?? PBRational()}
-    set {_pitch = newValue}
+  var attackSec: Double = 0
+
+  var decaySec: Double = 0
+
+  var sustainVolm: Double = 0
+
+  var releaseSec: Double = 0
+
+  var reverb: PBReverb {
+    get {_reverb ?? PBReverb()}
+    set {_reverb = newValue}
   }
-  /// Returns true if `pitch` has been explicitly set.
-  var hasPitch: Bool {self._pitch != nil}
-  /// Clears the value of `pitch`. Subsequent reads from it will return its default value.
-  mutating func clearPitch() {self._pitch = nil}
-
-  var f0Pitch: PBRational {
-    get {_f0Pitch ?? PBRational()}
-    set {_f0Pitch = newValue}
-  }
-  /// Returns true if `f0Pitch` has been explicitly set.
-  var hasF0Pitch: Bool {self._f0Pitch != nil}
-  /// Clears the value of `f0Pitch`. Subsequent reads from it will return its default value.
-  mutating func clearF0Pitch() {self._f0Pitch = nil}
-
-  var pits: [PBPit] = []
-
-  var beatRange: PBRationalRange {
-    get {_beatRange ?? PBRationalRange()}
-    set {_beatRange = newValue}
-  }
-  /// Returns true if `beatRange` has been explicitly set.
-  var hasBeatRange: Bool {self._beatRange != nil}
-  /// Clears the value of `beatRange`. Subsequent reads from it will return its default value.
-  mutating func clearBeatRange() {self._beatRange = nil}
-
-  var spectlopeHeight: Double = 0
+  /// Returns true if `reverb` has been explicitly set.
+  var hasReverb: Bool {self._reverb != nil}
+  /// Clears the value of `reverb`. Subsequent reads from it will return its default value.
+  mutating func clearReverb() {self._reverb = nil}
 
   var id: PBUUID {
     get {_id ?? PBUUID()}
@@ -1156,10 +1142,75 @@ nonisolated struct PBNote: Sendable {
 
   init() {}
 
-  fileprivate var _pitch: PBRational? = nil
-  fileprivate var _f0Pitch: PBRational? = nil
-  fileprivate var _beatRange: PBRationalRange? = nil
+  fileprivate var _reverb: PBReverb? = nil
   fileprivate var _id: PBUUID? = nil
+}
+
+nonisolated struct PBNote: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var pitch: PBRational {
+    get {_storage._pitch ?? PBRational()}
+    set {_uniqueStorage()._pitch = newValue}
+  }
+  /// Returns true if `pitch` has been explicitly set.
+  var hasPitch: Bool {_storage._pitch != nil}
+  /// Clears the value of `pitch`. Subsequent reads from it will return its default value.
+  mutating func clearPitch() {_uniqueStorage()._pitch = nil}
+
+  var f0Pitch: PBRational {
+    get {_storage._f0Pitch ?? PBRational()}
+    set {_uniqueStorage()._f0Pitch = newValue}
+  }
+  /// Returns true if `f0Pitch` has been explicitly set.
+  var hasF0Pitch: Bool {_storage._f0Pitch != nil}
+  /// Clears the value of `f0Pitch`. Subsequent reads from it will return its default value.
+  mutating func clearF0Pitch() {_uniqueStorage()._f0Pitch = nil}
+
+  var pits: [PBPit] {
+    get {_storage._pits}
+    set {_uniqueStorage()._pits = newValue}
+  }
+
+  var beatRange: PBRationalRange {
+    get {_storage._beatRange ?? PBRationalRange()}
+    set {_uniqueStorage()._beatRange = newValue}
+  }
+  /// Returns true if `beatRange` has been explicitly set.
+  var hasBeatRange: Bool {_storage._beatRange != nil}
+  /// Clears the value of `beatRange`. Subsequent reads from it will return its default value.
+  mutating func clearBeatRange() {_uniqueStorage()._beatRange = nil}
+
+  var envelope: PBEnvelope {
+    get {_storage._envelope ?? PBEnvelope()}
+    set {_uniqueStorage()._envelope = newValue}
+  }
+  /// Returns true if `envelope` has been explicitly set.
+  var hasEnvelope: Bool {_storage._envelope != nil}
+  /// Clears the value of `envelope`. Subsequent reads from it will return its default value.
+  mutating func clearEnvelope() {_uniqueStorage()._envelope = nil}
+
+  var spectlopeHeight: Double {
+    get {_storage._spectlopeHeight}
+    set {_uniqueStorage()._spectlopeHeight = newValue}
+  }
+
+  var id: PBUUID {
+    get {_storage._id ?? PBUUID()}
+    set {_uniqueStorage()._id = newValue}
+  }
+  /// Returns true if `id` has been explicitly set.
+  var hasID: Bool {_storage._id != nil}
+  /// Clears the value of `id`. Subsequent reads from it will return its default value.
+  mutating func clearID() {_uniqueStorage()._id = nil}
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 nonisolated struct PBScoreOption: Sendable {
@@ -5059,9 +5110,9 @@ nonisolated extension PBReverb: SwiftProtobuf.Message, SwiftProtobuf._MessageImp
   }
 }
 
-nonisolated extension PBNote: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  static let protoMessageName: String = "PBNote"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}pitch\0\u{1}pits\0\u{1}beatRange\0\u{2}\u{6}id\0\u{1}spectlopeHeight\0\u{1}f0Pitch\0")
+nonisolated extension PBEnvelope: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = "PBEnvelope"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}attackSec\0\u{1}decaySec\0\u{1}sustainVolm\0\u{1}releaseSec\0\u{1}id\0\u{1}reverb\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5069,12 +5120,12 @@ nonisolated extension PBNote: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 1: try { try decoder.decodeSingularMessageField(value: &self._pitch) }()
-      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.pits) }()
-      case 3: try { try decoder.decodeSingularMessageField(value: &self._beatRange) }()
-      case 9: try { try decoder.decodeSingularMessageField(value: &self._id) }()
-      case 10: try { try decoder.decodeSingularDoubleField(value: &self.spectlopeHeight) }()
-      case 11: try { try decoder.decodeSingularMessageField(value: &self._f0Pitch) }()
+      case 1: try { try decoder.decodeSingularDoubleField(value: &self.attackSec) }()
+      case 2: try { try decoder.decodeSingularDoubleField(value: &self.decaySec) }()
+      case 3: try { try decoder.decodeSingularDoubleField(value: &self.sustainVolm) }()
+      case 4: try { try decoder.decodeSingularDoubleField(value: &self.releaseSec) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._id) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._reverb) }()
       default: break
       }
     }
@@ -5085,34 +5136,146 @@ nonisolated extension PBNote: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
     // https://github.com/apple/swift-protobuf/issues/1182
-    try { if let v = self._pitch {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
-    } }()
-    if !self.pits.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.pits, fieldNumber: 2)
+    if self.attackSec.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.attackSec, fieldNumber: 1)
     }
-    try { if let v = self._beatRange {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-    } }()
+    if self.decaySec.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.decaySec, fieldNumber: 2)
+    }
+    if self.sustainVolm.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.sustainVolm, fieldNumber: 3)
+    }
+    if self.releaseSec.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.releaseSec, fieldNumber: 4)
+    }
     try { if let v = self._id {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
     } }()
-    if self.spectlopeHeight.bitPattern != 0 {
-      try visitor.visitSingularDoubleField(value: self.spectlopeHeight, fieldNumber: 10)
-    }
-    try { if let v = self._f0Pitch {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+    try { if let v = self._reverb {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
     } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  static func ==(lhs: PBNote, rhs: PBNote) -> Bool {
-    if lhs._pitch != rhs._pitch {return false}
-    if lhs._f0Pitch != rhs._f0Pitch {return false}
-    if lhs.pits != rhs.pits {return false}
-    if lhs._beatRange != rhs._beatRange {return false}
-    if lhs.spectlopeHeight != rhs.spectlopeHeight {return false}
+  static func ==(lhs: PBEnvelope, rhs: PBEnvelope) -> Bool {
+    if lhs.attackSec != rhs.attackSec {return false}
+    if lhs.decaySec != rhs.decaySec {return false}
+    if lhs.sustainVolm != rhs.sustainVolm {return false}
+    if lhs.releaseSec != rhs.releaseSec {return false}
+    if lhs._reverb != rhs._reverb {return false}
     if lhs._id != rhs._id {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension PBNote: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = "PBNote"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}pitch\0\u{1}pits\0\u{1}beatRange\0\u{2}\u{4}envelope\0\u{2}\u{2}id\0\u{1}spectlopeHeight\0\u{1}f0Pitch\0")
+
+  fileprivate class _StorageClass {
+    var _pitch: PBRational? = nil
+    var _f0Pitch: PBRational? = nil
+    var _pits: [PBPit] = []
+    var _beatRange: PBRationalRange? = nil
+    var _envelope: PBEnvelope? = nil
+    var _spectlopeHeight: Double = 0
+    var _id: PBUUID? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _pitch = source._pitch
+      _f0Pitch = source._f0Pitch
+      _pits = source._pits
+      _beatRange = source._beatRange
+      _envelope = source._envelope
+      _spectlopeHeight = source._spectlopeHeight
+      _id = source._id
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularMessageField(value: &_storage._pitch) }()
+        case 2: try { try decoder.decodeRepeatedMessageField(value: &_storage._pits) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._beatRange) }()
+        case 7: try { try decoder.decodeSingularMessageField(value: &_storage._envelope) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._id) }()
+        case 10: try { try decoder.decodeSingularDoubleField(value: &_storage._spectlopeHeight) }()
+        case 11: try { try decoder.decodeSingularMessageField(value: &_storage._f0Pitch) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      try { if let v = _storage._pitch {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+      } }()
+      if !_storage._pits.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._pits, fieldNumber: 2)
+      }
+      try { if let v = _storage._beatRange {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._envelope {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+      } }()
+      try { if let v = _storage._id {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
+      if _storage._spectlopeHeight.bitPattern != 0 {
+        try visitor.visitSingularDoubleField(value: _storage._spectlopeHeight, fieldNumber: 10)
+      }
+      try { if let v = _storage._f0Pitch {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: PBNote, rhs: PBNote) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._pitch != rhs_storage._pitch {return false}
+        if _storage._f0Pitch != rhs_storage._f0Pitch {return false}
+        if _storage._pits != rhs_storage._pits {return false}
+        if _storage._beatRange != rhs_storage._beatRange {return false}
+        if _storage._envelope != rhs_storage._envelope {return false}
+        if _storage._spectlopeHeight != rhs_storage._spectlopeHeight {return false}
+        if _storage._id != rhs_storage._id {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

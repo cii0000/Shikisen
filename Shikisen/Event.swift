@@ -368,7 +368,8 @@ extension Gesture {
     static let adjustTint = Self(modifier: [.shift, .option], .drag)
     
     static let move = Self(modifier: [.control], .drag)
-    static let moveZ = Self(modifier: [.shift, .control], .drag)
+    static let warp = Self(modifier: [.shift, .control], .drag)
+    static let moveZ = Self(modifier: [.option, .control], .drag)
     
     static let selectTime = Self(.swipe)
     static let keySelectTime = Self(modifier: [.control, .command], .drag)
@@ -403,8 +404,11 @@ extension Gesture {
     
     static let cut = Self(modifier: [.command], .x)
     static let copy = Self(modifier: [.command], .c)
-    static let copyLineColor = Self(modifier: [.command, .option], .c)
     static let paste = Self(modifier: [.command], .v)
+    
+    static let cutColor = Self(modifier: [.option, .command], .x)
+    static let copyColor = Self(modifier: [.option, .command], .c)
+    static let pasteColor = Self(modifier: [.option, .command], .v)
     
     static let insert = Self(modifier: [.command], .e)
     static let find = Self(modifier: [.command], .f)
@@ -537,7 +541,8 @@ extension ActionList {
         [.init(name: "Adjust Brightness".localized, .adjustBrightness),
          .init(name: "Adjust Tint".localized, .adjustTint)],
         
-        [.init(name: "Move".localized, .move)],
+        [.init(name: "Move".localized, .move),
+         .init(name: "Warp".localized, .warp)],
         
         [.init(name: "Select Time".localized, .selectTime),
          .init(name: "Play".localized, .play)],
@@ -559,7 +564,10 @@ extension ActionList {
         
         [.init(name: "Cut".localized, .cut),
          .init(name: "Copy".localized, .copy),
-         .init(name: "Paste".localized, .paste),],
+         .init(name: "Paste".localized, .paste)],
+        
+        [.init(name: "Cut Color".localized, .cutColor),
+         .init(name: "Copy Color".localized, .copyColor)],
         
         [.init(name: "Insert".localized, .insert),
          .init(name: "Find".localized, .find)],

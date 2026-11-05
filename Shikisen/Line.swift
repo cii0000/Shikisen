@@ -415,7 +415,7 @@ extension Line: Interpolatable {
             if vi + 1 < vs.count {
                 for nv in vs[(vi + 1)...] {
                     if nv.li != v.li {
-                        if v.t.distance(nv.t) > 0.05 { break }
+                        if v.t.distance(nv.t) > 0.2 { break }
                         if !filledLIs[nv.li] {
                             filledLss[nv.li][nv.ci] = true
                             filledLIs[nv.li] = true
@@ -817,7 +817,8 @@ extension Line {
     
     func warpedWith(deltaPoint dp: Point, at p: Point, maxD: Double) -> Line {
         let cs = controls.map {
-            let t = $0.point.distance(p).clipped(min: maxD, max: 0, newMin: 0, newMax: 1)
+            let t = $0.point.distance(p)
+                .clipped(min: maxD, max: 0, newMin: 0, newMax: 1).squareRoot()
             var c = $0
             c.point += dp * t
             return c
@@ -839,7 +840,7 @@ extension Line {
             var nAllD = 0.0
             for (i, d) in ds.enumerated() {
                 nAllD += d
-                let t = nAllD * rAllD
+                let t = (nAllD * rAllD).squareRoot()
                 cs[i + 1].point += dp * t
             }
         } else {
@@ -857,7 +858,7 @@ extension Line {
             var nAllD = 0.0
             for (i, d) in ds.enumerated() {
                 nAllD += d
-                let t = 1 - nAllD * rAllD
+                let t = (1 - nAllD * rAllD).squareRoot()
                 cs[i + pi + 1].point += dp * t
             }
         }

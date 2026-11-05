@@ -316,12 +316,6 @@ extension Sequence {
 }
 
 extension Array {
-    init(capacityUninitialized capacity: Int) {
-        let ptr = UnsafeMutablePointer<Element>.allocate(capacity: capacity)
-        self = Array(UnsafeBufferPointer(start: ptr, count: capacity))
-        ptr.deallocate()
-    }
-    
     func loop(fromLoop li: Int) -> ArraySlice<Element> {
         loop(from: li.loop(start: 0, end: count))
     }

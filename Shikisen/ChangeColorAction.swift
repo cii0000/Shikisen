@@ -315,7 +315,7 @@ final class ChangeColorAction: Action {
     private var scoreResult: ScoreView.ColorHitResult?
     private var beganNotes = [Int: Note]()
     private var beganNotePits = [UUID: (nid: UUID, dic: [Int: (note: Note, pits: [Int: (pit: Pit, sprolIs: Set<Int>)])])]()
-    private var beganContents = [Int: Content]()
+    private var beganContents = [Int: Content](), beganEnvelope = Envelope()
     private var beganSP = Point(), beganVolm = 0.0, preEventTime = 0.0
     private var notePlayer: NotePlayer?, playerBeatNoteIndexes = [Int](), beganBeat = Rational(0)
     
@@ -430,18 +430,23 @@ final class ChangeColorAction: Action {
                         }
                     }
                     
-                    beganNotePits = noteAndPitIs.reduce(into: .init()) {
-                        for (pitI, sprolIs) in $1.value {
-                            let pit = score.notes[$1.key].pits[pitI]
+                    beganNotePits = noteAndPitIs.reduce(into: .init()) { (n, v) in
+                        let noteI = v.key
+                        let vs = v.value.isEmpty ?
+                        score.notes[noteI].pits.count.range.reduce(into: .init()) {
+                            $0[$1] = Set(Array(score.notes[noteI].pits.count.range))
+                        } : v.value
+                        for (pitI, sprolIs) in vs {
+                            let pit = score.notes[noteI].pits[pitI]
                             let id = pit[type]
-                            if $0[id] != nil {
-                                if $0[id]!.dic[$1.key] != nil {
-                                    $0[id]!.dic[$1.key]!.pits[pitI] = (pit, sprolIs)
+                            if n[id] != nil {
+                                if n[id]!.dic[noteI] != nil {
+                                    n[id]!.dic[noteI]!.pits[pitI] = (pit, sprolIs)
                                 } else {
-                                    $0[id]!.dic[$1.key] = (score.notes[$1.key], [pitI: (pit, sprolIs)])
+                                    n[id]!.dic[noteI] = (score.notes[noteI], [pitI: (pit, sprolIs)])
                                 }
                             } else {
-                                $0[id] = (UUID(), [$1.key: (score.notes[$1.key], [pitI: (pit, sprolIs)])])
+                                n[id] = (UUID(), [noteI: (score.notes[noteI], [pitI: (pit, sprolIs)])])
                             }
                         }
                     }
@@ -474,6 +479,33 @@ final class ChangeColorAction: Action {
                         beganVolm = score.notes[noteI].pits[pitI].stereo.volm
                         updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .stereo)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
+                    case .sustain, .lateReverbRVolm, .earlyReverbRVolm:
+                        if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
+                                                          scale: rootView.screenToWorldScale) {
+                            let noteIs = sheetView.scoreView.selectedNoteIs
+                            beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
+                        } else {
+                            let id = score.notes[noteI].envelope.id
+                            beganNotes = score.notes.enumerated().reduce(into: .init()) {
+                                if id == $1.element.envelope.id {
+                                    $0[$1.offset] = $1.element
+                                }
+                            }
+                        }
+                        beganNotes[noteI] = score.notes[noteI]
+                        
+                        beganEnvelope = score.notes[noteI].envelope
+                        switch result {
+                        case .sustain:
+                            beganVolm = score.notes[noteI].envelope.sustainVolm
+                        case .earlyReverbRVolm:
+                            beganVolm = score.notes[noteI].envelope.reverb.earlyVolm
+                        case .lateReverbRVolm:
+                            beganVolm = score.notes[noteI].envelope.reverb.lateVolm
+                        default: fatalError()
+                        }
+                        
+                        beganBeat = scoreView.beat(atX: scoreP.x)
                     case .evenAmp(let pitI):
                         beganVolm = score.notes[noteI].pits[pitI].tone.overtone.evenAmp
                         updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .tone)
@@ -564,6 +596,27 @@ final class ChangeColorAction: Action {
                     }
                     let nivs = nvs.map { IndexValue(value: $0.value, index: $0.key) }
                     scoreView.replace(nivs)
+                case .sustain, .earlyReverbRVolm, .lateReverbRVolm:
+                    let oldVolm = switch scoreResult {
+                    case .sustain: beganEnvelope.sustainVolm
+                    case .earlyReverbRVolm: beganEnvelope.reverb.earlyVolm
+                    case .lateReverbRVolm: beganEnvelope.reverb.lateVolm
+                    default: fatalError()
+                    }
+                    let volm = newVolm(from: oldVolm, Volm.volmRange)
+                    var eivs = [IndexValue<Envelope>](capacity: beganNotes.count)
+                    for (noteI, beganNote) in beganNotes {
+                        var envelope = beganNote.envelope
+                        switch scoreResult {
+                        case .sustain: envelope.sustainVolm = volm
+                        case .earlyReverbRVolm: envelope.reverb.earlyVolm = volm
+                        case .lateReverbRVolm: envelope.reverb.lateVolm = volm
+                        default: fatalError()
+                        }
+                        envelope.id = beganEnvelope.id
+                        eivs.append(.init(value: envelope, index: noteI))
+                    }
+                    scoreView.replace(eivs)
                 case .evenAmp, .allEven:
                     var nvs = [Int: Note]()
                     for (_, v) in beganNotePits {
@@ -844,18 +897,23 @@ final class ChangeColorAction: Action {
                         }
                     }
                     
-                    beganNotePits = noteAndPitIs.reduce(into: .init()) {
-                        for (pitI, sprolIs) in $1.value {
-                            let pit = score.notes[$1.key].pits[pitI]
+                    beganNotePits = noteAndPitIs.reduce(into: .init()) { (n, v) in
+                        let noteI = v.key
+                        let vs = v.value.isEmpty ?
+                        score.notes[noteI].pits.count.range.reduce(into: .init()) {
+                            $0[$1] = Set(Array(score.notes[noteI].pits.count.range))
+                        } : v.value
+                        for (pitI, sprolIs) in vs {
+                            let pit = score.notes[noteI].pits[pitI]
                             let id = pit[type]
-                            if $0[id] != nil {
-                                if $0[id]!.dic[$1.key] != nil {
-                                    $0[id]!.dic[$1.key]!.pits[pitI] = (pit, sprolIs)
+                            if n[id] != nil {
+                                if n[id]!.dic[noteI] != nil {
+                                    n[id]!.dic[noteI]!.pits[pitI] = (pit, sprolIs)
                                 } else {
-                                    $0[id]!.dic[$1.key] = (score.notes[$1.key], [pitI: (pit, sprolIs)])
+                                    n[id]!.dic[noteI] = (score.notes[noteI], [pitI: (pit, sprolIs)])
                                 }
                             } else {
-                                $0[id] = (UUID(), [$1.key: (score.notes[$1.key], [pitI: (pit, sprolIs)])])
+                                n[id] = (UUID(), [noteI: (score.notes[noteI], [pitI: (pit, sprolIs)])])
                             }
                         }
                     }
@@ -889,7 +947,8 @@ final class ChangeColorAction: Action {
                         beganStereo = note.pits[pitI].stereo
                         updatePitsWithSelection(noteI: noteI, pitI: pitI, sprolI: nil, .stereo)
                         beganBeat = note.pits[pitI].beat + note.beatRange.start
-                    case .evenAmp, .oddVolm, .allEven: return
+                    case .evenAmp, .oddVolm, .allEven, .sustain,
+                            .earlyReverbRVolm, .lateReverbRVolm: return
                     case .allSprol(let sprolI, let sprol):
                         let volm = sprol.volm
                         beganNoise = sprol.noise

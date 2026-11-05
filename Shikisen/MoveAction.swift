@@ -649,9 +649,10 @@ final class MoveScoreAction: DragEventAction {
     }
     
     enum SlideType {
-        case keyBeats, allBeat, endBeat, loopDurBeat, isShownSpectrogram, scale,
+        case keyBeats, allBeat, endBeat, loopDurBeat, isShownSpectrogram, scale, allScale,
              startNoteBeat, endNoteBeat, note,
              pit, strightPit,
+             attack, decay, release, earlyReverbSec, lateReverbSec, releaseReverbSec,
              even, sprol, spectlopeHeight, f0
     }
     
@@ -671,7 +672,7 @@ final class MoveScoreAction: DragEventAction {
                 oldPitch: Rational?, oldBeat: Rational?, octaveNode: Node?,
                 minScorePitch = Rational(0), maxScorePitch = Rational(0)
     private var beganStartBeat = Rational(0), beganPitch = Rational(0),  beganBeatX = 0.0, beganPitchY = 0.0, beganF0Pitch = Rational(0)
-    private var beganTone = Tone(), beganOvertone = Overtone()
+    private var beganTone = Tone(), beganOvertone = Overtone(), beganEnvelope = Envelope()
     private var sprolI: Int?, beganSprol = Sprol()
     private var beganScoreOption: ScoreOption?
     private var beganNotes = [Int: Note]()
@@ -726,7 +727,11 @@ final class MoveScoreAction: DragEventAction {
                 }
                 
                 let scoreP = scoreView.convert(sheetP, from: sheetView.node)
-                let v = scoreView.hitTestPoint(scoreP, scale: rootView.screenToWorldScale)
+                var v = scoreView.hitTestPoint(scoreP, scale: rootView.screenToWorldScale)
+                if let nv = v, case .pit(let pitI) = nv.result, pitI == 0 {
+                    v?.result = .startBeat
+                }
+                
                 let containsSelectedNote = containsSelectedFrame
                 || sheetView.containsSelectedNote(sheetP, scale: rootView.screenToWorldScale)
                 if !containsSelectedNote {
@@ -737,12 +742,18 @@ final class MoveScoreAction: DragEventAction {
                         rootView.updateSelectedFrame()
                     }
                 }
+                
                 if !(v?.result.isStartEndBeat ?? false)
-                    && containsSelectedNote
-                    && (v?.result.isNote ?? true) {
+                    && containsSelectedNote,
+                   let noteI = scoreView.noteIndex(at: scoreP,
+                                                   scale: rootView.screenToWorldScale,
+                                                   isEnabledTone: true),
+                    scoreView.selectedNotePitIs[noteI]?.isEmpty ?? false {
                     
                     let noteIs = scoreView.selectedNoteIs
-                    beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
+                    let beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
+                    self.beganNotes = beganNotes
+                    
                     let interval = rootView.currentBeatInterval
                     let nBeat: Rational = scoreView.beat(atX: sheetP.x)
                     
@@ -773,7 +784,7 @@ final class MoveScoreAction: DragEventAction {
                     beganBeatX = scoreView.x(atBeat: note.beatRange.start)
                     beganPitchY = scoreView.y(fromPitch: note.pitch)
                     
-                    beganNotes[noteI] = score.notes[noteI]
+                    self.beganNotes[noteI] = score.notes[noteI]
                     
                     let playerBeat: Rational = nsBeat.clipped(min: minBeat, max: maxBeat)
                     let vs = score.noteIAndNormarizedPits(atBeat: playerBeat, selectedNoteI: noteI, in: noteIs)
@@ -912,6 +923,35 @@ final class MoveScoreAction: DragEventAction {
                             }
                             nv[nap.key] = (score.notes[nap.key], pit, pitDic)
                         }
+                    case .attack, .decay, .release,
+                            .earlyReverbSec, .lateReverbSec, .releaseReverbSec:
+                        type = switch result {
+                        case .attack: .attack
+                        case .decay: .decay
+                        case .release: .release
+                        case .earlyReverbSec: .earlyReverbSec
+                        case .lateReverbSec: .lateReverbSec
+                        case .releaseReverbSec: .releaseReverbSec
+                        default: fatalError()
+                        }
+                        
+                        self.noteI = noteI
+                        
+                        if containsSelectedNote {
+                            let noteIs = scoreView.selectedNoteIs
+                            self.beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
+                        } else {
+                            let id = score.notes[noteI].envelope.id
+                            self.beganNotes = score.notes.enumerated().reduce(into: [Int: Note]()) {
+                                if id == $1.element.envelope.id {
+                                    $0[$1.offset] = $1.element
+                                }
+                            }
+                        }
+                        self.beganNotes[noteI] = score.notes[noteI]
+                        
+                        beganEnvelope = score.notes[noteI].envelope
+                        
                     case .sprol(let pitI, let sprolI, let spectlopeY):
                         type = .sprol
                         
@@ -1032,16 +1072,16 @@ final class MoveScoreAction: DragEventAction {
                         
                         if containsSelectedNote {
                             let noteIs = scoreView.selectedNoteIs
-                            beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
+                            self.beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
                         }
-                        beganNotes[noteI] = score.notes[noteI]
+                        self.beganNotes[noteI] = score.notes[noteI]
                         
                     case .f0:
                         type = .f0
                         
                         self.noteI = noteI
                         
-                        beganNotes[noteI] = score.notes[noteI]
+                        self.beganNotes[noteI] = score.notes[noteI]
                         
                         let pitchInterval = rootView.currentPitchInterval
                         beganPitch = scoreView.pitch(atY: scoreView.convertFromWorld(p).y,
@@ -1079,9 +1119,9 @@ final class MoveScoreAction: DragEventAction {
                         
                         if containsSelectedNote {
                             let noteIs = scoreView.selectedNoteIs
-                            beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
+                            self.beganNotes = noteIs.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
                         }
-                        beganNotes[noteI] = score.notes[noteI]
+                        self.beganNotes[noteI] = score.notes[noteI]
                         
                         let playerBeat: Rational = switch type {
                         case .startNoteBeat: note.beatRange.start
@@ -1135,8 +1175,8 @@ final class MoveScoreAction: DragEventAction {
                         let beat = score.keyBeats[keyBeatI]
                         beganBeatX = scoreView.x(atBeat: beat)
                         oldBeat = beat
-                    case .scale(_, let pitch):
-                        type = .scale
+                    case .scale(_, let pitch), .allScale(_, let pitch):
+                        type = if case .scale = result { .scale } else { .allScale }
                         
                         beganScoreOption = score.option
                         beganPitch = pitch
@@ -1148,6 +1188,10 @@ final class MoveScoreAction: DragEventAction {
                         self.octaveNode = octaveNode
                         rootView.node.append(child: octaveNode)
                         
+                        if case .allScale = result {
+                            self.beganNotes = score.notes.enumerated()
+                                .reduce(into: .init()) { $0[$1.offset] = $1.element }
+                        }
                         rootView.cursor = .arrowWith(string: Pitch(value: beganPitch).displayString())
                     }
                 } else if scoreView.containsTimeline(scoreP, scale: rootView.screenToWorldScale) {
@@ -1155,7 +1199,7 @@ final class MoveScoreAction: DragEventAction {
                     
                     beganScoreOption = sheetView.model.score.option
                     beganBeatX = scoreView.x(atBeat: score.beatRange.start)
-                    beganNotes = score.notes.count.range.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
+                    self.beganNotes = score.notes.count.range.reduce(into: [Int: Note]()) { $0[$1] = score.notes[$1] }
                     oldBeat = sheetView.model.score.beatRange.start
                 }
             }
@@ -1388,7 +1432,7 @@ final class MoveScoreAction: DragEventAction {
                             scoreView.option = option
                         }
                     }
-                case .scale:
+                case .scale, .allScale:
                     if let beganScoreOption {
                         let pitch = scoreView.pitch(atY: beganPitchY + sheetP.y - beganSheetP.y,
                                                     interval: rootView.currentPitchInterval)
@@ -1399,6 +1443,20 @@ final class MoveScoreAction: DragEventAction {
                             option.scales = option.scales.map { ($0 + dPitch).mod(12) }
                             scoreView.option = option
                             rootView.updateSelectedFrame()
+                            
+                            if type == .allScale {
+                                var nivs = [IndexValue<Note>](capacity: beganNotes.count)
+                                for (noteI, beganNote) in beganNotes {
+                                    guard noteI < score.notes.count else { continue }
+                                    
+                                    var note = beganNote
+                                    note.pitch = (note.pitch + dPitch)
+                                        .clipped(Score.pitchRange)
+                                    
+                                    nivs.append(.init(value: note, index: noteI))
+                                }
+                                scoreView.replace(nivs)
+                            }
                             
                             octaveNode?.children = scoreView.scaleNode(mainPitch: pitch).children
                             
@@ -1694,6 +1752,39 @@ final class MoveScoreAction: DragEventAction {
                         
                         rootView.cursor = .arrowWith(string: Pitch(value: .init(nPitch, intervalScale: EditGrid.fullEditPitchInterval)).displayString(hidableDecimal: false))
                     }
+                case .attack, .decay, .release,
+                        .earlyReverbSec, .lateReverbSec, .releaseReverbSec:
+                    let dBeat = scoreView.durBeat(atWidth: sheetP.x - beganSheetP.x)
+                    let oldSec = switch type {
+                    case .attack: beganEnvelope.attackSec
+                    case .decay: beganEnvelope.decaySec
+                    case .release: beganEnvelope.releaseSec
+                    case .earlyReverbSec: beganEnvelope.reverb.earlySec
+                    case .lateReverbSec: beganEnvelope.reverb.lateSec
+                    case .releaseReverbSec: beganEnvelope.reverb.releaseSec
+                    default: fatalError()
+                    }
+                    let sec = (oldSec + score.sec(fromBeat: dBeat)).clipped(min: 0, max: 10)
+                    let nid = UUID()
+                    var eivs = [IndexValue<Envelope>](capacity: beganNotes.count)
+                    for (noteI, note) in beganNotes {
+                        guard noteI < score.notes.count else { continue }
+                        var envelope = note.envelope
+                        switch type {
+                        case .attack: envelope.attackSec = sec
+                        case .decay: envelope.decaySec = sec
+                        case .release: envelope.releaseSec = sec
+                        case .earlyReverbSec: envelope.reverb.earlySec = sec
+                        case .lateReverbSec: envelope.reverb.lateSec = sec
+                        case .releaseReverbSec: envelope.reverb.releaseSec = sec
+                        default: fatalError()
+                        }
+                        envelope.id = nid
+                        eivs.append(.init(value: envelope, index: noteI))
+                    }
+                    scoreView.replace(eivs)
+                    rootView.cursor = .arrowWith(string: Duration.msString(fromSec: sec))
+                    
                 case .spectlopeHeight:
                     var nivs = [IndexValue<Note>](capacity: beganNotes.count)
                     for (noteI, beganNote) in beganNotes {
@@ -2318,11 +2409,14 @@ final class MoveSheetAction: DragEventAction {
     private var lineIs = [Int](), planeIs = [Int](), textIs = [Int](), contentIs = [Int]()
     private var oldLines = [Line](), oldPlanes = [Plane](),
                 oldTexts = [Text](), oldContents = [Content](), oldStr: String?
-    private var sheetOrigin = Point(), containsSelectedLastLine = false
+    private var sheetOrigin = Point(), containsSelectedLastLine = false, warpMaxD = 0.0
     private var dTransform = Transform.identity, drTransform = Transform.identity
     private let node = Node()
 
     func flow(with event: DragEvent) {
+        flow(with: event, isEnabledWarp: false)
+    }
+    func flow(with event: DragEvent, isEnabledWarp: Bool) {
         guard isEditingSheet else {
             rootAction.keepOut(with: event)
             return
@@ -2398,19 +2492,23 @@ final class MoveSheetAction: DragEventAction {
                     }
                 }
                 
-                if type == .move {
-                    if let (lineView, _) = sheetView.lineTuple(at: sheetP,
-                                                                scale: rootView.screenToWorldScale) {
-                        let line = lineView.model
-                        let d = line.minDistanceSquared(at: sheetView.animationView.convertFromWorld(p)).squareRoot()
-                        if d > 20 * rootView.screenToWorldScale,
-                           let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
-                            
-                            typeRect = sheetView.convertToWorld(rect)
-                            type = .warp
+                if isEnabledWarp,
+                    let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
+                    typeRect = sheetView.convertToWorld(rect)
+                    type = .warp
+                    var maxDSq = 0.0
+                    let animationP = sheetView.animationView.convertFromWorld(p)
+                    for lineView in sheetView.keyframeView.linesView.elementViews {
+                        if lineView.isSelected {
+                            let nMaxDSq = lineView.model.maxDistanceSquared(at: animationP)
+                            if nMaxDSq > maxDSq {
+                                maxDSq = nMaxDSq
+                            }
                         }
                     }
+                    warpMaxD = maxDSq.squareRoot()
                 }
+                
                 let fdp = switch type {
                 case .move, .warp: p
                 case .scale: typeRect.centerPoint
@@ -2475,10 +2573,9 @@ final class MoveSheetAction: DragEventAction {
                 if type == .warp {
                     let dp = dp * sheetView.animationView.convertFromWorldScale(1)
                     let oldP = sheetView.animationView.convertFromWorld(oldP)
-                    let maxD = sheetView.animationView.convertFromWorldScale(max(typeRect.width, typeRect.height))
                     for (li, oldLine) in zip(lineIs, oldLines) {
                         sheetView.linesView.elementViews[li].model
-                        = oldLine.warpedWith(deltaPoint: dp, at: oldP, maxD: maxD)
+                        = oldLine.warpedWith(deltaPoint: dp, at: oldP, maxD: warpMaxD)
                     }
                 } else {
                     for (li, oldLine) in zip(lineIs, oldLines) {
@@ -2578,7 +2675,7 @@ final class MoveLineAction: DragEventAction {
     }
     
     enum MoveType {
-        case point, warp, straight
+        case point, move, warp, straight
     }
     
     private var sheetView: SheetView?, lineIndex = 0, pointIndex = 0, rootKeyframeIndex = 0
@@ -2610,6 +2707,9 @@ final class MoveLineAction: DragEventAction {
     }
     
     func flow(with event: DragEvent) {
+        flow(with: event, isEnabledWarp: false)
+    }
+    func flow(with event: DragEvent, isEnabledWarp: Bool) {
         guard isEditingSheet else {
             rootAction.keepOut(with: event)
             return
@@ -2647,10 +2747,12 @@ final class MoveLineAction: DragEventAction {
                 beganAnimationP = animationP
                 
                 let d = line.minDistanceSquared(at: animationP).squareRoot()
-                type = if d < line.size + 0.5 * rootView.screenToWorldScale {
+                type = if isEnabledWarp {
+                    .warp
+                } else if d < line.size + 0.5 * rootView.screenToWorldScale {
                     line.controls.count == 2 ? .straight : .point
                 } else {
-                    line.controls.count == 2 ? .straight : .warp
+                    line.controls.count == 2 ? .straight : .move
                 }
                 
                 switch type {
@@ -2665,7 +2767,7 @@ final class MoveLineAction: DragEventAction {
                                      fillType: .color(.background))]
                     }
                     rootView.node.append(child: node)
-                case .warp:
+                case .move:
                     let niv = line.nearestIndexValue(at: animationP)
                     
                     let length = line.length()
@@ -2673,11 +2775,15 @@ final class MoveLineAction: DragEventAction {
                         if line.length(with: .init(startIndexValue: line.firstIndexValue,
                                                    endIndexValue: niv)) / length < 0.25 {
                             pointIndex = 0
+                            type = .warp
                         } else if line.length(with: .init(startIndexValue: niv,
                                                           endIndexValue: line.lastIndexValue)) / length < 0.25 {
                             pointIndex = line.mainPointCount - 1
+                            type = .warp
                         }
                     }
+                case .warp:
+                    break
                 case .straight:
                     self.lineView = lineView
                     let fp = sheetView.animationView
@@ -2775,15 +2881,20 @@ final class MoveLineAction: DragEventAction {
                                              fillType: .color(.background))]
                             }
                         }
-                    case .warp:
+                    case .warp, .move:
                         var line = beganLine
+                        if type == .warp && line.controls.count == 2 {
+                            line.controls.insert(line.controls.first!
+                                .mid(line.controls.last!), at: 1)
+                        }
                         var dp = animationP - beganAnimationP
                         let np = pointIndex == 0 ? line.firstPoint + dp : (pointIndex == line.mainPointCount - 1 ? line.lastPoint + dp : nil)
                         var lines = sheetView.keyframeView.linesView.model
                         lines.remove(at: lineIndex)
                         
                         if isSnappable, let np {
-                            let nLine = line.warpedWith(deltaPoint: dp - snapDP, at: pointIndex)
+                            let nLine = type == .move ? line * Transform(translation: dp)
+                            : line.warpedWith(deltaPoint: dp - snapDP, at: pointIndex)
                             let nnp = pointIndex == 0 || pointIndex == line.mainPointCount - 1 ?
                             LineAction.snap(pointIndex == 0 ? .first : .last, nLine,
                                             isSnapSelf: line.controls.count != 2,
@@ -2820,7 +2931,8 @@ final class MoveLineAction: DragEventAction {
                             }
                         }
                         
-                        line = line.warpedWith(deltaPoint: dp, at: pointIndex)
+                        line = type == .move ? line * Transform(translation: dp)
+                        : line.warpedWith(deltaPoint: dp, at: pointIndex)
                         
                         if line.controls.count == 2 {
                             if !isSnapped && !isSnapStraight {
@@ -3142,7 +3254,7 @@ final class MoveZAction: DragEventAction {
                     noteNode.isHidden = true
                     
                     let noteI0 = li, noteNode0 = noteNode
-                    let line0 = sheetView.scoreView.pointline(from: sheetView.scoreView.model.notes[noteI0])
+                    let line0 = sheetView.scoreView.pointline(at: noteI0)
                     let noteH0 = sheetView.scoreView.noteH(from: sheetView.scoreView.model.notes[noteI0])
                     if let noteB0 = noteNode0.path.bounds?.outset(by: noteH0 / 2) {
                         let toneFrames0 = sheetView.scoreView.toneFrames(at: noteI0)
@@ -3152,7 +3264,7 @@ final class MoveZAction: DragEventAction {
                                 return noteI0
                             }
                             let noteNode1 = sheetView.scoreView.notesNode.children[noteI1]
-                            let line1 = sheetView.scoreView.pointline(from: note1)
+                            let line1 = sheetView.scoreView.pointline(at: noteI1)
                             let noteH1 = sheetView.scoreView.noteH(from: note1)
                             guard let noteB1 = noteNode1.path.bounds?.outset(by: noteH1 / 2) else { return nil }
                             let toneFrames1 = sheetView.scoreView.toneFrames(at: noteI1)
@@ -3251,6 +3363,47 @@ final class MoveZAction: DragEventAction {
             }
 
             rootView.cursor = rootView.defaultCursor
+        }
+    }
+}
+
+final class WarpAction: DragEventAction {
+    let rootAction: RootAction, rootView: RootView
+    let isEditingSheet: Bool
+    
+    init(_ rootAction: RootAction) {
+        self.rootAction = rootAction
+        rootView = rootAction.rootView
+        isEditingSheet = rootView.isEditingSheet
+    }
+    
+    private var moveSheetAction: MoveSheetAction?, moveLineAction: MoveLineAction?
+    
+    func flow(with event: DragEvent) {
+        guard isEditingSheet else {
+            rootAction.keepOut(with: event)
+            return
+        }
+
+        let p = rootView.convertScreenToWorld(event.screenPoint)
+        
+        if event.phase == .began {
+            if let _ = rootView.sheetViewsFromSelectedFrame(at: p).first {
+                moveSheetAction = MoveSheetAction(rootAction)
+            } else if let sheetView = rootView.sheetViewWithSelectedSheetValue(at: p),
+                      !sheetView.scoreView.containsNote(sheetView.scoreView.convertFromWorld(p),
+                                                        scale: rootView.screenToWorldScale,
+                                                        isEnabledTone: true) {
+                moveSheetAction = MoveSheetAction(rootAction)
+            } else {
+                moveLineAction = MoveLineAction(rootAction)
+            }
+        }
+        if let moveSheetAction {
+            moveSheetAction.flow(with: event, isEnabledWarp: true)
+            return
+        } else if let moveLineAction {
+            moveLineAction.flow(with: event, isEnabledWarp: true)
         }
     }
 }

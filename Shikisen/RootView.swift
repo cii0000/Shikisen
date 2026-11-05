@@ -3615,6 +3615,7 @@ final class RootView: View, @unchecked Sendable {
         } else {
             let shp = sheetPosition(at: p)
             return ColorPathValue(paths: [Path(sheetFrame(with: shp))],
+                                  linePaths: [],
                                   lineType: .color(color),
                                   fillType: .color(subColor))
         }

@@ -394,7 +394,6 @@ final class IOAction: Action {
                             if let size = try? await MovieEncoder.size(from: content.url),
                                let durSec = try? await MovieEncoder.durSec(from: content.url),
                                let frameRate = try? await MovieEncoder.frameRate(from: content.url) {
-                                
                                 Task { @MainActor in
                                     var content = content
                                     var size = size / 2

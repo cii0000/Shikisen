@@ -20,7 +20,16 @@ import struct Foundation.UUID
 import protocol Foundation.LocalizedError
 
 struct ColorPathValue {
-    var paths: [Path], lineType: Node.LineType?, fillType: Node.FillType?
+    var paths: [Path], linePaths: [Path], lineType: Node.LineType?, fillType: Node.FillType?
+}
+extension ColorPathValue {
+    func nodes(withLineWidth lineWidth: Double) -> [Node] {
+        paths.map {
+            Node(path: $0, lineWidth: lineWidth, lineType: lineType, fillType: fillType)
+        } + linePaths.map {
+            Node(path: $0, lineWidth: lineWidth, lineType: lineType)
+        }
+    }
 }
 
 struct CopiedSheetsValue: Hashable {
@@ -136,6 +145,7 @@ enum PastableObject: Sendable {
     case notesValue(_ notesValue: NotesValue)
     case stereo(_ stereo: Stereo)
     case tone(_ tone: Tone)
+    case envelope(_ envelope: Envelope)
     case rect(_ rect: Rect)
     case tempo(_ tempo: Rational)
 }
@@ -156,47 +166,49 @@ extension PastableObject {
         let objectname = typeName.replacingOccurrences(of: System.id + ".", with: "")
         switch objectname {
         case objectTypeName(with: CopiedSheetsValue.self):
-            self = .copiedSheetsValue(try CopiedSheetsValue(serializedData: data))
+            self = .copiedSheetsValue(try .init(serializedData: data))
         case objectTypeName(with: SheetValue.self):
-            self = .sheetValue(try SheetValue(serializedData: data))
+            self = .sheetValue(try .init(serializedData: data))
         case objectTypeName(with: Border.self):
-            self = .border(try Border(serializedData: data))
+            self = .border(try .init(serializedData: data))
         case objectTypeName(with: Text.self):
-            self = .text(try Text(serializedData: data))
+            self = .text(try .init(serializedData: data))
         case objectTypeName(with: String.self):
             guard let string = String(data: data, encoding: .utf8)
             else { throw PastableError() }
             self = .string(string)
         case objectTypeName(with: Picture.self):
-            self = .picture(try Picture(serializedData: data))
+            self = .picture(try .init(serializedData: data))
         case objectTypeName(with: PlanesValue.self):
-            self = .planesValue(try PlanesValue(serializedData: data))
+            self = .planesValue(try .init(serializedData: data))
         case objectTypeName(with: UUColor.self):
-            self = .uuColor(try UUColor(serializedData: data))
+            self = .uuColor(try .init(serializedData: data))
         case objectTypeName(with: CopiedAnimation.self):
-            self = .copiedAnimation(try CopiedAnimation(serializedData: data))
+            self = .copiedAnimation(try .init(serializedData: data))
         case objectTypeName(with: InteroptionsValue.self):
-            self = .ids(try InteroptionsValue(serializedData: data))
+            self = .ids(try .init(serializedData: data))
         case objectTypeName(with: Content.self):
-            self = .content(try Content(serializedData: data))
+            self = .content(try .init(serializedData: data))
         case objectTypeName(with: Image.self):
-            self = .image(try Image(serializedData: data))
+            self = .image(try .init(serializedData: data))
         case objectTypeName(with: Range<Rational>.self):
             self = .beatRange(try RationalRange(serializedData: data).value)
         case objectTypeName(with: Double.self):
-            self = .normalizationValue(try Double(serializedData: data))
+            self = .normalizationValue(try .init(serializedData: data))
         case objectTypeName(with: Rational.self):
-            self = .normalizationRationalValue(try Rational(serializedData: data))
+            self = .normalizationRationalValue(try .init(serializedData: data))
         case objectTypeName(with: NotesValue.self):
-            self = .notesValue(try NotesValue(serializedData: data))
+            self = .notesValue(try .init(serializedData: data))
         case objectTypeName(with: Stereo.self):
-            self = .stereo(try Stereo(serializedData: data))
+            self = .stereo(try .init(serializedData: data))
         case objectTypeName(with: Tone.self):
-            self = .tone(try Tone(serializedData: data))
+            self = .tone(try .init(serializedData: data))
+        case objectTypeName(with: Envelope.self):
+            self = .envelope(try .init(serializedData: data))
         case objectTypeName(with: Rect.self):
-            self = .rect(try Rect(serializedData: data))
+            self = .rect(try .init(serializedData: data))
         case objectTypeName(with: Rational.self):
-            self = .tempo(try Rational(serializedData: data))
+            self = .tempo(try .init(serializedData: data))
         default:
             throw PastableError()
         }
@@ -239,6 +251,8 @@ extension PastableObject {
              try? stereo.serializedData()
         case .tone(let tone):
              try? tone.serializedData()
+        case .envelope(let envelope):
+             try? envelope.serializedData()
         case .rect(let rect):
              try? rect.serializedData()
         case .tempo(let tempo):
@@ -566,7 +580,6 @@ final class APasteAction: Action {
             return true
         } else if let sheetView = rootView.sheetView(at: p),
                   let lineView = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
-                                                     isEnabledPlane: true,
                                                      scale: 1 / rootView.worldToScreenScale)?.lineView {
             let t = Transform(translation: -sheetView.convertFromWorld(p))
             let ssv = SheetValue(lines: [sheetView.animationView.convert(lineView.model, to: sheetView.node)],
@@ -746,6 +759,18 @@ final class APasteAction: Action {
                 show([.init(x, scoreView.y(fromPitch: note.firstPitch) - 10),
                       .init(x, scoreView.y(fromPitch: note.f0Pitch))],
                      r: 0.25 * 8)
+            case .attack, .decay, .release,
+                    .releaseReverbSec, .earlyReverbSec, .lateReverbSec:
+                let note = score.notes[noteI]
+                if isSendPasteboard {
+                    Pasteboard.shared.copiedObjects = [.envelope(note.envelope)]
+                }
+                
+                show([scoreView.attackP(from: note),
+                      scoreView.decayP(from: note), scoreView.releaseP(from: note),
+                      scoreView.earlyReverbP(from: note), scoreView.lateReverbP(from: note),
+                      scoreView.releaseReverbP(from: note)],
+                     r: 0.25)
             case .lyric:
                 break
             case .even(let pitI):
@@ -845,7 +870,7 @@ final class APasteAction: Action {
                                                                               deltaPitch: pitch,
                                                                               isSelected: false))]
                 }
-                let lines = [scoreView.pointline(from: score.notes[noteI])]
+                let lines = [scoreView.pointline(at: noteI)]
                     .map { scoreView.convertToWorld($0) }
                 selectingLineNode.children = lines.map {
                     Node(path: Path($0.controls.map { $0.point }),
@@ -871,7 +896,7 @@ final class APasteAction: Action {
                     selectingLineNode.children = rects.map { .init(path: .init($0),
                                                                    fillType: .color(.selected)) }
                     return true
-                case .scale(_, let pitch):
+                case .scale(_, let pitch), .allScale(_, let pitch):
                     Pasteboard.shared.copiedObjects = [.border(.init(.horizontal))]
                     
                     let scale = rootView.screenToWorldScale
@@ -904,57 +929,6 @@ final class APasteAction: Action {
                 selectingLineNode.path = Path([Pathline(mainFrame.outset(by: 3))])
             }
             return true
-        } else if !rootView.isDefaultUUColor(at: p) {
-            let colorOwners = rootView.readColorOwners(at: p)
-            if let fco = colorOwners.first {
-                var mainPlanePath: Path?, mainLineWidth: Double?
-                if isSendPasteboard {
-                    let sheetP = fco.sheetView.convertFromWorld(p)
-                    if let pi = fco.sheetView.planesView.firstIndex(at: sheetP) {
-                        let planeView = fco.sheetView.planesView.elementViews[pi]
-                        mainPlanePath = fco.sheetView.animationView.convert(planeView.node.path, to: fco.sheetView.node)
-                        mainLineWidth = fco.sheetView.animationView.convertToWorldScale(Line.defaultLineWidth * 2 * rootView.screenToWorldScale)
-                        
-                        let sheetValue = SheetValue(planes: [planeView.model],
-                                                    origin: sheetP,
-                                                    id: fco.sheetView.id,
-                                                    rootKeyframeIndex: fco.sheetView.model.animation.rootIndex,
-                                                    isSelected: false)
-                        Pasteboard.shared.copiedObjects =
-                        [.uuColor(rootView.uuColor(at: p)),
-                         .sheetValue(sheetValue)]
-                    } else {
-                        Pasteboard.shared.copiedObjects =
-                        [.uuColor(rootView.uuColor(at: p))]
-                    }
-                }
-                
-                let sheetP = fco.sheetView.convertFromWorld(p)
-                let ids: [UUID] = if let pi = fco.sheetView.planesView.firstIndex(at: sheetP) {
-                    [fco.sheetView.planesView.elementViews[pi].model.uuColor.id]
-                } else {
-                    []
-                }
-                
-                selectingLineNode.children = colorOwners.reduce(into: [Node]()) {
-                    let value = $1.colorPathValue(toColor: nil, color: .selected,
-                                                  subColor: .subSelected)
-                    let sheetView = $1.sheetView
-                    let lineWidth = sheetView.animationView.convertToWorldScale(Line.defaultLineWidth * 2 * rootView.screenToWorldScale)
-                    $0 += value.paths.map {
-                        Node(path: $0,
-                             lineWidth: lineWidth, lineType: value.lineType,
-                             fillType: value.fillType)
-                    }
-                } + (mainPlanePath != nil && mainLineWidth != nil ? [
-                    Node(path: mainPlanePath!,
-                         lineWidth: mainLineWidth!, lineType: .color(.selected))
-                ] :  [])
-                + (fco.sheetView.model.isEnabledAnimation ?
-                   fco.sheetView.interporatedTimelineNodes(fromColor: ids) : [])
-                
-                return true
-            }
         }
         
         rootView.cursor = .arrowWith(string: "Empty".localized)
@@ -1201,7 +1175,6 @@ final class APasteAction: Action {
         } else if let sheetView = rootView.sheetView(at: p),
                   let (lineView, li) = sheetView
             .lineTuple(at: sheetView.convertFromWorld(p),
-                       isEnabledPlane: true,
                        scale: 1 / rootView.worldToScreenScale) {
             
             let sheetP = sheetView.convertFromWorld(p)
@@ -1421,6 +1394,21 @@ final class APasteAction: Action {
                 }
                 return true
                 
+            case .attack, .decay, .release,
+                    .earlyReverbSec, .lateReverbSec, .releaseReverbSec:
+                var note = score.notes[noteI]
+                Pasteboard.shared.copiedObjects = [.envelope(note.envelope)]
+                
+                if note.envelope != .init() {
+                    note.envelope = .init()
+                    
+                    sheetView.newUndoGroup()
+                    sheetView.replace(note, at: noteI)
+                    
+                    sheetView.updatePlaying()
+                }
+                return true
+                
             case .lyric:
                 break
             case .even(let pitI):
@@ -1522,7 +1510,7 @@ final class APasteAction: Action {
                     sheetView.unselect()
                     sheetView.set(option)
                     return true
-                case .scale(let scaleI, _):
+                case .scale(let scaleI, _), .allScale(let scaleI, _):
                     var option = sheetView.model.score.option
                     option.scales.remove(at: scaleI)
                     
@@ -1553,48 +1541,6 @@ final class APasteAction: Action {
                 sheetView.set(SheetOption(mainFrame: Sheet.defaultBounds))
             }
             return true
-        } else if !rootView.isDefaultUUColor(at: p) {
-            let colorOwners = rootView.colorOwners(at: p, isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)))
-            if !colorOwners.isEmpty {
-                Pasteboard.shared.copiedObjects = [.uuColor(rootView.uuColor(at: p))]
-                var nug = Set<SheetView>()
-                colorOwners.forEach {
-                    if $0.colorValue.isBackground {
-                        $0.uuColor = Sheet.defalutBackgroundUUColor
-                        if !nug.contains($0.sheetView) {
-                            $0.sheetView.newUndoGroup()
-                            $0.sheetView.unselect()
-                        }
-                        $0.captureUUColor()
-                        nug.insert($0.sheetView)
-                    } else if !$0.colorValue.planeIs.isEmpty {
-                        $0.uuColor = .init(.empty, id: .two)
-                        if !nug.contains($0.sheetView) {
-                            $0.sheetView.newUndoGroup()
-                            $0.sheetView.unselect()
-                        }
-                        $0.captureUUColor()
-                        nug.insert($0.sheetView)
-                    } else if !$0.colorValue.keysPlaneIs.isEmpty {
-                        let ki = $0.sheetView.model.animation.index
-                        for v in $0.colorValue.keysPlaneIs {
-                            if ki == v.index {
-                                if !v.value.isEmpty {
-                                    $0.uuColor = .init(.empty, id: .two)
-                                    if !nug.contains($0.sheetView) {
-                                        $0.sheetView.newUndoGroup()
-                                        $0.sheetView.unselect()
-                                    }
-                                    $0.captureUUColor()
-                                    nug.insert($0.sheetView)
-                                }
-                                break
-                            }
-                        }
-                    }
-                }
-                return true
-            }
         }
         
         if let sheetView = rootView.sheetView(at: p) {
@@ -2245,6 +2191,8 @@ final class APasteAction: Action {
         case .stereo:
             break
         case .tone:
+            break
+        case .envelope:
             break
         case .rect:
             break
@@ -3206,7 +3154,7 @@ final class APasteAction: Action {
                     var nivs = [IndexValue<Note>]()
                     for (noteI, pitIs) in nis {
                         var note = score.notes[noteI], isChanged = false
-                        for pitI in pitIs {
+                        for pitI in pitIs.isEmpty ? Array(note.pits.count.range) : pitIs {
                             if note.pits[pitI].tone != tone {
                                 note.pits[pitI].tone = tone
                                 isChanged = true
@@ -3314,6 +3262,43 @@ final class APasteAction: Action {
                     }
                 }
             }
+        case .envelope(let envelope):
+            guard let sheetView = rootView.sheetView(at: shp) else { return }
+            if sheetView.model.score.isEnabled {
+                let scoreView = sheetView.scoreView
+                if sheetView.containsSelectedNote(sheetView.convertFromWorld(p),
+                                                  scale: rootView.screenToWorldScale) {
+                    let score = scoreView.model
+                    let nis = scoreView.selectedNoteIs
+                    var nivs = [IndexValue<Note>]()
+                    for noteI in nis {
+                        var note = score.notes[noteI]
+                        if envelope != note.envelope {
+                            note.envelope = envelope
+                            nivs.append(.init(value: note, index: noteI))
+                        }
+                    }
+                    if !nivs.isEmpty {
+                        sheetView.newUndoGroup()
+                        sheetView.replace(nivs)
+                        
+                        sheetView.updatePlaying()
+                    }
+                } else {
+                    if let noteI = scoreView.noteIndex(at: scoreView.convertFromWorld(p),
+                                                       scale: rootView.screenToWorldScale) {
+                        var note = scoreView.model.notes[noteI]
+                        if envelope != note.envelope {
+                            note.envelope = envelope
+                            
+                            sheetView.newUndoGroup()
+                            sheetView.replace(note, at: noteI)
+                            
+                            sheetView.updatePlaying()
+                        }
+                    }
+                }
+            }
         case .rect(let rect):
             guard let sheetView = rootView.madeSheetView(at: shp) else { return }
             if sheetView.model.mainFrame != rect {
@@ -3345,6 +3330,7 @@ final class APasteAction: Action {
         case .notesValue: true
         case .stereo: false
         case .tone: false
+        case .envelope: false
         case .rect: false
         case .tempo: false
         }
@@ -3763,7 +3749,7 @@ final class APasteAction: Action {
     }
 }
 
-final class CutLinePointAction: InputKeyEventAction {
+final class CutColorAction: InputKeyEventAction {
     let rootAction: RootAction, rootView: RootView
     let isEditingSheet: Bool
     
@@ -3774,60 +3760,81 @@ final class CutLinePointAction: InputKeyEventAction {
     }
     
     var node = Node()
+    var selectingLineNode = Node(lineWidth: 1.5)
+    var firstScale = 1.0, editingP = Point(), editingSP = Point()
     
     func flow(with event: InputKeyEvent) {
-        guard isEditingSheet else {
-            return
-        }
+        let p = rootView.convertScreenToWorld(event.screenPoint)
         switch event.phase {
         case .began:
             rootView.cursor = .arrow
             
-            let p = rootView.convertScreenToWorld(event.screenPoint)
-            var isCut = false
-            if isEditingSheet,
-               let sheetView = rootView.madeSheetView(at: p) {
-                let sheetP = sheetView.convertFromWorld(p)
-                
-                if let (lineView, li) = sheetView.lineTuple(at: sheetP,
-                                                            scale: rootView.screenToWorldScale),
-                   let pi = lineView.model.mainPointSequence.nearestIndex(at: sheetP) {
-                    
-                    var line = lineView.model
-                    line.controls.remove(at: pi)
-                    sheetView.newUndoGroup()
-                    sheetView.removeLines(at: [li])
-                    sheetView.insert([.init(value: line, index: li)])
-                    isCut = true
-                    
-                    node.children = line.mainControlSequence.flatMap {
-                        let p = sheetView.convertToWorld($0.point)
-                        return [Node(path: .init(circleRadius: 0.35 * 1.5 * max(line.size * $0.pressure, 0.5),
-                                                 position: p),
-                                     fillType: .color(.content)),
-                                Node(path: .init(circleRadius: 0.35 * max(line.size * $0.pressure, 0.5),
-                                                 position: p),
-                                     fillType: .color(.background))]
-                    }
-                }
-            }
+            editingSP = event.screenPoint
+            editingP = p
+            cut(at: editingP)
             
-            if !isCut {
-                rootView.cursor = .arrowWith(string: "Empty".localized)
-            }
-            
-            rootView.node.append(child: node)
+            rootView.updateSelectedFrame()
+            rootView.updateFinding(at: editingP)
+            rootView.updateTextCursor()
+            rootView.node.append(child: selectingLineNode)
         case .changed:
             break
         case .ended:
-            node.removeFromParent()
+            selectingLineNode.removeFromParent()
             
             rootView.cursor = rootView.defaultCursor
         }
     }
+    
+    @discardableResult func cut(at p: Point) -> Bool {
+        if !rootView.isDefaultUUColor(at: p) {
+            let colorOwners = rootView.colorOwners(at: p, isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)))
+            if !colorOwners.isEmpty {
+                Pasteboard.shared.copiedObjects = [.uuColor(rootView.uuColor(at: p))]
+                var nug = Set<SheetView>()
+                colorOwners.forEach {
+                    if $0.colorValue.isBackground {
+                        $0.uuColor = Sheet.defalutBackgroundUUColor
+                        if !nug.contains($0.sheetView) {
+                            $0.sheetView.newUndoGroup()
+                            $0.sheetView.unselect()
+                        }
+                        $0.captureUUColor()
+                        nug.insert($0.sheetView)
+                    } else if !$0.colorValue.planeIs.isEmpty {
+                        $0.uuColor = .init(.empty, id: .two)
+                        if !nug.contains($0.sheetView) {
+                            $0.sheetView.newUndoGroup()
+                            $0.sheetView.unselect()
+                        }
+                        $0.captureUUColor()
+                        nug.insert($0.sheetView)
+                    } else if !$0.colorValue.keysPlaneIs.isEmpty {
+                        let ki = $0.sheetView.model.animation.index
+                        for v in $0.colorValue.keysPlaneIs {
+                            if ki == v.index {
+                                if !v.value.isEmpty {
+                                    $0.uuColor = .init(.empty, id: .two)
+                                    if !nug.contains($0.sheetView) {
+                                        $0.sheetView.newUndoGroup()
+                                        $0.sheetView.unselect()
+                                    }
+                                    $0.captureUUColor()
+                                    nug.insert($0.sheetView)
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+                return true
+            }
+        }
+        return false
+    }
 }
 
-final class CopyLineColorAction: InputKeyEventAction {
+final class CopyColorAction: InputKeyEventAction {
     let rootAction: RootAction, rootView: RootView
     let isEditingSheet: Bool
     
@@ -3878,28 +3885,54 @@ final class CopyLineColorAction: InputKeyEventAction {
     
     @discardableResult
     func updateWithCopy(for p: Point, isSendPasteboard: Bool) -> Bool {
-        if let sheetView = rootView.sheetView(at: p),
-           let lineView = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
-                                              scale: 1 / rootView.worldToScreenScale)?.lineView {
-            
-            if isSendPasteboard {
-                Pasteboard.shared.copiedObjects = [.uuColor(lineView.model.uuColor)]
+        if !rootView.isDefaultUUColor(at: p) {
+            let colorOwners = rootView.readColorOwners(at: p)
+            if let fco = colorOwners.first {
+                var mainPlanePath: Path?, mainLineWidth: Double?
+                if isSendPasteboard {
+                    let sheetP = fco.sheetView.convertFromWorld(p)
+                    if let pi = fco.sheetView.planesView.firstIndex(at: sheetP) {
+                        let planeView = fco.sheetView.planesView.elementViews[pi]
+                        mainPlanePath = fco.sheetView.animationView.convert(planeView.node.path, to: fco.sheetView.node)
+                        mainLineWidth = fco.sheetView.animationView.convertToWorldScale(Line.defaultLineWidth * 2 * rootView.screenToWorldScale)
+                        
+                        let sheetValue = SheetValue(planes: [planeView.model],
+                                                    origin: sheetP,
+                                                    id: fco.sheetView.id,
+                                                    rootKeyframeIndex: fco.sheetView.model.animation.rootIndex,
+                                                    isSelected: false)
+                        Pasteboard.shared.copiedObjects =
+                        [.uuColor(rootView.uuColor(at: p)),
+                         .sheetValue(sheetValue)]
+                    } else {
+                        Pasteboard.shared.copiedObjects =
+                        [.uuColor(rootView.uuColor(at: p))]
+                    }
+                }
+                
+                let sheetP = fco.sheetView.convertFromWorld(p)
+                let ids: [UUID] = if let pi = fco.sheetView.planesView.firstIndex(at: sheetP) {
+                    [fco.sheetView.planesView.elementViews[pi].model.uuColor.id]
+                } else {
+                    []
+                }
+                
+                selectingLineNode.children = colorOwners.reduce(into: [Node]()) {
+                    let value = $1.colorPathValue(toColor: nil, color: .selected,
+                                                  subColor: .subSelected)
+                    let sheetView = $1.sheetView
+                    let lineWidth = sheetView.animationView
+                        .convertToWorldScale(Line.defaultLineWidth * 2 * rootView.screenToWorldScale)
+                    $0 += value.nodes(withLineWidth: lineWidth)
+                } + (mainPlanePath != nil && mainLineWidth != nil ? [
+                    Node(path: mainPlanePath!,
+                         lineWidth: mainLineWidth!, lineType: .color(.selected))
+                ] :  [])
+                + (fco.sheetView.model.isEnabledAnimation ?
+                   fco.sheetView.interporatedTimelineNodes(fromColor: ids) : [])
+                
+                return true
             }
-            
-            let scale = 1 / rootView.worldToScreenScale
-            let lw = Line.defaultLineWidth
-            let selectedNode = Node(path: lineView.node.path * sheetView.node.localTransform,
-                                    lineWidth: max(lw * 1.5, lw * 2.5 * scale, 1 * scale),
-                                    lineType: .color(.selected))
-            if sheetView.model.isEnabledAnimation {
-                selectingLineNode.children = [selectedNode]
-                + sheetView.animationView.interpolationNodes(from: [lineView.model.interID], scale: scale)
-                + sheetView.interporatedTimelineNodes(from: [lineView.model.interID])
-            } else {
-                selectingLineNode.children = [selectedNode]
-            }
-            
-            return true
         } else if let sheetView = rootView.sheetView(at: p), sheetView.model.score.isEnabled {
             let scoreView = sheetView.scoreView
             let scoreP = scoreView.convertFromWorld(p)

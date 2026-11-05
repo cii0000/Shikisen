@@ -507,10 +507,10 @@ struct Spectlope: Hashable {
         [Sprol(pitch: 12 * 0.75, volm: 0, noise: 0),
          Sprol(pitch: 12 * 2, volm: 0.75, noise: 0),
          Sprol(pitch: 12 * 3, volm: !isRandom ? 1 : .random(in: 0.975 ... 1), noise: 0),
-         Sprol(pitch: 12 * 7, volm: 0.4, noise: 0),
-         Sprol(pitch: 12 * 7.25, volm: !isRandom ? 0.5 : .random(in: 0.5 ... 0.525), noise: 0),
-         Sprol(pitch: 12 * 8.15, volm: !isRandom ? 0.5 : .random(in: 0.5 ... 0.525), noise: 0),
-         Sprol(pitch: 12 * 8.75, volm: 0.125, noise: 0),
+         Sprol(pitch: 12 * 7, volm: 0.5, noise: 0),
+         Sprol(pitch: 12 * 7.25, volm: !isRandom ? 0.75 : .random(in: 0.75 ... 0.825), noise: 0),
+         Sprol(pitch: 12 * 8.15, volm: !isRandom ? 0.75 : .random(in: 0.75 ... 0.825), noise: 0),
+         Sprol(pitch: 12 * 8.75, volm: 0.25, noise: 0),
          Sprol(pitch: 12 * 10, volm: 0, noise: 0)]
     }
     
@@ -1043,13 +1043,13 @@ extension Pit {
     }
 }
 
-struct Reverb: Hashable, Sendable {
+struct Reverb: Hashable {
     var earlySec = 0.02
     var earlyVolm = 0.75
     var lateSec = 0.08
-    var lateVolm = 0.5
-    var releaseSec = 0.5
-    var seedID = UUID(index: 2)
+    var lateVolm = 0.25
+    var releaseSec = 0.25
+    var seedID = UUID.two
 }
 extension Reverb: Protobuf {
     init(_ pb: PBReverb) throws {
@@ -1072,7 +1072,8 @@ extension Reverb: Protobuf {
     }
 }
 extension Reverb {
-    static let empty = Self.init(earlySec: 0, earlyVolm: 0, lateSec: 0, lateVolm: 0, releaseSec: 0)
+    static let empty = Self.init(earlySec: 0, earlyVolm: 0,
+                                 lateSec: 0, lateVolm: 0, releaseSec: 0)
     
     var isEmpty: Bool {
         (earlySec == 0 && lateSec == 0 && releaseSec == 0) || (earlyVolm == 0 && lateVolm == 0)
@@ -1169,11 +1170,44 @@ extension Reverb {
     }
 }
 
+struct Envelope: Hashable {
+    static let minRelease = 0.015625 / 2
+    static let small = Self.init(attackSec: 0, decaySec: 0,
+                                 sustainVolm: 1, releaseSec: minRelease)
+    
+    var attackSec = 0.015625, decaySec = 0.03125, sustainVolm = 0.95, releaseSec = 0.015625
+    var reverb = Reverb()
+    var id = UUID()
+}
+extension Envelope: Protobuf {
+    init(_ pb: PBEnvelope) throws {
+        attackSec = max(0, ((try? pb.attackSec.notNaN()) ?? 0))
+        decaySec = max(0, ((try? pb.decaySec.notNaN()) ?? 0))
+        sustainVolm = ((try? pb.sustainVolm.notNaN()) ?? 0).clipped(min: 0, max: 1)
+        releaseSec = max(Self.minRelease, ((try? pb.releaseSec.notNaN()) ?? 0))
+        reverb = pb.hasReverb ? (try? .init(pb.reverb)) ?? .init() : .init()
+        id = (try? .init(pb.id)) ?? .init()
+    }
+    var pb: PBEnvelope {
+        .with {
+            $0.attackSec = attackSec
+            $0.decaySec = decaySec
+            $0.sustainVolm = sustainVolm
+            $0.releaseSec = releaseSec
+            if reverb != .init() {
+                $0.reverb = reverb.pb
+            }
+            $0.id = id.pb
+        }
+    }
+}
+
 struct Note: Hashable {
     static let defaultF0Pitch = Rational(51), doubleDefaultF0Pitch = Double(defaultF0Pitch)
     var beatRange = 0 ..< Rational(1, 4)
     var pitch = Rational(0), f0Pitch = defaultF0Pitch
     var pits = [Pit()]
+    var envelope = Envelope()
     var spectlopeHeight = Sheet.spectlopeHeight
     var id = UUID()
 }
@@ -1186,6 +1220,7 @@ extension Note: Protobuf {
         if pits.isEmpty {
             pits = [Pit()]
         }
+        envelope = pb.hasEnvelope ? (try? .init(pb.envelope)) ?? .init() : .init()
         spectlopeHeight = ((try? pb.spectlopeHeight.notNaN()) ?? 0)
             .clipped(min: Sheet.spectlopeHeight, max: Sheet.maxSpectlopeHeight)
         id = (try? UUID(pb.id)) ?? UUID()
@@ -1198,6 +1233,9 @@ extension Note: Protobuf {
                 $0.f0Pitch = f0Pitch.pb
             }
             $0.pits = pits.map { $0.pb }
+            if envelope != .init() {
+                $0.envelope = envelope.pb
+            }
             $0.spectlopeHeight = spectlopeHeight
             $0.id = id.pb
         }
@@ -1223,7 +1261,7 @@ extension Note {
         .init(notePitch: pitch, pitI: 0,
               isStraight: pits.count > 1 ? firstPit.pitch == pits[1].pitch : true,
               pitch: .rational(firstPit.pitch), stereo: firstStereo,
-              tone: firstTone, lyric: firstPit.lyric, id: id)
+              tone: firstTone, lyric: firstPit.lyric, envelope: envelope, id: id)
     }
     
     var noiseRatio: Double {
@@ -1234,14 +1272,6 @@ extension Note {
             let sumVolm = pits.sum { $0.tone.spectlope.sumVolm }
             return sumVolm == 0 ? 0 : pits.sum { $0.tone.spectlope.sumNoiseVolm } / sumVolm
         }
-    }
-    
-    func isSmallAttack(fromTempo tempo: Rational) -> Bool {
-        (!isFullNoise && Double(Score.sec(fromBeat: beatRange.length, tempo: tempo)) < Waveclip.default.attackSec)
-        || (pits.count >= 2 && pits[0].beat < pits[1].beat && abs(Double(pits[1].pitch - pits[0].pitch)) / Double(pits[1].beat - pits[0].beat) > 120)
-    }
-    func attackSec(fromTempo tempo: Rational) -> Double {
-        isSmallAttack(fromTempo: tempo) ? Waveclip.small.attackSec : Waveclip.default.attackSec
     }
     
     func pitsEqualSpectlopeCount() -> [Pit] {
@@ -1364,6 +1394,7 @@ extension Note {
     func isEqualOtherThanBeatRange(_ other: Self) -> Bool {
         pitch == other.pitch
         && pits == other.pits
+        && envelope == other.envelope
         && id == other.id
     }
     
@@ -1389,7 +1420,7 @@ extension Note {
     }
     struct PitResult: Hashable {
         var notePitch: Rational, pitI: Int, isStraight: Bool, pitch: ResultPitch, stereo: Stereo,
-            tone: Tone, lyric: String, id: UUID
+            tone: Tone, lyric: String, envelope: Envelope, id: UUID
         
         var sumTone: Double {
             tone.spectlope.sumVolm
@@ -1430,11 +1461,11 @@ extension Note {
             let pit = pits[0]
             return .init(notePitch: pitch, pitI: 0, isStraight: true,
                          pitch: .rational(pit.pitch), stereo: pit.stereo,
-                         tone: pit.tone, lyric: pit.lyric, id: id)
+                         tone: pit.tone, lyric: pit.lyric, envelope: envelope, id: id)
         } else if let pit = pits.last, beat >= .init(pit.beat) {
             return .init(notePitch: pitch, pitI: pits.count - 1, isStraight: true,
                          pitch: .rational(pit.pitch), stereo: pit.stereo,
-                         tone: pit.tone, lyric: pit.lyric, id: id)
+                         tone: pit.tone, lyric: pit.lyric, envelope: envelope, id: id)
         }
         var nPitI = 0, isStraight = false, straightPitch: Rational?
         for pitI in 0 ..< pits.count - 1 {
@@ -1447,7 +1478,7 @@ extension Note {
                     return .init(notePitch: pitch, pitI: pitI,
                                  isStraight: true,
                                  pitch: .rational(pit.pitch), stereo: pit.stereo,
-                                 tone: pit.tone, lyric: pit.lyric, id: id)
+                                 tone: pit.tone, lyric: pit.lyric, envelope: envelope, id: id)
                 }
             }
         }
@@ -1459,7 +1490,7 @@ extension Note {
                      tone: .init(overtone: pitbend.overtone(atSec: sec),
                                  spectlope: pitbend.spectlope(atSec: sec),
                                  id: .init()), lyric: "",
-                     id: id)
+                     envelope: envelope, id: id)
     }
     func tone(atBeat beat: Double) -> Tone {
         if pits.count == 1 || beat <= .init(pits[0].beat) {
@@ -2134,6 +2165,22 @@ extension Score {
     
     var musicScale: MusicScale? {
         .init(pitchs: scales.map { Int($0.rounded()) })
+    }
+    
+    var loopedNotes: [Note] {
+        guard loopDurBeat > 0 else { return notes }
+        var nNotes = notes
+        var beat = beatRange.end
+        let maxBeat = beatRange.end + loopDurBeat
+        while beat < maxBeat {
+            for note in notes {
+                var note = note
+                note.beatRange.start += beat
+                nNotes.append(note)
+            }
+            beat += beatRange.length
+        }
+        return nNotes
     }
     
     var localMaxBeatRange: Range<Rational>? {

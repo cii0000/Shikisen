@@ -1178,8 +1178,6 @@ extension Sheet {
                             }
                         }
                     }
-                } else {
-                    return false
                 }
             }
         }

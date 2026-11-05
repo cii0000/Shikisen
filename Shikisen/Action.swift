@@ -248,6 +248,7 @@ final class RootAction: Action {
         case .selectVersion: SelectVersionAction(self)
         case .move: MoveAction(self)
         case .moveZ: MoveZAction(self)
+        case .warp: WarpAction(self)
         case .keySelectTime: SelectTimeAction(self)
         case .selectByRange: SelectByRangeAction(self)
         case .unselectByRange: UnselectByRangeAction(self)
@@ -319,9 +320,10 @@ final class RootAction: Action {
         case .undo: UndoAction(self)
         case .redo: RedoAction(self)
         case .cut: CutAction(self)
+        case .cutColor: CutColorAction(self)
         case .copy: CopyAction(self)
-        case .copyLineColor: CopyLineColorAction(self)
-        case .paste: PasteAction(self)
+        case .copyColor: CopyColorAction(self)
+        case .paste, .pasteColor: PasteAction(self)
         case .insert: InsertAction(self)
         case .find: FindAction(self)
         case .changeToDraft: ChangeToDraftAction(self)
@@ -867,7 +869,8 @@ final class SelectAction: Action {
     private var firstP = Point(), selectKeyframeAction: SelectKeyframeAction?,
                 captureSelections = [SheetView: SheetSelection](),
                 beganWorldSelection: WorldSelection?, beganTime = 0.0,
-                firstSheetView: SheetView?, firstTextI: Int?, firstTextRect: Rect?
+                firstSheetView: SheetView?, firstTextI: Int?, firstTextRect: Rect?,
+                firstNoteI: Int?, isFirstTone = false
     private let node = Node(lineType: .color(.selected), fillType: .color(.subSelected))
     let snappedDistance = 3.5
     
@@ -923,13 +926,25 @@ final class SelectAction: Action {
             } else if let sheetView = rootView.sheetView(at: p) {
                 captureSelections[sheetView] = sheetView.model.selection
                 
+                let scoreView = sheetView.scoreView
+                let scoreP = scoreView.convertFromWorld(p)
                 if let ti = sheetView.textIndex(at: sheetView.convertFromWorld(p),
                                                 scale: rootView.screenToWorldScale),
-                let rect = sheetView.textsView.elementViews[ti].transformedBounds {
+                   let rect = sheetView.textsView.elementViews[ti].transformedBounds {
                     firstSheetView = sheetView
                     firstTextI = ti
                     firstTextRect = sheetView.convertToWorld(rect.outset(by: 10))
                     node.isHidden = true
+                } else if let ni = scoreView.noteIInTone(at: scoreP,
+                                                         scale: rootView.screenToWorldScale),
+                          scoreView.isEditTone(from: scoreView.model.notes[ni]) {
+                    firstSheetView = sheetView
+                    firstNoteI = ni
+                    isFirstTone = true
+                } else if let ni = scoreView.noteIndex(at: scoreP,
+                                                       scale: rootView.screenToWorldScale) {
+                    firstSheetView = sheetView
+                    firstNoteI = ni
                 }
             }
             
@@ -1019,13 +1034,15 @@ final class SelectAction: Action {
                     let scoreView = sheetView.scoreView
                     if scoreView.model.isEnabled {
                         let score = sheetView.scoreView.model
-                        let scoreP = scoreView.convertFromWorld(firstP)
+                        let firstScoreP = scoreView.convertFromWorld(firstP)
                         let scoreRect = scoreView.convertFromWorld(rect)
                         
                         let nNotePitSprolIs: [Int : [Int : Set<Int>]]
-                        if let noteI = scoreView.noteIInTone(at: scoreP,
+                        if let noteI = scoreView.noteIInTone(at: firstScoreP,
                                                              scale: rootView.screenToWorldScale),
-                           scoreView.isEditTone(from: score.notes[noteI]) {
+                           scoreView.isEditTone(from: score.notes[noteI]),
+                            firstNoteI == noteI && isFirstTone {
+                            
                             let note = score.notes[noteI]
                             let toneFrames = scoreView.toneFrames(from: note)
                             let pitSprolIs: [Int : Set<Int>] = toneFrames.reduce(into: .init()) { (v, tf) in
@@ -1047,18 +1064,28 @@ final class SelectAction: Action {
                             } else {
                                 nNotePitSprolIs = [:]
                             }
+                        } else if let noteI = scoreView.noteAndPitI(at: firstScoreP,
+                                                               distance: 20,
+                                                                    scale: rootView.screenToWorldScale)?.noteI,
+                                  noteI == firstNoteI {
+                            let note = score.notes[noteI]
+                            let pitIs = note.pits.count.range.filter {
+                                scoreRect.contains(scoreView.pitPosition(atPit: $0,
+                                                                         from: note))
+                            }
+                            if !pitIs.isEmpty {
+                                nNotePitSprolIs = [noteI: pitIs.reduce(into: .init()) { $0[$1] = [] }]
+                            } else {
+                                let noteIs = (0 ..< scoreView.model.notes.count).filter {
+                                    scoreView.intersectsNote(scoreRect, at: $0)
+                                }
+                                nNotePitSprolIs = noteIs.reduce(into: .init()) { $0[$1] = [:] }
+                            }
                         } else {
                             let noteIs = (0 ..< scoreView.model.notes.count).filter {
                                 scoreView.intersectsNote(scoreRect, at: $0)
                             }
-                            nNotePitSprolIs = noteIs.reduce(into: .init()) {
-                                let note = score.notes[$1]
-                                $0[$1] = note.pits.count == 1 ?
-                                [0: []] :
-                                note.pits.count.range.filter {
-                                    scoreRect.contains(scoreView.pitPosition(atPit: $0, from: note))
-                                }.reduce(into: .init()) { $0[$1] = [] }
-                            }
+                            nNotePitSprolIs = noteIs.reduce(into: .init()) { $0[$1] = [:] }
                         }
                         
                         let oNotePitSprolIs = selection.notePitSprolIs

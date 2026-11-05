@@ -254,17 +254,73 @@ final class ScoreView: TimelineView, @unchecked Sendable {
         scaleFrame * node.localTransform
     }
     
-    var otherNotes = [Note]() {
+    weak var left, right, top, bottom: ScoreView?
+    private var leftRightNotes = [Note]() {
         didSet {
-            guard otherNotes != oldValue else { return }
-            otherChordResults = otherNotes.map { $0.chordResult(fromTempo: model.tempo) }
-            updateChord()
-            otherNotesNode.children = otherNotes.map {
-                mainLineNoteNode(from: $0, color: .init(white: 0, opacity: 0.5))
-            }
+            guard leftRightNotes != oldValue else { return }
+            leftRightChordResults
+            = leftRightNotes.map { $0.chordResult(fromTempo: model.tempo) }
         }
     }
+    private var leftRightChordResults = [Note.ChordResult?]()
     private var otherChordResults = [Note.ChordResult?]()
+    func updateFromAround() {
+        let nBeatRange = model.beatRange
+        let color = Color(white: 0, opacity: 0.125)
+        var nNotes = [Note](), nodes = [Node]()
+        if let scoreView = left, scoreView.model.isEnabled {
+            let beatRange = scoreView.model.beatRange
+            nNotes += scoreView.model.notes.enumerated()
+                .filter { $0.element.beatRange.end > beatRange.end }
+                .map {
+                    let node = scoreView.cloneNoteNode(at: $0.offset, color: color)
+                    node.pose.position.x -= scoreView.width(atDurBeat: beatRange.end)
+                    nodes.append(node)
+                
+                    var n = $0.element
+                    n.beatRange.start -= beatRange.end
+                    return n
+                }
+        }
+        if let scoreView = right, scoreView.model.isEnabled {
+            let startBeat = scoreView.model.beatRange.start
+            nNotes += scoreView.model.notes.enumerated()
+                .filter { $0.element.beatRange.start < startBeat }
+                .map {
+                    let node = scoreView.cloneNoteNode(at: $0.offset, color: color)
+                    node.pose.position.x += scoreView.width(atDurBeat:nBeatRange.end)
+                    nodes.append(node)
+                
+                    var n = $0.element
+                    n.beatRange.start += nBeatRange.end
+                    return n
+                }
+        }
+        leftRightNotes = nNotes
+        
+        var results = leftRightChordResults
+        if let scoreView = top, scoreView.model.isEnabled {
+            results += scoreView.chordResults
+        }
+        if let scoreView = bottom, scoreView.model.isEnabled {
+            results += scoreView.chordResults
+        }
+        
+        otherChordResults = results
+        updateChord()
+        
+        if let scoreView = top, scoreView.model.isEnabled {
+            nodes += scoreView.model.notes.count.range.map {
+                scoreView.cloneNoteNode(at: $0, color: color)
+            }
+        }
+        if let scoreView = bottom, scoreView.model.isEnabled {
+            nodes += scoreView.model.notes.count.range.map {
+                scoreView.cloneNoteNode(at: $0, color: color)
+            }
+        }
+        otherNotesNode.children = nodes
+    }
     
     let draftNotesNode = Node(), notesNode = Node()
     let timelineContentNode = Node(fillType: .color(.content))
@@ -314,7 +370,7 @@ final class ScoreView: TimelineView, @unchecked Sendable {
         for (noteI, pitSprols) in selectedNotePitSprolIs {
             let note = score.notes[noteI]
             
-            if pitSprols.isEmpty || pitSprols.count == note.pits.count {
+            if pitSprols.isEmpty {
                 let ps = noteLines[noteI].controls.map { $0.point }
                 if !ps.isEmpty {
                     children.append(Node(path: Path(ps),
@@ -374,7 +430,8 @@ final class ScoreView: TimelineView, @unchecked Sendable {
                                timelineSubBorderNode,
                                chordNode,
                                timelineContentNode,
-                               draftNotesNode, otherNotesNode, notesNode, pitsNode, tonesNode,
+                               draftNotesNode, otherNotesNode,
+                               reverbsNode, notesNode, pitsNode, tonesNode,
                                clippingNode, selectedNode])
         updateClippingNode()
         updateTimeline()
@@ -635,6 +692,14 @@ extension ScoreView {
         scoreTrackItem?.replace(nivs, with: model)
         
         updateWithSelected(old: selectedNotePitSprolIs)
+    }
+    func replace(_ eivs: [IndexValue<Envelope>]) {
+        let nivs = eivs.map {
+            var note = unupdateModel.notes[$0.index]
+            note.envelope = $0.value
+            return IndexValue(value: note, index: $0.index)
+        }
+        replace(nivs)
     }
     func remove(at noteI: Int) {
         unupdateModel.notes.remove(at: noteI)
@@ -978,6 +1043,11 @@ extension ScoreView {
         noteLines[i].bounds
     }
     
+    func cloneNoteNode(at noteI: Int, color: Color) -> Node {
+        let node = notesNode.children[noteI].children[0].clone
+        node.fillType = .color(color)
+        return node
+    }
     func octaveNode(noteIs: [Int], _ color: Color = .octave) -> Node {
         var vs = Set<Rational>()
         let nodes = noteIs.flatMap {
@@ -1163,11 +1233,14 @@ extension ScoreView {
         let nsx = x(atBeat: note.beatRange.start)
         let ny = y(fromPitch: note.firstPitch)
         let nw = width(atDurBeat: max(note.beatRange.length, EditGrid.fullEditBeatInterval))
-        let isSmall = note.isSmallAttack(fromTempo: model.tempo)
-        let attackW = width(atDurSec: Waveclip.default.attackSec)
-        let attackX = nsx + attackW
+        let attackW = width(atDurSec: note.envelope.attackSec)
+        let decayW = width(atDurSec: note.envelope.decaySec)
+        let releaseW = width(atDurSec: note.envelope.releaseSec)
+        let attackX = nsx + attackW,
+            decayX = nsx + attackW + decayW,
+            releaseX = nsx + nw + releaseW
         let nex = nsx + nw
-        let fScale = isSmall ? 1.25 : 0.75
+        let fScale = 0.75
         
         let spectlopeY = y(fromPitch: note.firstPitch) + Sheet.tonePadding
         let overtoneHalfH = 0.25
@@ -1233,6 +1306,12 @@ extension ScoreView {
             
             var point: Point {
                 .init(x, y)
+            }
+            static func linear(_ f0: Self, f1: Self, t: Double) -> Self {
+                .init(.linear(f0.x, f1.x, t: t),
+                      .linear(f0.y, f1.y, t: t),
+                      .linear(f0.h, f1.h, t: t),
+                      .rgbLinear(f0.color, f1.color, t: t))
             }
         }
         func triangleStrip(_ wps: [LinePoint], isSnap: Bool = false) -> TriangleStrip {
@@ -1362,7 +1441,8 @@ extension ScoreView {
         let mainLineColors, mainEvenLineColors, stereoLineColors: [Color]
         var knobPRCs: [(p: Point, r: Double, isCircle: Bool, color: Color)]
         var toneFrames = [Rect]()
-        var tonePanelKnobPRCs: [(p: Point, r: Double, color: Color)]
+        var tonePanelKnobPRCs: [(p: Point, r: Double, color: Color)],
+            lastStereo = note.pits[0].stereo
         
         func beatsAndPitIsDic(from note: Note) -> (beats: [Rational],
                                                    pitIsDic: [Rational: [Int]]) {
@@ -1462,6 +1542,7 @@ extension ScoreView {
                 } else if !n.result.isStraight {
                     isPreJI = false
                 }
+                lastStereo = n.result.stereo
                 let noteX = x(atBeat: n.beat)
                 let evenAmp = Self.color(fromScale: n.result.tone.overtone.evenAmp)
                 if let pitIs = pitIsDic[n.beat] {
@@ -1497,28 +1578,68 @@ extension ScoreView {
             
             let lastNoteX = nsx + nw
             let lastNoteY = noteY(atBeat: note.beatRange.end, from: note)
-            ps.append(.init(lastNoteX, lastNoteY, 0, ps.last!.color))
+            ps.append(.init(lastNoteX, lastNoteY, halfNH, ps.last!.color))
+            ps.append(.init(lastNoteX, lastNoteY, halfNH * 0.75, ps.last!.color))
+            ps.append(.init(lastNoteX + releaseW, lastNoteY, 0, ps.last!.color))
             noteLinePs.append(.init(lastNoteX, lastNoteY))
             mps.append(.init(lastNoteX, lastNoteY, mainLineHalfH / 4, isPreJI ? .justFit : .content))
             if isEven {
                 meps.append(.init(lastNoteX, lastNoteY, mainEvenLineHalfH / 4, meps.last!.color))
             }
             
+            var preI = 0
             if attackX - ps[0].x > 0 {
-                for i in 1 ..< ps.count {
+                for i in (1 ..< ps.count).reversed() {
                     let preP = ps[i - 1], p = ps[i]
-                    if attackX >= preP.x && attackX < p.x {
-                        for j in i.range {
-                            ps[j].h *= ps[j].x.clipped(min: ps[0].x, max: attackX, newMin: fScale, newMax: 1)
-                        }
-                        let t = attackX.clipped(min: preP.x, max: p.x, newMin: 0, newMax: 1)
-                        ps.insert(.init(attackX,
+                    if attackX >= preP.x {
+                        let nAttackX = min(attackX, p.x)
+                        let t = nAttackX.clipped(min: preP.x, max: p.x,
+                                                 newMin: 0, newMax: 1)
+                        ps.insert(.init(nAttackX,
                                         .linear(preP.y, p.y, t: t),
                                         .linear(preP.h, p.h, t: t),
                                         .rgbLinear(preP.color, p.color, t: t)), at: i)
+                        for j in i.range {
+                            ps[j].h *= ps[j].x.clipped(min: ps[0].x, max: attackX,
+                                                       newMin: fScale, newMax: 1)
+                        }
+                        preI = i
                         break
                     }
                 }
+            }
+            let susVolm = note.envelope.sustainVolm
+            if attackX == decayX {
+                if decayX < nsx + nw {
+                    ps.insert(.init(decayX, ps[preI].y,
+                                    ps[preI].h * susVolm, ps[preI].color), at: preI + 1)
+                    preI += 1
+                }
+            } else {
+                if decayX - ps[preI].x >= 0 {
+                    for i in (preI + 1 ..< ps.count).reversed() {
+                        let preP = ps[i - 1], p = ps[i]
+                        if decayX >= preP.x {
+                            if decayX < nsx + nw {
+                                let t = decayX.clipped(min: preP.x, max: p.x,
+                                                       newMin: 0, newMax: 1)
+                                ps.insert(.init(decayX,
+                                                .linear(preP.y, p.y, t: t),
+                                                .linear(preP.h, p.h, t: t),
+                                                .rgbLinear(preP.color, p.color, t: t)), at: i)
+                            }
+                            for j in preI ... i {
+                                ps[j].h *= ps[j].x.clipped(min: ps[preI].x, max: decayX,
+                                                           newMin: 1, newMax: susVolm)
+                            }
+                            preI = i
+                            break
+                        }
+                    }
+                }
+            }
+            for i in preI + 1 ..< ps.count {
+                ps[i].h *= susVolm
             }
             
             knobPRCs = note.pits.enumerated().map { (pi, pit) in
@@ -1708,13 +1829,20 @@ extension ScoreView {
             spectlopeTonePanelNodes += curveSpectlopeNodes()
             tonePanelKnobPRCs = sprolKnobPAndRs
         } else {
+            let sustainHalfH = halfNH * note.envelope.sustainVolm
             let color = Self.color(from: note.pits[0].stereo)
             var ts: [LinePoint] = [.init(nsx, ny, halfNH * fScale,
                                          Self.color(from: note.pits[0].stereo.with(volm: 0)))]
-            if attackX < nsx + nw {
-                ts.append(.init(attackX, ny, halfNH, color))
-            }
-            ts += [.init(nsx + nw, ny, halfNH, color)]
+            let nAttackHalfH = attackX < nsx + nw || attackX == 0 ?
+            halfNH : .linear(halfNH * fScale, halfNH, t: nw / attackW)
+            ts.append(.init(min(attackX, nsx + nw), ny, nAttackHalfH, color))
+            let nDecalyHalfH = decayX < nsx + nw || decayX == 0 ?
+            sustainHalfH : .linear(halfNH, sustainHalfH, t: (nw - attackW) / decayW)
+            ts.append(.init(min(decayX, nsx + nw), ny, nDecalyHalfH, color))
+            let nlh = attackX >= nsx + nw ? nAttackHalfH : nDecalyHalfH
+            ts += [.init(nsx + nw, ny, nlh, color),
+                   .init(nsx + nw, ny, nlh * 0.75, color),
+                   .init(releaseX, ny, 0, color)]
             stereoLinePath = .init(triangleStrip(ts))
             stereoLineColors = [color]
             
@@ -1730,7 +1858,8 @@ extension ScoreView {
                 let mainEvenLineColor = Self.color(fromScale: note.firstTone.overtone.evenAmp)
                 mainEvenLinePath = .init(triangleStrip([.init(nsx, ny, mainEvenLineHalfH, mainEvenLineColor),
                                                         .init(nsx + nw, ny, mainEvenLineHalfH, mainEvenLineColor),
-                                                        .init(nsx + nw, ny, mainEvenLineHalfH / 4, mainEvenLineColor)]))
+                                                        .init(nsx + nw, ny, mainEvenLineHalfH / 4, mainEvenLineColor),
+                                                        .init(nsx + nw + releaseX, ny, mainEvenLineHalfH / 4, mainEvenLineColor)]))
                 mainEvenLineColors = [mainEvenLineColor]
             } else {
                 mainEvenLineColors = []
@@ -1804,6 +1933,59 @@ extension ScoreView {
         
         let isMinSpectlopeHeight = note.spectlopeHeight == Sheet.spectlopeHeight
         let isHiddenFullEdit = isMinSpectlopeHeight ? !isFullEdit : !isEditTone
+        
+        let releaseBeat = beat(atX: releaseX) - Double(note.beatRange.start)
+        let releaseY = y(fromPitch: note.pitResult(atBeat: releaseBeat).pitch.doubleValue + .init(note.pitch))
+        let envelopePs = [attackP(from: note),
+                          decayP(from: note),
+                          Point(releaseX, releaseY + halfNH + 0.5)]
+        let envelopeBackKnobPathlines = envelopePs
+            .map { Pathline(circleRadius: sprolR / 2 * 1.5, position: $0) }
+        let envelopeKnobPathlines = envelopePs
+            .map { Pathline(circleRadius: sprolR / 2, position: $0) }
+        
+        let lastP = Point(releaseX, releaseY)
+        let earlyReverbColor = Self.color(from: .init(volm: note.envelope.reverb.earlyVolm, pan: lastStereo.pan))
+        let lateReverbColor = Self.color(from: .init(volm: note.envelope.reverb.lateVolm, pan: lastStereo.pan))
+        let zeroReverbColor = Self.color(from: .init(volm: 0, pan: lastStereo.pan))
+        let earlyReverbP = earlyReverbP(from: note)
+        let lateReverbP = lateReverbP(from: note)
+        let durReverbP = releaseReverbP(from: note)
+        let reverbLineHalfH = 0.125, reverbHalfH = reverbLineHalfH / 2
+        let rps = [earlyReverbP, lateReverbP, durReverbP]
+        let reverbBackKnobPathlines = rps.map { Pathline(circleRadius: sprolR / 2 * 1.5, position: $0) }
+        let reverbKnobPathlines = rps.map { Pathline(circleRadius: sprolR / 2, position: $0) }
+        let reverbNodes: [Node] = [
+            .init(path: .init(Rect(x: lastP.x, y: lastP.y - reverbHalfH - reverbLineHalfH / 2,
+                                   width: durReverbP.x - lastP.x, height: reverbLineHalfH / 2)),
+                  fillType: .color(.content)),
+            .init(path: .init(Rect(x: lastP.x, y: lastP.y + reverbHalfH,
+                                   width: durReverbP.x - lastP.x, height: reverbLineHalfH / 2)),
+                  fillType: .color(.content)),
+            .init(path: .init(Rect(x: lastP.x, y: lastP.y - reverbHalfH,
+                                   width: earlyReverbP.x - lastP.x, height: reverbHalfH * 2)),
+                  fillType: .color(earlyReverbColor)),
+            .init(path: .init([.init(earlyReverbP.x, lastP.y + reverbHalfH),
+                               .init(earlyReverbP.x, lastP.y - reverbHalfH),
+                               .init(lateReverbP.x, lastP.y - reverbHalfH),
+                               .init(lateReverbP.x, lastP.y + reverbHalfH)]),
+                  fillType: .gradient([earlyReverbColor, earlyReverbColor,
+                                       lateReverbColor, lateReverbColor])),
+            .init(path: .init([.init(lateReverbP.x, lastP.y + reverbHalfH),
+                               .init(lateReverbP.x, lastP.y - reverbHalfH),
+                               .init(durReverbP.x, lastP.y - reverbHalfH),
+                               .init(durReverbP.x, lastP.y + reverbHalfH)]),
+                  fillType: .gradient([lateReverbColor, lateReverbColor,
+                                       zeroReverbColor, zeroReverbColor])),
+            .init(name: "fullGrid",
+                  isHidden: !isFullEdit,
+                  path: .init(reverbBackKnobPathlines + envelopeBackKnobPathlines),
+                  fillType: .color(.content)),
+            .init(name: "fullGrid",
+                  isHidden: !isFullEdit,
+                  path: .init(reverbKnobPathlines + envelopeKnobPathlines),
+                  fillType: .color(.background))
+        ]
         
         var nodes = [Node]()
         if note.isSimpleLyric {
@@ -1911,37 +2093,18 @@ extension ScoreView {
         
         let boundingBox = nodes.reduce(into: Rect?.none) { $0 += $1.transformedDrawableBounds }
         let tonePanelBoundingBox = tonePanelNodes.reduce(into: Rect?.none) { $0 += $1.transformedDrawableBounds }
+        let reverbBoundingBox = reverbNodes.reduce(into: Rect?.none) { $0 += $1.drawableBounds }
         return (Node(children: nodes,
                     path: boundingBox != nil ? Path(boundingBox!) : .init()),
                 Node(children: [],
                      path: tonePanelBoundingBox != nil ? Path(tonePanelBoundingBox!) : .init()),
-                Node(children: [],
-                     path: .init()),
+                Node(children: reverbNodes,
+                     path: reverbBoundingBox != nil ? Path(reverbBoundingBox!) : .init()),
                 Pointline(controls: noteLinePs.map { .init(point: $0) }))
     }
     
     func pointline(at noteI: Int) -> Pointline {
         noteLines[noteI]
-    }
-    func pointline(from note: Note) -> Pointline {
-        if note.pits.count == 1 {
-            let noteSX = x(atBeat: note.beatRange.start)
-            let noteEX = x(atBeat: note.beatRange.end)
-            let noteY = noteY(atBeat: note.beatRange.start, from: note)
-            return .init(controls: [.init(point: .init(noteSX, noteY)),
-                                    .init(point: .init(noteEX, noteY))])
-        } else {
-            let pitbend = note.pitbend(fromTempo: 120)
-            var beat = note.beatRange.start, ps = [Point]()
-            while beat <= note.beatRange.end {
-                let result = note.pitResult(atBeat: .init(beat - note.beatRange.start),
-                                            tempo: 120, from: pitbend)
-                let noteX = x(atBeat: beat), noteY = noteY(from: result, from: note)
-                ps.append(Point(noteX, noteY))
-                beat += .init(1, 48)
-            }
-            return .init(controls: ps.map { .init(point: $0) })
-        }
     }
     func lineColors(from note: Note) -> [Color] {
         if note.pits.count == 1 {
@@ -2089,17 +2252,18 @@ extension ScoreView {
     func containsNote(_ p: Point, scale: Double, isEnabledTone: Bool = false) -> Bool {
         noteIndex(at: p, scale: scale, isEnabledTone: isEnabledTone) != nil
     }
-    func noteIndex(at p: Point, scale: Double, isEnabledTone: Bool = false) -> Int? {
+    func noteIndex(at p: Point, distance: Double = Sheet.knobEditDistance, scale: Double,
+                   isEnabledTone: Bool = false) -> Int? {
         let hnh = pitchHeight / 2
         var minDSq = Double.infinity, minI: Int?
         for (noteI, note) in model.notes.enumerated().reversed() {
             let noteD = noteH(from: note) / 2
-            let maxPitD = Sheet.knobEditDistance * scale + noteD
+            let maxPitD = distance * scale + noteD
             let maxPitDSq = maxPitD * maxPitD
             let nf = noteFrame(at: noteI).outset(by: hnh)
             let oDSq = nf.distanceSquared(p)
             if oDSq < maxPitDSq {
-                let dSq = pointline(from: note).minDistanceSquared(at: p)
+                let dSq = pointline(at: noteI).minDistanceSquared(at: p)
                 if dSq < noteD * noteD {
                     return noteI
                 } else if dSq < minDSq && dSq < maxPitDSq {
@@ -2110,7 +2274,7 @@ extension ScoreView {
             
             if isEnabledTone {
                 for (_, toneFrame) in toneFrames(from: note) {
-                    let maxD = Sheet.knobEditDistance * scale
+                    let maxD = distance * scale
                     let maxDSq = maxD * maxD
                     
                     let dSq = toneFrame.distanceSquared(p)
@@ -2124,8 +2288,8 @@ extension ScoreView {
     }
     func nearestNoteIndexes(at p: Point) -> [Int] {
         var ivs = [Double: Int]()
-        for (noteI, note) in model.notes.enumerated().reversed() {
-            let dSq = pointline(from: note).minDistanceSquared(at: p)
+        for noteI in model.notes.count.range.reversed() {
+            let dSq = pointline(at: noteI).minDistanceSquared(at: p)
             ivs[dSq] = noteI
         }
         return ivs
@@ -2138,6 +2302,12 @@ extension ScoreView {
         case startBeat
         case endBeat
         case f0
+        case attack
+        case decay
+        case release
+        case earlyReverbSec
+        case lateReverbSec
+        case releaseReverbSec
         case pit(pitI: Int)
         case lyric(pitI: Int)
         case even(pitI: Int)
@@ -2241,7 +2411,7 @@ extension ScoreView {
                 }
             }
             
-            let pointline = pointline(from: note)
+            let pointline = pointline(at: noteI)
             let nsx = x(atBeat: note.beatRange.start)
             let nex = x(atBeat: note.beatRange.end)
             let nsy = noteY(atBeat: note.beatRange.start, from: note)
@@ -2356,12 +2526,67 @@ extension ScoreView {
             }
         }
         
+        if isFullEdit {
+            for (noteI, note) in model.notes.enumerated().reversed() {
+                let attackP = attackP(from: note)
+                let decayP = decayP(from: note)
+                let releaseP = releaseP(from: note)
+                var dSq = p.distanceSquared(attackP)
+                if dSq < minDSq && (attackP.x == decayP.x ? p.x < attackP.x : true) {
+                    minDSq = dSq
+                    minResult = (noteI, .attack)
+                }
+                dSq = p.distanceSquared(decayP)
+                if dSq < minDSq && (attackP.x == decayP.x ? p.x > attackP.x : true) {
+                    minDSq = dSq
+                    minResult = (noteI, .decay)
+                }
+                dSq = p.distanceSquared(releaseP)
+                if dSq < minDSq {
+                    minDSq = dSq
+                    minResult = (noteI, .release)
+                }
+                
+                let reverbFrame = reverbFrame(from: note)
+                dSq = reverbFrame.distanceSquared(p)
+                if dSq < minDSq && dSq < toneMaxDSq {
+                    let containsReverb = reverbFrame.contains(p)
+                    
+                    let earlyReverbP = earlyReverbP(from: note)
+                    let lateReverbP = lateReverbP(from: note)
+                    var dSq = earlyReverbP.distanceSquared(p)
+                    if dSq < minDSq && (earlyReverbP.x == lateReverbP.x ? p.x < earlyReverbP.x : true) {
+                        minDSq = dSq
+                        minResult = (noteI, .earlyReverbSec)
+                    }
+                    
+                    dSq = lateReverbP.distanceSquared(p)
+                    if dSq < minDSq && (earlyReverbP.x == lateReverbP.x ? p.x > earlyReverbP.x : true) {
+                        minDSq = dSq
+                        minResult = (noteI, .lateReverbSec)
+                    }
+                    
+                    let releaseReverbP = releaseReverbP(from: note)
+                    dSq = releaseReverbP.distanceSquared(p)
+                    if dSq <= minDSq && (lateReverbP.x == releaseReverbP.x ? p.x > lateReverbP.x : true) {
+                        minDSq = dSq
+                        minResult = (noteI, .releaseReverbSec)
+                    }
+                    
+                    if containsReverb {
+                        return minResult
+                    }
+                }
+            }
+        }
+        
         return minResult
     }
     
     enum OptionHitResult {
         case keyBeat(beatI: Int)
         case scale(scaleI: Int, pitch: Rational)
+        case allScale(scaleI: Int, pitch: Rational)
     }
     func hitTestOption(_ p: Point, scale: Double) -> OptionHitResult? {
         if let keyBeatI = keyBeatIndex(at: p, scale: scale) {
@@ -2398,7 +2623,9 @@ extension ScoreView {
                     let dSq = p.y.distanceSquared(y)
                     if dSq < minDSq && dSq < maxDSq {
                         minDSq = dSq
-                        result = .scale(scaleI: si, pitch: pitch)
+                        result = containsMainFrame ?
+                            .scale(scaleI: si, pitch: pitch) :
+                            .allScale(scaleI: si, pitch: pitch)
                     }
                     pitch += 12
                 }
@@ -2410,6 +2637,9 @@ extension ScoreView {
     enum ColorHitResult {
         case note
         case pit(pitI: Int)
+        case sustain
+        case earlyReverbRVolm
+        case lateReverbRVolm
         case allEven
         case evenAmp(pitI: Int)
         case oddVolm(pitI: Int)
@@ -2505,7 +2735,7 @@ extension ScoreView {
                 }
             }
             
-            let pointline = pointline(from: note)
+            let pointline = pointline(at: noteI)
             let nsx = x(atBeat: note.beatRange.start)
             let nex = x(atBeat: note.beatRange.end)
             let nw = nex - nsx
@@ -2545,6 +2775,52 @@ extension ScoreView {
                 let dSq = pointline.minDistanceSquared(at: p)
                 if dSq < noteD * noteD && p.x >= nsx && p.x < nex {
                     return minResult ?? (noteI, .note)
+                }
+            }
+        }
+        
+        if isFullEdit {
+            let hnh = pitchHeight / 2
+            for (noteI, note) in model.notes.enumerated().reversed() {
+                let decayP = decayP(from: note)
+                var dSq = p.distanceSquared(decayP)
+                if dSq < minDSq {
+                    minDSq = dSq
+                    minResult = (noteI, .sustain)
+                }
+                
+                let noteD = noteH(from: note) / 2
+                let maxPitD = Sheet.knobEditDistance * scale + noteD
+                let maxPitDSq = maxPitD * maxPitD
+                let nf = noteFrame(at: noteI).outset(by: hnh)
+                let oDSq = nf.distanceSquared(p)
+                if oDSq < maxPitDSq {
+                    let dSq = pointline(at: noteI).minDistanceSquared(at: p)
+                    if dSq < noteD * noteD { break }
+                }
+                
+                let reverbFrame = reverbFrame(from: note)
+                dSq = reverbFrame.distanceSquared(p)
+                if dSq < minDSq && dSq < maxDSq {
+                    let containsReverb = reverbFrame.contains(p)
+                    
+                    let earlyReverbP = earlyReverbP(from: note)
+                    var dSq = earlyReverbP.distanceSquared(p)
+                    if dSq < minDSq {
+                        minDSq = dSq
+                        minResult = (noteI, .earlyReverbRVolm)
+                    }
+                    
+                    let lateReverbP = lateReverbP(from: note)
+                    dSq = lateReverbP.distanceSquared(p)
+                    if dSq < minDSq {
+                        minDSq = dSq
+                        minResult = (noteI, .lateReverbRVolm)
+                    }
+                    
+                    if containsReverb {
+                        return minResult
+                    }
                 }
             }
         }
@@ -2621,7 +2897,7 @@ extension ScoreView {
         if model.notes[noteI].pits.count == 1 {
             return intersectsNote(otherRect, at: noteI)
         } else {
-            let line = pointline(from: model.notes[noteI])
+            let line = pointline(at: noteI)
             return line.controls.allSatisfy { otherRect.contains($0.point) }
         }
     }
@@ -2634,7 +2910,7 @@ extension ScoreView {
         if otherRect.contains(b) {
             return true
         }
-        let line = pointline(from: model.draftNotes[noteI])
+        let line = pointline(at: noteI)
         if otherRect.contains(line.firstPoint) {
             return true
         } else {
@@ -2745,9 +3021,10 @@ extension ScoreView {
             nil
         }
     }
-    func noteAndPitI(at p: Point, scale: Double) -> (noteI: Int, pitI: Int)? {
+    func noteAndPitI(at p: Point, distance: Double = Sheet.knobEditDistance,
+                     scale: Double) -> (noteI: Int, pitI: Int)? {
         let score = model
-        let maxD = Sheet.knobEditDistance * scale
+        let maxD = distance * scale
         let maxDS = maxD * maxD
         var minNoteI: Int?, minPitI: Int?, minDS = Double.infinity
         for (noteI, note) in score.notes.enumerated() {
@@ -2768,10 +3045,11 @@ extension ScoreView {
             nil
         }
     }
-    func pitI(at p: Point, scale: Double, at noteI: Int) -> Int? {
+    func pitI(at p: Point, scale: Double, distance: Double = Sheet.knobEditDistance,
+              at noteI: Int) -> Int? {
         let note = model.notes[noteI]
 
-        let maxD = Sheet.knobEditDistance * scale
+        let maxD = distance * scale
         let maxDS = maxD * maxD
         var minPitI: Int?, minDS = Double.infinity
         for pitI in note.pits.count.range {
@@ -3019,11 +3297,63 @@ extension ScoreView {
     }
     
     func noteLastPosition(from note: Note) -> Point {
-        .init(x(atBeat: note.beatRange.end),
+        .init(x(atBeat: note.beatRange.end) + width(atDurSec: note.envelope.releaseSec),
               y(fromPitch: note.pitch + note.pits.last!.pitch))
     }
     func noteLastPosition(at noteI: Int) -> Point {
         noteLastPosition(from: model.notes[noteI])
+    }
+    
+    func attackP(from note: Note) -> Point {
+        let nsx = x(atBeat: note.beatRange.start)
+        let envelope = note.envelope
+        let attackW = width(atDurSec: envelope.attackSec)
+        let attackX = nsx + attackW
+        let attackBeat = beat(atX: attackX) - Double(note.beatRange.start)
+        let attackY = y(fromPitch: note.pitResult(atBeat: attackBeat).pitch.doubleValue + .init(note.pitch))
+        let halfNH = noteH(from: note) / 2 + 0.5
+        return Point(attackX, attackY + halfNH)
+    }
+    func decayP(from note: Note) -> Point {
+        let nsx = x(atBeat: note.beatRange.start)
+        let envelope = note.envelope
+        let attackW = width(atDurSec: envelope.attackSec)
+        let decayW = width(atDurSec: envelope.decaySec)
+        let decayX = nsx + attackW + decayW
+        let decayBeat = beat(atX: decayX) - Double(note.beatRange.start)
+        let decayY = y(fromPitch: note.pitResult(atBeat: decayBeat).pitch.doubleValue + .init(note.pitch))
+        let halfNH = noteH(from: note) / 2 + 0.5
+        return Point(decayX, decayY + halfNH)
+    }
+    func releaseP(from note: Note) -> Point {
+        let nsx = x(atBeat: note.beatRange.start)
+        let nex = x(atBeat: note.beatRange.end)
+        let nw = nex - nsx
+        let envelope = note.envelope
+        let releaseW = width(atDurSec: envelope.releaseSec)
+        let releaseX = nsx + nw + releaseW
+        let releaseBeat = beat(atX: releaseX) - Double(note.beatRange.start)
+        let releaseY = y(fromPitch: note.pitResult(atBeat: releaseBeat).pitch.doubleValue + .init(note.pitch))
+        let halfNH = noteH(from: note) / 2 + 0.5
+        return Point(releaseX, releaseY + halfNH)
+    }
+    
+    func earlyReverbP(from note: Note) -> Point {
+        noteLastPosition(from: note) + .init(width(atDurSec: note.envelope.reverb.earlySec), 0)
+    }
+    func lateReverbP(from note: Note) -> Point {
+        noteLastPosition(from: note) + .init(width(atDurSec: note.envelope.reverb.earlyLateSec), 0)
+    }
+    func releaseReverbP(from note: Note) -> Point {
+        noteLastPosition(from: note) + .init(width(atDurSec: note.envelope.reverb.durSec), 0)
+    }
+    
+    func reverbFrame(from note: Note) -> Rect {
+        let lastP = noteLastPosition(from: note)
+        let durReverbP = releaseReverbP(from: note)
+        let reverbHalfH = Sheet.reverbHeight / 2
+        return .init(x: lastP.x, y: lastP.y - reverbHalfH,
+                     width: durReverbP.x - lastP.x, height: reverbHalfH * 2)
     }
     
     static var spectrogramHeight: Double {
@@ -3033,8 +3363,27 @@ extension ScoreView {
         spectrogramNode?.removeFromParent()
         spectrogramNode = nil
         
-        let score = model
-        guard score.isShownSpectrogram, let sm = score.spectrogram else { return }
+        var score = model
+        guard score.isShownSpectrogram else { return }
+        
+        score.notes = score.loopedNotes
+        + leftRightNotes + (top?.model.loopedNotes ?? []) + (bottom?.model.loopedNotes ?? [])
+        score.beatRange.end += score.loopDurBeat
+        score.loopDurBeat = 0
+        
+        var renderedPCMBuffer: PCMBuffer? {
+            let seq = Sequencer(audiotracks: [.init(values: [.score(score)])], type: .normal)
+            return try? seq.buffer(sampleRate: Audio.defaultSampleRate, progressHandler: { _ in })
+        }
+        var spectrogram: Spectrogram? {
+            if let renderedPCMBuffer {
+                .init(renderedPCMBuffer)
+            } else {
+                nil
+            }
+        }
+        
+        guard score.isShownSpectrogram, let sm = spectrogram else { return }
         
         let firstX = x(atBeat: Rational(0))
         let y = mainFrame.minY
