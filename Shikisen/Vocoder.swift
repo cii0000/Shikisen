@@ -161,7 +161,7 @@ extension Waveclip {
     }
 }
 
-struct EnvelopeMemo: Hashable, Codable {
+struct EnvelopeMemo: Hashable {
     static let small = Self.init(.small)
     
     static let linearSec = 0.03125
@@ -169,6 +169,7 @@ struct EnvelopeMemo: Hashable, Codable {
     let attackSec, decaySec, sustainAmp, releaseSec, maxSec: Double
     let isSustain, isLinearAttack, isLinearRelease: Bool
     let rAttackSec, rDecaySec, rReleaseSec: Double
+    let lowPassRatio = 1.0
     
     init(_ envelope: Envelope) {
         attackSec = max(envelope.attackSec, 0)
@@ -512,6 +513,26 @@ extension Rendnote {
                     samples[i] *= envelopeMemo.scale(atSec: Double(i) * rSampleRate,
                                                      attackStartSec: attackStartSec,
                                                      releaseStartSec: releaseStartSec)
+                }
+                if envelopeMemo.lowPassRatio > 0 {
+                    var nSamples = [Double](repeating: 0, count: samples.count)
+                    var low = 0.0
+                    let si = Int(releaseStartSec * sampleRate)
+                        .clipped(min: 0, max: samples.count - 1)
+                    let releaseCount = max(1, Int(envelopeMemo.releaseSec * sampleRate))
+                    let cutoffFq = Pitch.fq(fromPitch: .init(pitbend.pits.last!.pitch / 12))
+                    let maxFq = sampleRate / 2
+                    let targetFq = min(cutoffFq, sampleRate / 2)
+                    for i in 0 ..< samples.count {
+                        let progress = min(1, max(0, Double(i - si) / Double(releaseCount)))
+                        let nProgress = 1 - (1 - progress) ** 3
+                        let effectiveProgress = nProgress * envelopeMemo.lowPassRatio
+                        let cutoff = maxFq * (targetFq / maxFq) ** effectiveProgress
+                        let alpha = 1 - .exp(-2 * .pi * cutoff / sampleRate)
+                        low += alpha * (samples[i] - low)
+                        nSamples[i] = low
+                    }
+                    samples = nSamples
                 }
             }
             

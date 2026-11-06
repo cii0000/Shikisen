@@ -2403,17 +2403,48 @@ final class MoveSheetAction: DragEventAction {
     }
 
     enum MoveType {
-        case move, warp, scale, scaleLeft, scaleRight, scaleTop, scaleBottom, rotate
+        case move, warp,
+             scaleLeftTop, scaleRightTop, scaleLeftBottom, scaleRightBottom,
+             scaleLeft, scaleRight, scaleTop, scaleBottom, rotate
+        
+        var isMove: Bool {
+            switch self {
+            case .move, .warp: true
+            default: false
+            }
+        }
+        var isScale: Bool {
+            switch self {
+            case .scaleLeftTop, .scaleRightTop, .scaleLeftBottom, .scaleRightBottom,
+                    .scaleLeft, .scaleRight, .scaleTop, .scaleBottom: true
+            default: false
+            }
+        }
+        var isRotate: Bool {
+            self == .rotate
+        }
     }
     
     private var sheetView: SheetView?, type = MoveType.move, oldP = Point(), typeRect = Rect()
     private var lineIs = [Int](), planeIs = [Int](), textIs = [Int](), contentIs = [Int]()
+    private var anchorP = Point(),
+                isEnabledFeedback = true, lastSnapTime: Double?, snapV = 0.0, snapD = 0.0
     private var oldLines = [Line](), oldPlanes = [Plane](),
                 oldTexts = [Text](), oldContents = [Content](), oldStr: String?
     private var sheetOrigin = Point(), containsSelectedLastLine = false, warpMaxD = 0.0
     private var dTransform = Transform.identity, drTransform = Transform.identity
     private let node = Node()
 
+    let snappableDistance = 2.0
+    var isSnapped = false {
+        didSet {
+            guard isSnapped != oldValue else { return }
+            if isSnapped && isEnabledFeedback {
+                Feedback.performAlignment()
+            }
+        }
+    }
+    
     func flow(with event: DragEvent) {
         flow(with: event, isEnabledWarp: false)
     }
@@ -2466,10 +2497,10 @@ final class MoveSheetAction: DragEventAction {
                                 minDSq = dSq
                             }
                         }
-                        update(rect.minXMinYPoint, .scale)
-                        update(rect.minXMaxYPoint, .scale)
-                        update(rect.maxXMinYPoint, .scale)
-                        update(rect.maxXMaxYPoint, .scale)
+                        update(rect.minXMinYPoint, .scaleLeftBottom)
+                        update(rect.minXMaxYPoint, .scaleLeftTop)
+                        update(rect.maxXMinYPoint, .scaleRightBottom)
+                        update(rect.maxXMaxYPoint, .scaleRightTop)
                         update(rect.minXMidYPoint, .scaleLeft)
                         update(rect.midXMinYPoint, .scaleBottom)
                         update(rect.maxXMidYPoint, .scaleRight)
@@ -2493,7 +2524,7 @@ final class MoveSheetAction: DragEventAction {
                     }
                 }
                 
-                if isEnabledWarp,
+                if type == .move, isEnabledWarp,
                     let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
                     typeRect = sheetView.convertToWorld(rect)
                     type = .warp
@@ -2510,65 +2541,77 @@ final class MoveSheetAction: DragEventAction {
                     warpMaxD = maxDSq.squareRoot()
                 }
                 
-                let fdp = switch type {
+                anchorP = switch type {
                 case .move, .warp: p
-                case .scale: typeRect.centerPoint
+                case .scaleLeftTop: typeRect.maxXMinYPoint
+                case .scaleRightTop: typeRect.minXMinYPoint
+                case .scaleLeftBottom: typeRect.maxXMaxYPoint
+                case .scaleRightBottom: typeRect.minXMaxYPoint
                 case .scaleLeft: typeRect.maxXMidYPoint
                 case .scaleRight: typeRect.minXMidYPoint
                 case .scaleTop: typeRect.midXMinYPoint
                 case .scaleBottom: typeRect.midXMaxYPoint
                 case .rotate: typeRect.centerPoint
                 }
+                if !isEnabledWarp {
+                    anchorP = typeRect.centerPoint
+                }
                 dTransform = sheetView.animationView.node.worldTransform
-                        .translated(by: -fdp)
+                        .translated(by: -anchorP)
                 drTransform = dTransform.inverted()
             }
         case .changed:
             if let sheetView {
                 let dp = p - oldP
-                let transform: Transform, v: Double
+                var v = type.isRotate ? Point.differenceAngle(oldP, anchorP, p) - .pi :
+                (type.isMove ? 0 : LinearLine(anchorP, oldP).t(from: p))
+                
+                let oldD = anchorP.distance(oldP)
+                if v < 0 && abs(v + 1) * oldD < 10 * rootView.screenToWorldScale {
+                    if let lastSnapTime {
+                        if event.time - lastSnapTime > 1 {
+                            if isSnapped {
+                                snapD = v + 1
+                            }
+                            isSnapped = false
+                        }
+                    } else {
+                        if !isSnapped {
+                            lastSnapTime = event.time
+                            snapV = -1
+                        }
+                        isSnapped = true
+                    }
+                } else {
+                    lastSnapTime = nil
+                    isSnapped = false
+                }
+                v = isSnapped ? snapV : v - snapD
+                
+                let transform: Transform
                 switch type {
                 case .move, .warp:
-                    v = 0
                     transform = dTransform.translated(by: dp) * drTransform
-                case .scale:
-                    v = typeRect.centerPoint.distance(oldP) == 0 ? 0 :
-                    typeRect.centerPoint.distance(p) / typeRect.centerPoint.distance(oldP)
+                case .scaleLeftTop, .scaleRightTop, .scaleLeftBottom, .scaleRightBottom:
                     transform = dTransform.scaled(by: v) * drTransform
                 case .scaleLeft:
-                    v = oldP.x - typeRect.maxX == 0 ? 0 :
-                    (p.x - typeRect.maxX) / (oldP.x - typeRect.maxX)
-                    let d = abs(dp.y) - 50 * rootView.screenToWorldScale
-                    transform = d > 0 ?
-                    dTransform.sheared(byY: d * -dp.y.signValue / typeRect.height)
-                        .scaledBy(x: v, y: 1) * drTransform :
-                    dTransform.scaledBy(x: v, y: 1) * drTransform
+                    let shd = abs(dp.y) - 50 * rootView.screenToWorldScale
+                    transform = (shd > 0 ?
+                    dTransform.sheared(byY: shd * -dp.y.signValue / typeRect.height) :
+                    dTransform).scaledBy(x: v, y: 1) * drTransform
                 case .scaleRight:
-                    v = oldP.x - typeRect.minX == 0 ? 0 :
-                    (p.x - typeRect.minX) / (oldP.x - typeRect.minX)
-                    let d = abs(dp.y) - 50 * rootView.screenToWorldScale
-                    transform = d > 0 ?
-                    dTransform.sheared(byY: d * dp.y.signValue / typeRect.height)
-                        .scaledBy(x: v, y: 1) * drTransform :
-                    dTransform.scaledBy(x: v, y: 1) * drTransform
+                    let shd = abs(dp.y) - 50 * rootView.screenToWorldScale
+                    transform = (shd > 0 ?
+                    dTransform.sheared(byY: shd * dp.y.signValue / typeRect.height) : dTransform).scaledBy(x: v, y: 1) * drTransform
                 case .scaleBottom:
-                    v = oldP.y - typeRect.minY == 0 ? 0 :
-                    (p.y - typeRect.maxY) / (oldP.y - typeRect.maxY)
-                    let d = abs(dp.x) - 50 * rootView.screenToWorldScale
-                    transform = oldP.y - typeRect.minY == 0 ? .init() :
-                    (d > 0 ?
-                     dTransform.sheared(byX: d * -dp.x.signValue / typeRect.width)
-                        .scaledBy(x: 1, y: v) * drTransform : dTransform.scaledBy(x: 1, y: v) * drTransform)
+                    let shd = abs(dp.x) - 50 * rootView.screenToWorldScale
+                    transform = (shd > 0 ?
+                    dTransform.sheared(byX: shd * -dp.x.signValue / typeRect.width) : dTransform).scaledBy(x: 1, y: v) * drTransform
                 case .scaleTop:
-                    v = oldP.y - typeRect.maxY == 0 ? 0 :
-                    (p.y - typeRect.minY) / (oldP.y - typeRect.minY)
-                    let d = abs(dp.x) - 50 * rootView.screenToWorldScale
-                    transform = d > 0 ?
-                    dTransform.sheared(byX: d * dp.x.signValue / typeRect.width)
-                        .scaledBy(x: 1, y: v) * drTransform :
-                    dTransform.scaledBy(x: 1, y: v) * drTransform
+                    let shd = abs(dp.x) - 50 * rootView.screenToWorldScale
+                    transform = (shd > 0 ?
+                    dTransform.sheared(byX: shd * dp.x.signValue / typeRect.width) : dTransform).scaledBy(x: 1, y: v) * drTransform
                 case .rotate:
-                    v = Point.differenceAngle(oldP, typeRect.centerPoint, p) - .pi
                     transform = dTransform.rotated(by: v) * drTransform
                 }
                 if type == .warp {
@@ -2597,9 +2640,7 @@ final class MoveSheetAction: DragEventAction {
                     sheetView.contentsView.elementViews[ci].model = oldContent * transform
                 }
                 
-                if type == .scale || type == .scaleTop
-                    || type == .scaleLeft || type == .scaleBottom || type == .scaleRight {
-                    
+                if type.isScale {
                     let str = (v).string(digitsCount: 2)
                     if str != oldStr {
                         rootView.cursor = rootView.cursor(from: "x" + str,

@@ -245,6 +245,7 @@ final class RootAction: Action {
         case .unselectByRange: UnselectByRangeAction(self)
         case .adjustBrightness: AdjustBrightnessAction(self)
         case .adjustTint: AdjustTintAction(self)
+        case .adjustOpacity: AdjustOpacityAction(self)
         case .selectVersion: SelectVersionAction(self)
         case .move: MoveAction(self)
         case .moveZ: MoveZAction(self)

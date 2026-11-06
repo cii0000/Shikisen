@@ -45,7 +45,7 @@ final class AdjustTintAction: DragEventAction {
         action.updateNode()
     }
 }
-final class ChangeOpacityAction: DragEventAction {
+final class AdjustOpacityAction: DragEventAction {
     let action: ChangeColorAction
     
     init(_ rootAction: RootAction) {

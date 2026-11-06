@@ -2470,8 +2470,20 @@ final class SheetView: View, @unchecked Sendable {
     private var playingSheetIndex = 0
     var previousSheetViews = [WeakElement<SheetView>]()
     var nextSheetViews = [WeakElement<SheetView>]()
-    var bottomSheetViews = [WeakElement<SheetView>]()
-    var topSheetViews = [WeakElement<SheetView>]()
+    var bottomSheetViews = [WeakElement<SheetView>]() {
+        didSet {
+            scoreView.bottoms = bottomSheetViews.compactMap {
+                if let view = $0.element?.scoreView { .init(element: view) } else { nil }
+            }
+        }
+    }
+    var topSheetViews = [WeakElement<SheetView>]() {
+        didSet {
+            scoreView.tops = topSheetViews.compactMap {
+                if let view = $0.element?.scoreView { .init(element: view) } else { nil }
+            }
+        }
+    }
     private var bottomNodes = [Node](), centerNode: Node?, topNodes = [Node]()
     private var timeNode: Node?, volumeNode: Node?, musicBackgroundNode: Node?
     private var volumeColor = Color.background

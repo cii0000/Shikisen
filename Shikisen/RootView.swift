@@ -2923,6 +2923,8 @@ final class RootView: View, @unchecked Sendable {
                         
                         self.updateFromAroundWithTimeline(at: shp)
                         sheetView.updateAllTopAndBottom()
+                        sheetView.updateScoreViewFromAround()
+                        sheetView.updateScoreViewFromOtherAround()
                     }
                 } onCancel: {
                     Task { @MainActor in
