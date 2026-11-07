@@ -887,13 +887,14 @@ final class InterpolateAction: InputKeyEventAction {
             rootAction.closeLookingUpAndStop(at: p)
             
             if let sheetView = rootView.sheetView(at: p), sheetView.model.score.isEnabled {
-                let sheetP = sheetView.scoreView.convertFromWorld(p)
+                let sheetP = sheetView.convertFromWorld(p)
+                let scoreP = sheetView.scoreView.convertFromWorld(p)
                 let nis: [Int]
                 if sheetView.containsSelectedNote(sheetP,
                                                   scale: rootView.screenToWorldScale) {
                     nis = sheetView.scoreView.selectedNoteIs
                 } else {
-                    let onis = sheetView.scoreView.nearestNoteIndexes(at: sheetP)
+                    let onis = sheetView.scoreView.nearestNoteIndexes(at: scoreP)
                     if onis.count >= 2 {
                         nis = [onis[0], onis[1]]
                     } else {
@@ -930,6 +931,7 @@ final class InterpolateAction: InputKeyEventAction {
                     }
                     if isAppend {
                         sheetView.newUndoGroup()
+                        sheetView.unselect()
                         sheetView.removeNotes(at: noteIAndNotes.map { $0.0 }.sorted())
                         sheetView.append(nNote)
                     } else {
@@ -980,6 +982,7 @@ final class InterpolateAction: InputKeyEventAction {
                         if durBeat >= oneBeat {
                             if isNewUndoGroup {
                                 sheetView.newUndoGroup()
+                                sheetView.unselect()
                                 isNewUndoGroup = false
                             }
                             
@@ -1041,6 +1044,7 @@ final class InterpolateAction: InputKeyEventAction {
                     line.size = line0.size.mid(line1.size)
                     
                     sheetView.newUndoGroup()
+                    sheetView.unselect()
                     sheetView.removeLines(at: [li0, li1].sorted())
                     sheetView.insert([.init(value: line, index: li0 < li1 ? li0 : li0 - 1)])
                     
@@ -1191,6 +1195,7 @@ final class InterpolateAction: InputKeyEventAction {
                                                        index: oli)
                                         }
                                         sheetView.newUndoGroup()
+                                        sheetView.unselect()
                                         sheetView.set([.init(value: nols, index: animation.index(atRoot: orki))])
                                         sheetView.set([.init(value: nnls, index: animation.index(atRoot: nrki))])
                                         sheetView.removeKeyLines(removeLIVs)

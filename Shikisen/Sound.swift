@@ -1000,7 +1000,10 @@ extension Tone: MonoInterpolatable {
 }
 
 struct Pit: Hashable {
-    var beat = Rational(0), pitch = Rational(0), stereo = Stereo(volm: 0.453125), tone = Tone(), lyric = ""
+    static let defaultVolm = 0.453125
+    
+    var beat = Rational(0), pitch = Rational(0),
+        stereo = Stereo(volm: defaultVolm), tone = Tone(), lyric = ""
 }
 extension Pit: Protobuf {
     init(_ pb: PBPit) throws {
@@ -1268,6 +1271,9 @@ extension Note {
               isStraight: pits.count > 1 ? firstPit.pitch == pits[1].pitch : true,
               pitch: .rational(firstPit.pitch), stereo: firstStereo,
               tone: firstTone, lyric: firstPit.lyric, envelope: envelope, id: id)
+    }
+    var lastPitch: Rational {
+        pitch + pits.last!.pitch
     }
     
     var noiseRatio: Double {

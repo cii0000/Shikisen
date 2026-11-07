@@ -77,7 +77,6 @@
 		23D0D3EE2CCEA537006631C4 /* TextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D0D3ED2CCEA531006631C4 /* TextView.swift */; };
 		23D0D3F02CCF214F006631C4 /* Root.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D0D3EF2CCF214A006631C4 /* Root.swift */; };
 		23D0D3F22CCFCC9D006631C4 /* Calculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D0D3F12CCFCC9B006631C4 /* Calculator.swift */; };
-		23D75E0125F0AA5900583878 /* Double2x2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D75E0025F0AA5900583878 /* Double2x2.swift */; };
 		23D9971523A627D4006CBDD7 /* Object.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23D9971423A627D4006CBDD7 /* Object.swift */; };
 		23DBF642256F3BE500343022 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23DBF641256F3BE500343022 /* App.swift */; };
 		23DFEC6529AB6F98008D8B64 /* Audio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23DFEC6429AB6F98008D8B64 /* Audio.swift */; };
@@ -166,7 +165,6 @@
 		23D0D3ED2CCEA531006631C4 /* TextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextView.swift; sourceTree = "<group>"; };
 		23D0D3EF2CCF214A006631C4 /* Root.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Root.swift; sourceTree = "<group>"; };
 		23D0D3F12CCFCC9B006631C4 /* Calculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Calculator.swift; sourceTree = "<group>"; };
-		23D75E0025F0AA5900583878 /* Double2x2.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Double2x2.swift; sourceTree = "<group>"; };
 		23D9971423A627D4006CBDD7 /* Object.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Object.swift; sourceTree = "<group>"; };
 		23DBF641256F3BE500343022 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		23DFEC6429AB6F98008D8B64 /* Audio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Audio.swift; sourceTree = "<group>"; };
@@ -279,7 +277,6 @@
 				23A728A5216CF267000A7350 /* Size.swift */,
 				2321DCEB21A864AF00F8B5C5 /* Edge.swift */,
 				23A728AF216CF269000A7350 /* Transform.swift */,
-				23D75E0025F0AA5900583878 /* Double2x2.swift */,
 				23A7288D216CF264000A7350 /* Point.swift */,
 				23A728AD216CF269000A7350 /* Color.swift */,
 				23A728A4216CF267000A7350 /* Interpolation.swift */,
@@ -464,7 +461,6 @@
 				23D0D3EC2CCEA126006631C4 /* MoveAction.swift in Sources */,
 				23A728CA216CF26A000A7350 /* Timer.swift in Sources */,
 				2321DCEC21A864AF00F8B5C5 /* Edge.swift in Sources */,
-				23D75E0125F0AA5900583878 /* Double2x2.swift in Sources */,
 				23D0D3EE2CCEA537006631C4 /* TextView.swift in Sources */,
 				23A728D0216CF26A000A7350 /* Size.swift in Sources */,
 				23A728D5216CF26A000A7350 /* Plane.swift in Sources */,

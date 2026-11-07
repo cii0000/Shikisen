@@ -522,12 +522,12 @@ extension Rendnote {
                     let releaseCount = max(1, Int(envelopeMemo.releaseSec * sampleRate))
                     let cutoffFq = Pitch.fq(fromPitch: .init(pitbend.pits.last!.pitch / 12))
                     let maxFq = sampleRate / 2
-                    let targetFq = min(cutoffFq, sampleRate / 2)
+                    let targetFq = min(cutoffFq, maxFq)
                     for i in 0 ..< samples.count {
                         let progress = min(1, max(0, Double(i - si) / Double(releaseCount)))
                         let nProgress = 1 - (1 - progress) ** 3
-                        let effectiveProgress = nProgress * envelopeMemo.lowPassRatio
-                        let cutoff = maxFq * (targetFq / maxFq) ** effectiveProgress
+                        let nnProgress = nProgress * envelopeMemo.lowPassRatio
+                        let cutoff = maxFq * (targetFq / maxFq) ** nnProgress
                         let alpha = 1 - .exp(-2 * .pi * cutoff / sampleRate)
                         low += alpha * (samples[i] - low)
                         nSamples[i] = low

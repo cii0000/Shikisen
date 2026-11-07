@@ -3073,7 +3073,7 @@ final class APasteAction: Action {
                         var nivs = [IndexValue<Note>]()
                         for (noteI, pitIs) in nis {
                             var note = score.notes[noteI], isChanged = false
-                            for pitI in pitIs {
+                            for pitI in pitIs.isEmpty ? Array(note.pits.count.range) : pitIs {
                                 if note.pits[pitI].stereo != stereo {
                                     note.pits[pitI].stereo = stereo
                                     isChanged = true

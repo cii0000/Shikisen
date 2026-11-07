@@ -268,8 +268,9 @@ final class ScoreView: TimelineView, @unchecked Sendable {
     private var leftRightChordResults = [Note.ChordResult?]()
     private var otherChordResults = [Note.ChordResult?]()
     func updateFromAround() {
+        guard model.isEnabled else { return }
         let nBeatRange = model.beatRange
-        let color = Color(white: 0, opacity: 0.125)
+        let color = Color(white: 0, opacity: 0.25)
         var nNotes = [Note](), nodes = [Node]()
         if let scoreView = left, scoreView.model.isEnabled {
             let beatRange = scoreView.model.beatRange

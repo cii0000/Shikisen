@@ -160,10 +160,10 @@ final class LineAction: Action {
     }
     
     private var isDrawNote = false
-    private var noteSheetView: SheetView?, oldPitch = Rational(0), firstTone = Tone(),
-                firstReverb = Reverb(),
-                firstSpectlopeHeight = Sheet.spectlopeHeight,
-                beganScore: Score?, beganPitch = Rational(), octaveNode: Node?, oldBeat = Rational(0), noteMaxPressure = 0.0, noteOldVolm: Double?,
+    private var noteSheetView: SheetView?, oldPitch = Rational(0),
+                note = Note(),
+                beganScore: Score?, beganPitch = Rational(), octaveNode: Node?,
+                oldBeat = Rational(0), noteOldVolm: Double?,
                 noteI: Int?, noteStartBeat: Rational?, notePlayer: NotePlayer?
     
     private var beganEvent: DragEvent?
@@ -227,27 +227,54 @@ final class LineAction: Action {
                 let beatInterval = rootView.currentBeatInterval
                 let beat = scoreView.beat(atX: sheetP.x, interval: beatInterval)
                 let beatRange = beat ..< beat
-                let isMinNoise = pitch == Score.minPitch, isMaxNoise = pitch == Score.maxPitch
                 
-                noteMaxPressure = event.pressure
-                let volm = if noteMaxPressure > 0.25 {
-                    0.453125
-                } else {
-                    0.453125 / 2
+                let nearestNoteI = scoreView.noteIndex(at: scoreP, distance: .infinity,
+                                                       scale: rootView.screenToWorldScale,
+                                                       isEnabledTone: false)
+                let tone: Tone, stereo: Stereo, envelope: Envelope, spectlopeHeight: Double
+                func isNearest(at note: Note) -> Bool {
+                    if note.beatRange.contains(beat) {
+                        let nPitch = scoreView.pitch(atBeat: beat, from: note)
+                        return nPitch.distance(.init(pitch)) <= 2
+                    } else {
+                        if beat < note.beatRange.start {
+                            return beat.distance(note.beatRange.start) <= .init(1, 4)
+                                && pitch.distance(note.firstPitch) <= 2
+                        } else {
+                            return beat.distance(note.beatRange.end) <= .init(1, 4)
+                                && pitch.distance(note.lastPitch) <= 2
+                        }
+                    }
                 }
-                
-                firstTone = isMinNoise ?
-                .minNoise : (isMaxNoise ? .maxNoise : (isStraight ? .defaultOne : Tone()))
-                firstReverb = isMinNoise || isMaxNoise ?
-                Reverb(earlySec: 0, earlyVolm: 1, lateSec: 0, lateVolm: 1, releaseSec: 0) : Reverb()
-                firstSpectlopeHeight = isMinNoise || isMaxNoise ?
-                Sheet.spectlopeHeight.mid(Sheet.maxSpectlopeHeight) :
-                Sheet.spectlopeHeight
-                let note = Note(beatRange: beatRange, pitch: pitch,
-                                pits: .init([.init(beat: 0, pitch: 0,
-                                                   stereo: .init(volm: volm),
-                                                   tone: firstTone)]),
-                                spectlopeHeight: firstSpectlopeHeight)
+                if !isStraight,
+                   let nearestNoteI, isNearest(at: scoreView.model.notes[nearestNoteI]) {
+                    let note = scoreView.model.notes[nearestNoteI]
+                    stereo = note.firstStereo
+                    tone = note.firstTone
+                    envelope = note.envelope
+                    spectlopeHeight = note.spectlopeHeight
+                } else {
+                    let isMinNoise = pitch == Score.minPitch,
+                        isMaxNoise = pitch == Score.maxPitch
+                    
+                    stereo = Stereo(volm: Pit.defaultVolm)
+                    
+                    tone = isMinNoise ?
+                    .minNoise : (isMaxNoise ? .maxNoise : (isStraight ? .defaultOne : Tone()))
+                    
+                    envelope = isMinNoise || isMaxNoise ?
+                    Envelope(reverb: Reverb(earlySec: 0, earlyVolm: 1,
+                                            lateSec: 0, lateVolm: 1, releaseSec: 0)) :
+                    Envelope()
+                    
+                    spectlopeHeight = isMinNoise || isMaxNoise ?
+                    Sheet.spectlopeHeight.mid(Sheet.maxSpectlopeHeight) :
+                    Sheet.spectlopeHeight
+                }
+                note = .init(beatRange: beatRange, pitch: pitch,
+                             pits: [.init(beat: 0, pitch: 0, stereo: stereo, tone: tone)],
+                             envelope: envelope,
+                             spectlopeHeight: spectlopeHeight, id: .init())
                 
                 noteI = count
                 oldPitch = pitch
@@ -288,13 +315,6 @@ final class LineAction: Action {
             if let sheetView = noteSheetView,
                 let nsBeat = noteStartBeat, let noteI {
                 
-                noteMaxPressure = max(noteMaxPressure, event.pressure)
-                let volm = if noteMaxPressure > 0.25 {
-                    0.453125
-                } else {
-                    0.453125 / 2
-                }
-                
                 let pitchInterval = rootView.currentPitchInterval
                 let beatInterval = rootView.currentBeatInterval
                 let scoreView = sheetView.scoreView
@@ -304,13 +324,9 @@ final class LineAction: Action {
                     .clipped(min: Score.pitchRange.start, max: Score.pitchRange.end)
                 let beat = scoreView.beat(atX: sheetP.x, interval: beatInterval)
                 let beatRange = beat > nsBeat ? nsBeat ..< beat : beat ..< nsBeat
-                let note = Note(beatRange: beatRange, pitch: pitch,
-                                pits: [.init(beat: 0, pitch: 0,
-                                             stereo: .init(volm: volm),
-                                             tone: firstTone)],
-                                spectlopeHeight: firstSpectlopeHeight)
-                let isNote = oldPitch != pitch || volm != noteOldVolm
-                noteOldVolm = volm
+                note.beatRange = beatRange
+                note.pitch = pitch
+                let isNote = oldPitch != pitch
                 if isNote {
                     notePlayer?.notes = [note.firstPitResult]
                     self.oldPitch = pitch
