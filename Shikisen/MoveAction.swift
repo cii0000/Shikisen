@@ -1328,18 +1328,15 @@ final class MoveScoreAction: DragEventAction {
                     if let _ = beganBeatRange {
                         let beatInterval = rootView.currentBeatInterval
                         let y = beganPitchY + sheetP.y - beganSheetP.y
-                        let doublePitch = scoreView.pitch(atY: y)
                         let pitch = scoreView.pitch(atY: y, interval: rootView.currentPitchInterval)
                         let nsBeat = scoreView.durBeat(atWidth: sheetP.x - beganSheetP.x,
                                                        interval: beatInterval)
                         if pitch != oldPitch || nsBeat != oldBeat {
                             let dBeat = nsBeat
                             let dPitch = pitch - beganPitch
-                            let doubleDPitch = doublePitch - .init(beganPitch)
                             let startBeat = sheetView.animationView.beat(atX: Sheet.textPadding.width, interval: beatInterval)
                             let endBeat = sheetView.animationView.beat(atX: sheetView.animationView.bounds.width - Sheet.textPadding.width, interval: beatInterval)
                            
-                            var justFitUnison: Int?
                             var nivs = [IndexValue<Note>](capacity: beganNotes.count)
                             for (aNoteI, beganNote) in beganNotes {
                                 guard aNoteI < score.notes.count else { continue }
@@ -1347,39 +1344,9 @@ final class MoveScoreAction: DragEventAction {
                                 let nBeat = dBeat + beganNote.beatRange.start
                                 
                                 var note = beganNote
-                                if rootView.isFullEdit {
-                                    let nPitch = dPitch + beganNote.pitch
-                                    let doubleNPitch = doubleDPitch + .init(beganNote.pitch)
-                                    var nnPitch = nPitch.interval(scale: rootView.currentPitchInterval)
-                                    let rnPitch = nPitch.rounded()
-                                    var minD = min(1 / 32.0, doubleNPitch.distance(.init(rnPitch)))
-                                    for (ni, note) in score.notes.enumerated() {
-                                        if beganNotes[ni] == nil,
-                                           note.beatRange.contains(beganNote.beatRange.start),
-                                           let oPitch = note.pitchWithStraight(atBeat: beganNote.beatRange.start - note.beatRange.start) {
-                                            
-                                            let roPitch = oPitch.rounded()
-                                            let unison = (rnPitch - roPitch).mod(12)
-                                            if unison != 0 {
-                                                let jPitch = Chord.approximationJustIntonation(pitch: rnPitch - roPitch) + roPitch
-                                                let d = doubleNPitch.distance(.init(jPitch))
-                                                if d < minD {
-                                                    minD = d
-                                                    if noteI == aNoteI {
-                                                        justFitUnison = Int(unison)
-                                                    }
-                                                    nnPitch = jPitch
-                                                }
-                                            }
-                                        }
-                                    }
-                                    note.pitch = nnPitch.clipped(Score.pitchRange)
-                                } else {
-                                    note.pitch = (dPitch + beganNote.pitch)
-                                        .interval(scale: rootView.currentPitchInterval)
-                                        .clipped(Score.pitchRange)
-                                }
-                                
+                                note.pitch = (dPitch + beganNote.pitch)
+                                    .interval(scale: rootView.currentPitchInterval)
+                                    .clipped(Score.pitchRange)
                                 note.beatRange.start = max(min(nBeat, endBeat), startBeat - beganNote.beatRange.length)
                                 
                                 nivs.append(.init(value: note, index: aNoteI))
@@ -1408,8 +1375,7 @@ final class MoveScoreAction: DragEventAction {
                                     "\n"
                                     + Duration.msString(fromSec: Double(scoreView.model.sec(fromBeat: dBeat)))
                                      : ""
-                                    let jStr = justFitUnison != nil ? " JI:\(justFitUnison!)" : ""
-                                    rootView.cursor = .arrowWith(string: Pitch(value: cPitch).displayString(deltaPitch: dPitch) + jStr + dSecStr)
+                                    rootView.cursor = .arrowWith(string: Pitch(value: cPitch).displayString(deltaPitch: dPitch) + dSecStr)
                                 }
                             }
                         }
@@ -1560,8 +1526,6 @@ final class MoveScoreAction: DragEventAction {
                     if let noteI, noteI < score.notes.count {
                         let beatInterval = rootView.currentBeatInterval
                         let pitchInterval = rootView.currentPitchInterval
-                        let y = beganPitchY + sheetP.y - beganSheetP.y
-                        let doublePitch = scoreView.pitch(atY: y)
                         let pitch = scoreView.pitch(atY: beganPitchY + sheetP.y - beganSheetP.y,
                                                     interval: pitchInterval)
                         let nsBeat = scoreView.beat(atX: beganBeatX + sheetP.x - beganSheetP.x,
@@ -1569,9 +1533,7 @@ final class MoveScoreAction: DragEventAction {
                         if pitch != oldPitch || nsBeat != oldBeat {
                             let dBeat = nsBeat - beganBeat
                             let dPitch = pitch - beganPitch
-                            let doubleDPitch = doublePitch - .init(beganPitch)
                             
-                            var justFitUnison: Int?
                             for (aNoteI, nv) in beganNotePits {
                                 guard aNoteI < score.notes.count else { continue }
                                 var note = nv.note
@@ -1585,38 +1547,8 @@ final class MoveScoreAction: DragEventAction {
                                     
                                     note.pits[pitI].beat = (dBeat + beganPit.beat)
                                         .clipped(min: preBeat, max: nextBeat)
-                                    
-                                    if rootView.isFullEdit {
-                                        let nPitch = dPitch + beganPit.pitch + nv.note.pitch
-                                        let doubleNPitch = doubleDPitch + .init(beganPit.pitch + nv.note.pitch)
-                                        var nnPitch = nPitch.interval(scale: rootView.currentPitchInterval)
-                                        let rnPitch = nPitch.rounded()
-                                        var minD = min(1 / 32.0, doubleNPitch.distance(.init(rnPitch)))
-                                        for (ni, note) in score.notes.enumerated() {
-                                            if beganNotePits[ni] == nil,
-                                               note.beatRange.contains(nv.note.beatRange.start + beganPit.beat),
-                                               let oPitch = note.pitchWithStraight(atBeat: nv.note.beatRange.start + beganPit.beat - note.beatRange.start) {
-                                                
-                                                let roPitch = oPitch.rounded()
-                                                let unison = (rnPitch - roPitch).mod(12)
-                                                if unison != 0 {
-                                                    let jPitch = Chord.approximationJustIntonation(pitch: rnPitch - roPitch) + roPitch
-                                                    let d = doubleNPitch.distance(.init(jPitch))
-                                                    if d < minD {
-                                                        minD = d
-                                                        if noteI == aNoteI {
-                                                            justFitUnison = Int(unison)
-                                                        }
-                                                        nnPitch = jPitch
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        note.pits[pitI].pitch = nnPitch - nv.note.pitch
-                                    } else {
-                                        note.pits[pitI].pitch = (dPitch + beganPit.pitch)
+                                    note.pits[pitI].pitch = (dPitch + beganPit.pitch)
                                             .interval(scale: rootView.currentPitchInterval)
-                                    }
                                     
                                     if type == .strightPit && pitI == preStrightPitI,
                                         pitI + 1 < note.pits.count {
@@ -1677,8 +1609,7 @@ final class MoveScoreAction: DragEventAction {
                                 "\n"
                                 + Duration.msString(fromSec: Double(scoreView.model.sec(fromBeat: dBeat)))
                                  : ""
-                                let jStr = justFitUnison != nil ? " JI:\(justFitUnison!)" : ""
-                                rootView.cursor = .arrowWith(string: Pitch(value: pitch).displayString(deltaPitch: dPitch) + jStr + dSecStr)
+                                rootView.cursor = .arrowWith(string: Pitch(value: pitch).displayString(deltaPitch: dPitch) + dSecStr)
                             }
                         }
                     }

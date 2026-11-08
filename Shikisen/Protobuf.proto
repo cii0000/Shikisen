@@ -113,7 +113,6 @@ message PBLine {
     optional double size = 2;
     PBUUID interID = 4;
     PBInterType interType = 7;
-    bytes controlsData = 6;
     oneof uuColorOptional {
         PBUUColor uuColor = 8;
     }

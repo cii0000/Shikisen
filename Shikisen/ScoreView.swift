@@ -453,6 +453,7 @@ final class ScoreView: TimelineView, @unchecked Sendable {
         if model.isEnabled {
             scoreTrackItem = .init(score: model, sampleRate: Audio.defaultSampleRate,
                                    isUpdateNotewaveDic: false)
+            tuneNotes()
         }
         node.pose.position.y = binder[keyPath: keyPath].timelineY
     }
@@ -635,6 +636,7 @@ extension ScoreView {
             if oldValue.isEnabled != newValue.isEnabled {
                 scoreTrackItem = newValue.isEnabled ? .init(score: model, sampleRate: Audio.defaultSampleRate,
                                                           isUpdateNotewaveDic: false) : nil
+                tuneNotes()
             }
             if oldValue.tempo != newValue.tempo {
                 scoreTrackItem?.changeTempo(with: model)
@@ -649,6 +651,31 @@ extension ScoreView {
         }
     }
     
+    func tuneNotes() {
+        let scores = tops.map {
+            $0.element?.model ?? .init()
+        } + bottoms.map {
+            $0.element?.model ?? .init()
+        } + [Score(notes: leftRightNotes), model]
+        let tunes = Score.tunes(with: scores)
+        for (i, top) in tops.enumerated() {
+            let replaceIVs = tunes[i].replaceIVs
+            if let scoreView = top.element, !replaceIVs.isEmpty {
+                scoreView.scoreTrackItem?.replace(replaceIVs, with: scoreView.model)
+            }
+        }
+        for (i, bottom) in bottoms.enumerated() {
+            let replaceIVs = tunes[i + tops.count].replaceIVs
+            if let scoreView = bottom.element, !replaceIVs.isEmpty {
+                scoreView.scoreTrackItem?.replace(replaceIVs, with: scoreView.model)
+            }
+        }
+        let replaceIVs = tunes[tops.count + bottoms.count + 1].replaceIVs
+        if !replaceIVs.isEmpty {
+            scoreTrackItem?.replace(replaceIVs, with: model)
+        }
+    }
+    
     func append(_ note: Note) {
         unupdateModel.notes.append(note)
         let (noteNode, toneNode, reverbNode, noteLine) = noteNode(from: note)
@@ -659,6 +686,7 @@ extension ScoreView {
         noteLines.append(noteLine)
         updateChord()
         scoreTrackItem?.insert([.init(value: note, index: unupdateModel.notes.count - 1)], with: model)
+        tuneNotes()
     }
     func insert(_ note: Note, at noteI: Int) {
         unupdateModel.notes.insert(note, at: noteI)
@@ -670,6 +698,7 @@ extension ScoreView {
         noteLines.insert(noteLine, at: noteI)
         updateChord()
         scoreTrackItem?.insert([.init(value: note, index: noteI)], with: model)
+        tuneNotes()
     }
     func insert(_ nivs: [IndexValue<Note>]) {
         unupdateModel.notes.insert(nivs)
@@ -686,6 +715,7 @@ extension ScoreView {
         noteLines.insert(seivs)
         updateChord()
         scoreTrackItem?.insert(nivs, with: model)
+        tuneNotes()
     }
     func replace(_ nivs: [IndexValue<Note>]) {
         unupdateModel.notes.replace(nivs)
@@ -702,6 +732,7 @@ extension ScoreView {
         noteLines.replace(seivs)
         updateChord()
         scoreTrackItem?.replace(nivs, with: model)
+        tuneNotes()
         
         updateWithSelected(old: selectedNotePitSprolIs)
     }
@@ -722,6 +753,7 @@ extension ScoreView {
         noteLines.remove(at: noteI)
         updateChord()
         scoreTrackItem?.remove(at: [noteI])
+        tuneNotes()
     }
     func remove(at noteIs: [Int]) {
         unupdateModel.notes.remove(at: noteIs)
@@ -732,6 +764,7 @@ extension ScoreView {
         noteLines.remove(at: noteIs)
         updateChord()
         scoreTrackItem?.remove(at: noteIs)
+        tuneNotes()
     }
     subscript(noteI: Int) -> Note {
         get {
@@ -747,6 +780,7 @@ extension ScoreView {
             noteLines[noteI] = noteLine
             updateChord()
             scoreTrackItem?.replace([.init(value: newValue, index: noteI)], with: model)
+            tuneNotes()
             
             updateWithSelected(old: selectedNotePitSprolIs)
         }
@@ -1858,7 +1892,7 @@ extension ScoreView {
             stereoLinePath = .init(triangleStrip(ts))
             stereoLineColors = [color]
             
-            let mainLineColor = Chord.unisonFromApproximationJustIntonation(pitch: note.firstPitch) != nil ? Color.justFit : Color.content
+            let mainLineColor = Chord.unison(fromJustIntonationPitch: note.firstPitch) != nil ? Color.justFit : Color.content
             mainLinePath = .init(triangleStrip([.init(nsx, ny, mainLineHalfH, mainLineColor),
                                                 .init(nsx + nw, ny, mainLineHalfH, mainLineColor)]))
             mainLineColors = [mainLineColor]

@@ -1042,6 +1042,33 @@ final class Sequencer {
             guard durSec > 0 else { continue }
             
             var track = Track()
+            
+            var scores = [Score]()
+            for value in audiotrack.values {
+                guard value.beatRange.length > 0 && value.beatRange.end > 0 else {
+                    scores.append(.init())
+                    continue
+                }
+                switch value {
+                case .score(let score):
+                    scores.append(score)
+                case .sound:
+                    scores.append(.init())
+                }
+            }
+            let tunes = Score.tunes(with: scores)
+            var audiotrack = audiotrack
+            tunes.enumerated().forEach {
+                if !$0.element.replaceIVs.isEmpty {
+                    switch audiotrack.values[$0.offset] {
+                    case .score(var score):
+                        score.notes.replace($0.element.replaceIVs)
+                        audiotrack.values[$0.offset] = .score(score)
+                    default: break
+                    }
+                }
+            }
+            
             for value in audiotrack.values {
                 guard value.beatRange.length > 0 && value.beatRange.end > 0 else { continue }
                 switch value {

@@ -606,11 +606,6 @@ nonisolated struct PBLine: @unchecked Sendable {
     set {_uniqueStorage()._interType = newValue}
   }
 
-  var controlsData: Data {
-    get {_storage._controlsData}
-    set {_uniqueStorage()._controlsData = newValue}
-  }
-
   var uuColorOptional: OneOf_UuColorOptional? {
     get {return _storage._uuColorOptional}
     set {_uniqueStorage()._uuColorOptional = newValue}
@@ -4224,7 +4219,7 @@ nonisolated extension PBInterOption: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 nonisolated extension PBLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBLine"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{2}size\0\u{2}\u{2}interID\0\u{2}\u{2}controlsData\0\u{1}interType\0\u{1}uuColor\0\u{1}xs\0\u{1}ys\0\u{1}weights\0\u{1}pressures\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{2}size\0\u{2}\u{2}interID\0\u{2}\u{3}interType\0\u{1}uuColor\0\u{1}xs\0\u{1}ys\0\u{1}weights\0\u{1}pressures\0")
 
   fileprivate class _StorageClass {
     var _xs: [Double] = []
@@ -4234,7 +4229,6 @@ nonisolated extension PBLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
     var _size: Double? = nil
     var _interID: PBUUID? = nil
     var _interType: PBInterType = .none
-    var _controlsData: Data = Data()
     var _uuColorOptional: PBLine.OneOf_UuColorOptional?
 
       // This property is used as the initial default value for new instances of the type.
@@ -4253,7 +4247,6 @@ nonisolated extension PBLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       _size = source._size
       _interID = source._interID
       _interType = source._interType
-      _controlsData = source._controlsData
       _uuColorOptional = source._uuColorOptional
     }
   }
@@ -4275,7 +4268,6 @@ nonisolated extension PBLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
         switch fieldNumber {
         case 2: try { try decoder.decodeSingularDoubleField(value: &_storage._size) }()
         case 4: try { try decoder.decodeSingularMessageField(value: &_storage._interID) }()
-        case 6: try { try decoder.decodeSingularBytesField(value: &_storage._controlsData) }()
         case 7: try { try decoder.decodeSingularEnumField(value: &_storage._interType) }()
         case 8: try {
           var v: PBUUColor?
@@ -4312,9 +4304,6 @@ nonisolated extension PBLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
       try { if let v = _storage._interID {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
       } }()
-      if !_storage._controlsData.isEmpty {
-        try visitor.visitSingularBytesField(value: _storage._controlsData, fieldNumber: 6)
-      }
       if _storage._interType != .none {
         try visitor.visitSingularEnumField(value: _storage._interType, fieldNumber: 7)
       }
@@ -4349,7 +4338,6 @@ nonisolated extension PBLine: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
         if _storage._size != rhs_storage._size {return false}
         if _storage._interID != rhs_storage._interID {return false}
         if _storage._interType != rhs_storage._interType {return false}
-        if _storage._controlsData != rhs_storage._controlsData {return false}
         if _storage._uuColorOptional != rhs_storage._uuColorOptional {return false}
         return true
       }

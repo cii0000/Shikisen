@@ -1439,31 +1439,28 @@ extension Note {
         }
         var isJustIntonation: Bool {
             if isStraight, case .rational(let pitch) = pitch,
-               Chord.unisonFromApproximationJustIntonation(pitch: notePitch + pitch) != nil {
+               Chord.unison(fromJustIntonationPitch: notePitch + pitch) != nil {
                 true
             } else {
                 false
             }
         }
     }
-    func pitchWithStraight(atBeat beat: Rational) -> Rational? {
+    func pitchWithStraight(atBeat beat: Rational) -> (pitI: Int, pitch: Rational)? {
         if pits.count == 1 || beat <= pits[0].beat {
-            return pits[0].pitch + pitch
+            return (0, pits[0].pitch + pitch)
         } else if let pit = pits.last, beat >= pit.beat {
-            return pit.pitch + pitch
+            return (pits.count - 1, pit.pitch + pitch)
         }
-        var isStraight = false, straightPitch: Rational?
         for pitI in 0 ..< pits.count - 1 {
             let pit = pits[pitI], nextPit = pits[pitI + 1]
             if beat >= pit.beat && beat < nextPit.beat {
-                isStraight = pit.pitch == nextPit.pitch
-                straightPitch = isStraight ? pit.pitch : nil
-                if pit.isEqualWithoutBeat(nextPit) {
-                    return pit.pitch + pitch
+                if pit.pitch == nextPit.pitch {
+                    return (pitI, pit.pitch + pitch)
                 }
             }
         }
-        return straightPitch != nil ? straightPitch! + pitch : nil
+        return nil
     }
     func pitResult(atBeat beat: Double) -> PitResult {
         pitResult(atBeat: beat, tempo: 120, from: pitbend(fromTempo: 120))
@@ -1993,18 +1990,40 @@ extension Chord {
         return nRanges
     }
     
-    static func approximationJustIntonation(pitch: Rational) -> Rational {
-        let intPitch = (pitch / 12).rounded(.down)
-        return approximationJustIntonation(unison: pitch.mod(12)) + intPitch * 12
+    static func justIntonationPitch(fromPitch pitch: Rational,
+                                    basePitch: Rational) -> Rational? {
+        if let jiu = justIntonationUnison(fromPitch: pitch - basePitch) {
+            jiu + basePitch
+        } else {
+            nil
+        }
     }
-    static func approximationJustIntonation(unison: Rational) -> Rational {
+    static func justIntonationUnison(fromPitch pitch: Rational) -> Rational? {
+        guard pitch.isInteger else { return nil }
+        let pitch = pitch.integralPart
+        let intPitch = pitch / 12
+        return justIntonationUnison(fromUnison: pitch.mod(12)) + .init(intPitch * 12)
+    }
+    static func unison(fromJustIntonationPitch jiPitch: Rational) -> Int? {
+        guard !jiPitch.isInteger else { return nil }
+        let unison = jiPitch.mod(12)
+        let dUnison = unison.decimalPart
+        for i in 1 ... 11 {
+            let n = justIntonationUnison(fromUnison: i)
+            if (n < Rational(i) ? n - Rational(i - 1) : n - Rational(i)) == dUnison {
+                return i
+            }
+        }
+        return nil
+    }
+    static func justIntonationUnison(fromUnison unison: Int) -> Rational {
         switch unison {
         case 1: 1 + .init(1173, 10000)
         case 2: 2 + .init(391, 10000)
         case 3: 3 + .init(1564, 10000)
         case 4: 4 + .init(-1369, 10000)
         case 5: 5 + .init(-196, 10000)
-        case 6: .init(58251, 10000)
+        case 6: 6 + .init(-978, 10000)
         case 7: 7 + .init(196, 10000)
         case 8: 8 + .init(1369, 10000)
         case 9: 9 + .init(-1564, 10000)
@@ -2013,26 +2032,14 @@ extension Chord {
         default: 0
         }
     }
-    static func unisonFromApproximationJustIntonation(pitch: Rational) -> Int? {
-        guard !pitch.isInteger else { return nil }
-        let unison = pitch.mod(12)
-        let dUnison = unison.decimalPart
-        for i in 1 ... 11 {
-            let n = approximationJustIntonation(unison: Rational(i))
-            if (n < Rational(i) ? n - Rational(i - 1) : n - Rational(i)) == dUnison {
-                return i
-            }
-        }
-        return nil
-    }
-    static func justIntonationRatio(unison: Int) -> Rational {
+    static func justIntonationRatio(fromUnison unison: Int) -> Rational {
         switch unison {
         case 1: .init(16, 15)
         case 2: .init(9, 8)
         case 3: .init(6, 5)
         case 4: .init(5, 4)
         case 5: .init(4, 3)
-        case 6: .init(7, 5)
+        case 6: .init(45, 32)
         case 7: .init(3, 2)
         case 8: .init(8, 5)
         case 9: .init(5, 3)
@@ -2290,6 +2297,107 @@ extension Score {
                 }
             }
             return nil
+        }
+    }
+    
+    
+    struct Tune {
+        var replaceIVs: [IndexValue<Note>]
+    }
+    static func tunes(with scores: [Score]) -> [Tune] {
+        var beatSet = Set<Rational>()
+        for score in scores {
+            for note in score.notes {
+                guard !note.isFullNoise else { continue }
+                for pit in note.pits {
+                    beatSet.insert(pit.beat + note.beatRange.start)
+                }
+            }
+        }
+        enum MoveType: Equatable {
+            case movable, previous(beat: Rational), none(beat: Rational)
+            var isMovable: Bool { self == .movable }
+        }
+        struct PH {
+            var pitch: Rational, moveType: MoveType, tunedPitch: Rational
+        }
+        let beats = beatSet.sorted()
+        var phs = [Rational: [PH]]()
+        for score in scores {
+            for note in score.notes {
+                guard !note.isFullNoise else { continue }
+                let noteBeats = Set(note.pits.map { $0.beat + note.beatRange.start })
+                for beat in beats {
+                    if note.beatRange.contains(beat),
+                       let r = note.pitchWithStraight(atBeat: beat - note.beatRange.start) {
+                        let moveType: MoveType = !noteBeats.contains(beat) ?
+                            .none(beat: note.pits[r.pitI].beat + note.beatRange.start) :
+                        (r.pitI == 0 || note.pits[r.pitI - 1].pitch + note.pitch != r.pitch ?
+                            .movable :
+                            .previous(beat: note.pits[r.pitI - 1].beat + note.beatRange.start))
+                        if phs[beat]?.first(where: { $0.pitch == r.pitch })?
+                            .moveType.isMovable ?? true {
+                            
+                            phs.append(.init(pitch: r.pitch, moveType: moveType,
+                                             tunedPitch: r.pitch), forKey: beat)
+                        }
+                    }
+                }
+            }
+        }
+        func pitch(at ph: PH) -> Rational {
+            switch ph.moveType {
+            case .movable: fatalError()
+            case .previous(let beat), .none(let beat):
+                phs[beat]!.first { $0.pitch == ph.pitch }!.tunedPitch
+            }
+        }
+        for beat in beats {
+            guard let ooPHs = phs[beat] else { continue }
+            let count = ooPHs.filter { $0.moveType.isMovable }.count
+            phs[beat] = phs[beat]?.map {
+                .init(pitch: $0.pitch, moveType: $0.moveType,
+                      tunedPitch: $0.moveType.isMovable ? $0.tunedPitch : pitch(at: $0))
+            }
+            guard ooPHs.count > 1, count >= 1 else { continue }
+            let oPHs = ooPHs.sorted { $0.pitch < $1.pitch }
+            let fPitch = oPHs[0].pitch
+            let nPitchs = oPHs.map { ph in
+                ph.moveType.isMovable ?
+                Chord.justIntonationPitch(fromPitch: ph.pitch, basePitch: fPitch)
+                    ?? ph.pitch
+                : ph.pitch
+            }
+            let offset = zip(oPHs, nPitchs).map { Double($0.pitch) - Double($1) }.reduce(0, +)
+            / Double(count)
+            phs[beat] = zip(oPHs, nPitchs).map {
+                .init(pitch: $0.pitch, moveType: $0.moveType,
+                      tunedPitch: $0.moveType.isMovable ? .init(Double($1) + offset) : $1)
+            }
+        }
+        
+        return scores.map { score in
+            var replaceIVs = [IndexValue<Note>]()
+            for (noteI, note) in score.notes.enumerated() {
+                guard !note.isFullNoise else { continue }
+                var nNote = note, isReplaced = false
+                
+                for (pitI, pit) in note.pits.enumerated() {
+                    guard let nPitch = phs[pit.beat + note.beatRange.start]?
+                        .first(where: { $0.pitch == pit.pitch + note.pitch })?
+                        .tunedPitch else { continue }
+                    if nPitch != nNote.pits[pitI].pitch + nNote.pitch {
+                        nNote.pits[pitI].pitch = nPitch - nNote.pitch
+//                        print(Double(nPitch - nPitch.rounded()) * 100)
+                        isReplaced = true
+                    }
+                }
+                if isReplaced {
+                    replaceIVs.append(.init(nNote, at: noteI))
+//                    print("i", nNote.pits.map { ($0.pitch, $0.beat) })
+                }
+            }
+            return .init(replaceIVs: replaceIVs)
         }
     }
 }
