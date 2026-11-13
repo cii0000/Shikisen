@@ -43,7 +43,6 @@ extension Note {
     @discardableResult
     mutating func replace(lyric: String, at oi: Int, tempo: Rational,
                           beatInterval: Rational = EditGrid.fullEditBeatInterval,
-                          pitchInterval: Rational = EditGrid.fullEditPitchInterval,
                           isUpdateNext: Bool = true) -> Int {
         func update(lyric: String, at oi: Int, isOld: Bool = true) -> (lyricI: Int, isNext: Bool) {
             let oldNote = self
@@ -133,7 +132,7 @@ extension Note {
             let baseFF = FormantFilter().with(f0Pitch: .init(f0Pitch))
             
             let previousPhoneme: Phoneme?, previousFormantFilter: FormantFilter?, previousID: UUID?
-            let previousPitch: Rational?
+            let previousPitch: Double?
             if let preI = i.range.reversed().first(where: { !pits[$0].lyric.isEmpty }) {
                 previousPhoneme = Phoneme.phonemes(fromHiragana: pits[preI].lyric,
                                                    nextPhoneme: currentPhonemes.first).last
@@ -214,7 +213,7 @@ extension Note {
                     }
                     
                     ivps.append(.init(value: .init(beat: fBeat,
-                                                   pitch: result.pitch.rationalValue(intervalScale: pitchInterval) + ff.pitch,
+                                                   pitch: result.pitch + ff.pitch,
                                                    stereo: .init(volm: oldPit.stereo.volm,
                                                                  pan: result.stereo.pan,
                                                                  id: result.stereo.id),
@@ -639,7 +638,7 @@ extension FormantFilter {
     }
     
     func with(f0Pitch: Double) -> Self {
-        guard f0Pitch != Note.doubleDefaultF0Pitch else {
+        guard f0Pitch != Note.defaultF0Pitch else {
             return self
         }
         
@@ -1415,11 +1414,11 @@ struct KeyFormantFilter: Hashable {
     var formantFilter: FormantFilter
     var durSec = 0.0
     var sec = 0.0
-    var pitch = Rational()
+    var pitch = 0.0
     var id = UUID()
     
     init(_ formantFilter: FormantFilter,
-         durSec: Double = 0, sec: Double = 0, pitch: Rational = .init(), id: UUID = .init()) {
+         durSec: Double = 0, sec: Double = 0, pitch: Double = 0, id: UUID = .init()) {
         self.formantFilter = formantFilter
         self.durSec = durSec
         self.sec = sec
@@ -1433,7 +1432,7 @@ struct Mora: Hashable {
     
     init?(hiragana: String, baseFormantFilterA: FormantFilter,
           previousPhoneme: Phoneme?, previousFormantFilter: FormantFilter?, previousID: UUID?,
-          nextPhoneme: Phoneme?, previousPitch: Rational?, pitch: Rational) {
+          nextPhoneme: Phoneme?, previousPitch: Double?, pitch: Double) {
         var phonemes = Phoneme.phonemes(fromHiragana: hiragana, nextPhoneme: nextPhoneme)
         guard !phonemes.isEmpty else { return nil }
         
@@ -1541,7 +1540,7 @@ struct Mora: Hashable {
         } else {
             let oph = phonemes[0]
             let onsetScale = previousPhoneme == .sokuon ? 1.5 : 1
-            let onsetDurSec: Double, pitch: Rational, paddingSec: Double
+            let onsetDurSec: Double, pitch: Double, paddingSec: Double
             switch oph {
             case .n, .nj:
                 onsetDurSec = 0.06

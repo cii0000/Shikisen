@@ -112,13 +112,31 @@ extension LyricsUnison {
 }
 
 struct Pitch: Hashable {
-    var value = Rational(0)
+    var value = 0.0
+}
+extension Pitch: Protobuf {
+    init(_ pb: PBPitch) throws {
+        if pb.legacyQ == 0 {
+            value = pb.i == 0 ? pb.d : Double(pb.i)
+        } else {
+            value = Double(pb.legacyP) / Double(pb.legacyQ)
+        }
+    }
+    var pb: PBPitch {
+        .with {
+            if value.isInteger64 {
+                $0.i = Int64(value)
+            } else {
+                $0.d = value
+            }
+        }
+    }
 }
 extension Pitch {
     var octave: Int {
         Int((value / 12).rounded(.down))
     }
-    var unison: Rational {
+    var unison: Double {
         value.mod(12)
     }
     var fq: Double {
@@ -134,7 +152,7 @@ extension Pitch {
     }
     
     init(octave: Int, lyricsUnison: LyricsUnison) {
-        value = Rational(octave * 12) + Rational(lyricsUnison.unison)
+        value = .init(octave * 12) + .init(lyricsUnison.unison)
     }
     init(octave: Int, step: LyricsUnison.Step,
          accidental: LyricsUnison.Accidental = .none) {
@@ -147,17 +165,14 @@ extension Pitch {
         LyricsUnison.with(unison: Int(unison.rounded()))
     }
     
-    func displayString(hidableDecimal: Bool = true, deltaPitch: Rational = 0) -> String {
-        let octavePitch = value / 12
-        let iPart = octavePitch.rounded(.down)
-        let dPart = (octavePitch - iPart) * 12
+    func displayString(hidableDecimal: Bool = true, deltaPitch: Double = 0) -> String {
+        let iPart = (value / 12).rounded(.down)
+        let dPart = value % 12
         let dPartStr = String(format: "%02d", Int(dPart))
-        
         let deltaDPartStr: String
         if abs(deltaPitch) >= 12 {
-            let deltaOctavePitch = abs(deltaPitch) / 12
-            let deltaIPart = (deltaOctavePitch).rounded(.down)
-            let deltaDPart = (deltaOctavePitch - deltaIPart) * 12
+            let deltaIPart = (abs(deltaPitch) / 12).rounded(.down)
+            let deltaDPart = deltaPitch % 12
             deltaDPartStr = String(format: deltaPitch > 0 ? "+%d.%02d" : "-%d.%02d", Int(deltaIPart), Int(deltaDPart))
         } else {
             deltaDPartStr = String(format: deltaPitch > 0 ? "+%d" : "-%d", Int(abs(deltaPitch)))
@@ -174,11 +189,11 @@ extension Pitch {
         }
         
         if hidableDecimal && dPart.decimalPart == 0 {
-            return "\(iPart).\(dPartStr)" + deltaStr
+            return "\(Int(iPart)).\(dPartStr)" + deltaStr
         } else {
             let ddPart = dPart.decimalPart / EditGrid.fullEditPitchInterval
             let ddPartStr = String(format: "%d", Int(ddPart))
-            return "\(iPart).\(dPartStr).\(ddPartStr)" + deltaStr
+            return "\(Int(iPart)).\(dPartStr).\(ddPartStr)" + deltaStr
         }
     }
 }
@@ -1002,29 +1017,46 @@ extension Tone: MonoInterpolatable {
 struct Pit: Hashable {
     static let defaultVolm = 0.453125
     
-    var beat = Rational(0), pitch = Rational(0),
+    var beat = Rational(0), pitch = 0.0,
         stereo = Stereo(volm: defaultVolm), tone = Tone(), lyric = ""
 }
 extension Pit: Protobuf {
+    private static let legacyDefaultTone = Tone(spectlope: .init(sprols:
+        [Sprol(pitch: 12 * 0.75, volm: 0, noise: 0),
+         Sprol(pitch: 12 * 2, volm: 0.75, noise: 0),
+         Sprol(pitch: 12 * 3, volm: 1, noise: 0),
+         Sprol(pitch: 12 * 7, volm: 0.4, noise: 0),
+         Sprol(pitch: 12 * 7.25, volm: 0.5, noise: 0),
+         Sprol(pitch: 12 * 8.15, volm: 0.5, noise: 0),
+         Sprol(pitch: 12 * 8.75, volm: 0.125, noise: 0),
+         Sprol(pitch: 12 * 10, volm: 0, noise: 0)]
+    ))
+    
     init(_ pb: PBPit) throws {
         beat = (try? .init(pb.beat)) ?? 0
-        pitch = (try? .init(pb.pitch)) ?? 0
+        pitch = (try? Pitch(pb.pitch))?.value ?? 0
         stereo = (try? .init(pb.stereo)) ?? .init()
-        tone = (try? .init(pb.tone)) ?? .init()
+        tone = pb.hasTone ? (try? .init(pb.tone)) ?? .init() : .init()
+//        if tone.spectlope == Self.legacyDefaultTone.spectlope
+//            && tone.overtone == Self.legacyDefaultTone.overtone {//
+//            tone = .init()
+//        }
         lyric = pb.lyric
     }
     var pb: PBPit {
         .with {
             $0.beat = beat.pb
-            $0.pitch = pitch.pb
+            $0.pitch = Pitch(value: pitch).pb
             $0.stereo = stereo.pb
-            $0.tone = tone.pb
+            if !tone.isDefault {
+                $0.tone = tone.pb
+            }
             $0.lyric = lyric
         }
     }
 }
 extension Pit {
-    init(beat: Rational, pitch: Rational, volm: Double) {
+    init(beat: Rational, pitch: Double, volm: Double) {
         self.beat = beat
         self.pitch = pitch
         self.stereo = .init(volm: volm.clipped(Volm.volmRange))
@@ -1212,9 +1244,10 @@ extension Envelope: Protobuf {
 }
 
 struct Note: Hashable {
-    static let defaultF0Pitch = Rational(51), doubleDefaultF0Pitch = Double(defaultF0Pitch)
+    static let defaultF0Pitch = 51.0
+    
     var beatRange = 0 ..< Rational(1, 4)
-    var pitch = Rational(0), f0Pitch = defaultF0Pitch
+    var pitch = 0.0, f0Pitch = defaultF0Pitch
     var pits = [Pit()]
     var envelope = Envelope()
     var spectlopeHeight = Sheet.spectlopeHeight
@@ -1223,8 +1256,9 @@ struct Note: Hashable {
 extension Note: Protobuf {
     init(_ pb: PBNote) throws {
         beatRange = (try? RationalRange(pb.beatRange).value) ?? 0 ..< Rational(1, 4)
-        pitch = (try? Rational(pb.pitch)) ?? 0
-        f0Pitch = (try? Rational(pb.f0Pitch)) ?? Self.defaultF0Pitch
+        f0Pitch = pb.hasF0Pitch ?
+        (try? Pitch(pb.f0Pitch))?.value ?? Self.defaultF0Pitch : Self.defaultF0Pitch
+        pitch = (try? Pitch(pb.pitch))?.value ?? 0
         pits = pb.pits.compactMap { try? Pit($0) }.sorted(by: { $0.beat < $1.beat })
         if pits.isEmpty {
             pits = [Pit()]
@@ -1237,9 +1271,9 @@ extension Note: Protobuf {
     var pb: PBNote {
         .with {
             $0.beatRange = RationalRange(value: beatRange).pb
-            $0.pitch = pitch.pb
+            $0.pitch = Pitch(value: pitch).pb
             if f0Pitch != Self.defaultF0Pitch {
-                $0.f0Pitch = f0Pitch.pb
+                $0.f0Pitch = Pitch(value: f0Pitch).pb
             }
             $0.pits = pits.map { $0.pb }
             if envelope != .init() {
@@ -1260,7 +1294,7 @@ extension Note {
     var firstTone: Tone {
         firstPit.tone
     }
-    var firstPitch: Rational {
+    var firstPitch: Double {
         pitch + pits[0].pitch
     }
     var firstRoundedPitch: Int {
@@ -1269,10 +1303,10 @@ extension Note {
     var firstPitResult: PitResult {
         .init(notePitch: pitch, pitI: 0,
               isStraight: pits.count > 1 ? firstPit.pitch == pits[1].pitch : true,
-              pitch: .rational(firstPit.pitch), stereo: firstStereo,
+              pitch: firstPit.pitch, stereo: firstStereo,
               tone: firstTone, lyric: firstPit.lyric, envelope: envelope, id: id)
     }
-    var lastPitch: Rational {
+    var lastPitch: Double {
         pitch + pits.last!.pitch
     }
     
@@ -1295,7 +1329,7 @@ extension Note {
         }
     }
     
-    var pitchRange: Range<Rational> {
+    var pitchRange: Range<Double> {
         let minPitch = (pits.min(by: { $0.pitch < $1.pitch })?.pitch ?? 0) + pitch
         let maxPitch = (pits.max(by: { $0.pitch < $1.pitch })?.pitch ?? 0) + pitch
         return minPitch ..< maxPitch
@@ -1414,31 +1448,15 @@ extension Note {
         .init(pits: pits, beatRange: beatRange, tempo: tempo)
     }
     
-    enum ResultPitch: Hashable {
-        case rational(Rational), real(Double)
-        
-        var doubleValue: Double {
-            switch self {
-            case .rational(let value): .init(value)
-            case .real(let value): value
-            }
-        }
-        func rationalValue(intervalScale: Rational) -> Rational {
-            switch self {
-            case .rational(let value): value.interval(scale: intervalScale)
-            case .real(let value): .init(value, intervalScale: intervalScale)
-            }
-        }
-    }
     struct PitResult: Hashable {
-        var notePitch: Rational, pitI: Int, isStraight: Bool, pitch: ResultPitch, stereo: Stereo,
+        var notePitch: Double, pitI: Int, isStraight: Bool, pitch: Double, stereo: Stereo,
             tone: Tone, lyric: String, envelope: Envelope, id: UUID
         
         var sumTone: Double {
             tone.spectlope.sumVolm
         }
         var isJustIntonation: Bool {
-            if isStraight, case .rational(let pitch) = pitch,
+            if isStraight,
                Chord.unison(fromJustIntonationPitch: notePitch + pitch) != nil {
                 true
             } else {
@@ -1446,21 +1464,24 @@ extension Note {
             }
         }
     }
-    func pitchWithStraight(atBeat beat: Rational) -> (pitI: Int, pitch: Rational)? {
+    func pitchWithStraight(atBeat beat: Rational) -> [(pitI: Int, pitch: Double)] {
         if pits.count == 1 || beat <= pits[0].beat {
-            return (0, pits[0].pitch + pitch)
+            return pitchsWith(atBeat: beat)
         } else if let pit = pits.last, beat >= pit.beat {
-            return (pits.count - 1, pit.pitch + pitch)
+            return pitchsWith(atBeat: beat)
         }
         for pitI in 0 ..< pits.count - 1 {
             let pit = pits[pitI], nextPit = pits[pitI + 1]
             if beat >= pit.beat && beat < nextPit.beat {
                 if pit.pitch == nextPit.pitch {
-                    return (pitI, pit.pitch + pitch)
+                    return pitchsWith(atBeat: beat)
                 }
             }
         }
-        return nil
+        return []
+    }
+    func pitchsWith(atBeat beat: Rational) -> [(pitI: Int, pitch: Double)] {
+        pits.enumerated().filter { $0.element.beat == beat }.map { ($0.offset, $0.element.pitch + pitch) }
     }
     func pitResult(atBeat beat: Double) -> PitResult {
         pitResult(atBeat: beat, tempo: 120, from: pitbend(fromTempo: 120))
@@ -1469,14 +1490,14 @@ extension Note {
         if pits.count == 1 || beat <= .init(pits[0].beat) {
             let pit = pits[0]
             return .init(notePitch: pitch, pitI: 0, isStraight: true,
-                         pitch: .rational(pit.pitch), stereo: pit.stereo,
+                         pitch: pit.pitch, stereo: pit.stereo,
                          tone: pit.tone, lyric: pit.lyric, envelope: envelope, id: id)
         } else if let pit = pits.last, beat >= .init(pit.beat) {
             return .init(notePitch: pitch, pitI: pits.count - 1, isStraight: true,
-                         pitch: .rational(pit.pitch), stereo: pit.stereo,
+                         pitch: pit.pitch, stereo: pit.stereo,
                          tone: pit.tone, lyric: pit.lyric, envelope: envelope, id: id)
         }
-        var nPitI = 0, isStraight = false, straightPitch: Rational?
+        var nPitI = 0, isStraight = false, straightPitch: Double?
         for pitI in 0 ..< pits.count - 1 {
             let pit = pits[pitI], nextPit = pits[pitI + 1]
             if beat >= .init(pit.beat) && beat < .init(nextPit.beat) {
@@ -1486,7 +1507,7 @@ extension Note {
                 if pit.isEqualWithoutBeat(nextPit) {
                     return .init(notePitch: pitch, pitI: pitI,
                                  isStraight: true,
-                                 pitch: .rational(pit.pitch), stereo: pit.stereo,
+                                 pitch: pit.pitch, stereo: pit.stereo,
                                  tone: pit.tone, lyric: pit.lyric, envelope: envelope, id: id)
                 }
             }
@@ -1494,7 +1515,7 @@ extension Note {
         
         let sec = beat * 60 / tempo
         return .init(notePitch: pitch, pitI: nPitI, isStraight: isStraight,
-                     pitch: straightPitch != nil ? .rational(straightPitch!) : .real(pitbend.pitch(atSec: sec) * 12),
+                     pitch: straightPitch != nil ? straightPitch! : pitbend.pitch(atSec: sec) * 12,
                      stereo: pitbend.stereo(atSec: sec),
                      tone: .init(overtone: pitbend.overtone(atSec: sec),
                                  spectlope: pitbend.spectlope(atSec: sec),
@@ -1630,8 +1651,8 @@ extension Note {
 extension Note {
     private static func pitsFrom(recoilBeat0 beat0: Rational, beat1: Rational,
                                  beat2: Rational, beat3: Rational, lastBeat: Rational,
-                                 pitch0: Rational, pitch1: Rational, pitch2: Rational,
-                                 pitch3: Rational, lastPitch: Rational,
+                                 pitch0: Double, pitch1: Double, pitch2: Double,
+                                 pitch3: Double, lastPitch: Double,
                                  v1Volm: Double) -> [Pit] {
         [.init(beat: 0, pitch: pitch0, volm: 0.95),
          .init(beat: beat0, pitch: pitch1, volm: 1),
@@ -1641,30 +1662,30 @@ extension Note {
          .init(beat: lastBeat, pitch: lastPitch, volm: 0.9 * v1Volm)]
     }
     private static func pitsFrom(recoilBeat0 beat0: Rational, beat1: Rational, lastBeat: Rational,
-                                 pitch0: Rational, pitch1: Rational,
-                                 pitch2: Rational, lastPitch: Rational) -> [Pit] {
+                                 pitch0: Double, pitch1: Double,
+                                 pitch2: Double, lastPitch: Double) -> [Pit] {
         [.init(beat: 0, pitch: pitch0, volm: 0.95),
          .init(beat: beat0, pitch: pitch1, volm: 0.975),
          .init(beat: beat1, pitch: pitch2, volm: 1),
          .init(beat: lastBeat, pitch: lastPitch, volm: 0.9)]
     }
     private static func pitsFrom(oneBeat0 beat0: Rational, beat1: Rational, lastBeat: Rational,
-                                 pitch0: Rational, pitch1: Rational, lastPitch: Rational) -> [Pit] {
+                                 pitch0: Double, pitch1: Double, lastPitch: Double) -> [Pit] {
         [.init(beat: 0, pitch: pitch0, volm: 0.975),
          .init(beat: beat0, pitch: pitch1, volm: 1),
          .init(beat: beat1, pitch: 0, volm: 1),
          .init(beat: lastBeat, pitch: lastPitch, volm: 0.9)]
     }
     private static func pitsFrom(oneBeat0 beat0: Rational,  lastBeat: Rational,
-                                 pitch0: Rational, pitch1: Rational, lastPitch: Rational) -> [Pit] {
+                                 pitch0: Double, pitch1: Double, lastPitch: Double) -> [Pit] {
         [.init(beat: 0, pitch: pitch0, volm: 0.975),
          .init(beat: beat0, pitch: pitch1, volm: 1),
          .init(beat: lastBeat, pitch: lastPitch, volm: 0.9)]
     }
-    private static func pitsFrom(vibratoBeatPitchs bps: [(beat: Rational, pitch: Rational)],
+    private static func pitsFrom(vibratoBeatPitchs bps: [(beat: Rational, pitch: Double)],
                                  vibratoStartBeat vBeat: Rational,
                                  beat0: Rational,  lastBeat: Rational,
-                                 pitch0: Rational, lastPitch: Rational) -> [Pit] {
+                                 pitch0: Double, lastPitch: Double) -> [Pit] {
         guard bps.count % 2 == 0 else { fatalError() }
         var pits = [Pit]()
         pits.append(.init(beat: 0, pitch: pitch0, volm: 0.975))
@@ -1686,21 +1707,21 @@ extension Note {
         }
         let isStartVowel = previousFq == nil && isVowel
         let beat0 = beat(fromT: isStartVowel ? 0.1 : 0.075)
-        let pitch0 = isStartVowel ? -Rational(3, 4) : -Rational(1, 2)
+        let pitch0 = isStartVowel ? -0.75 : -0.5
         let lastBeat = beat(fromT: 1)
-        let lastPitch = -Rational(1, 2)
+        let lastPitch = -0.5
         if isVibrato {
             let vst = isStartVowel ? 0.175 : 0.15
             let vibratoCount = Int((durSec / (1 / 6.0)).rounded()) * 2 + 1
-            let vibratoPitch = Rational(1, 2)
-            var sys = [(beat: Rational, pitch: Rational)]()
+            let vibratoPitch = 0.5
+            var sys = [(beat: Rational, pitch: Double)]()
             sys.reserveCapacity(vibratoCount + 1)
             if vibratoCount > 2 {
                 for i in 2 ..< vibratoCount {
                     let t = Double(i + 1) / Double(vibratoCount + 1)
                     sys.append((beat(fromT: vst + 0.95 * (1 - vst) * t * t),
                                 (i % 2 == 0 ? vibratoPitch : -vibratoPitch)
-                                * (i < vibratoCount / 2 ? Rational(1, 2) : 1)))
+                                * (i < vibratoCount / 2 ? 0.5 : 1)))
                 }
             } else {
                 sys.append((beat(fromT: 0.5), 0))
@@ -1711,19 +1732,19 @@ extension Note {
                                  pitch0: pitch0, lastPitch: lastPitch)
         } else if durSec < 0.15 {
             return Self.pitsFrom(oneBeat0: beat(fromT: 0.3), lastBeat: lastBeat,
-                      pitch0: -Rational(1, 4), pitch1: 0, lastPitch: -Rational(1, 2))
+                                 pitch0: -0.25, pitch1: 0, lastPitch: -0.5)
         } else if durSec < 0.3, let previousFq, let nextFq, fq > previousFq && fq > nextFq {
             return Self.pitsFrom(oneBeat0: beat(fromT: 0.3), beat1: beat(fromT: 0.7), lastBeat: lastBeat,
-                      pitch0: -Rational(1, 4), pitch1: 0, lastPitch: -Rational(5, 4))
+                                 pitch0: -0.25, pitch1: 0, lastPitch: -1.25)
         } else if durSec < 0.3 {
             return Self.pitsFrom(recoilBeat0: beat0, beat1: beat(fromT: isStartVowel ? 0.5 : 0.3), lastBeat: lastBeat,
-                      pitch0: pitch0, pitch1: Rational(1, 2), pitch2: -Rational(1, 4),
+                                 pitch0: pitch0, pitch1: 0.5, pitch2: -0.25,
                       lastPitch: nextFq == nil ? lastPitch / 2 : lastPitch)
         } else {
             return Self.pitsFrom(recoilBeat0: beat0, beat1: beat(fromT: isStartVowel ? 0.5 : 0.3),
                                  beat2: beat(fromT: 0.7), beat3: beat(fromT: 0.8), lastBeat: lastBeat,
-                                 pitch0: pitch0, pitch1: Rational(1, 2),
-                                 pitch2: -Rational(1, 4), pitch3: Rational(1, 4),
+                                 pitch0: pitch0, pitch1: 0.5,
+                                 pitch2: -0.25, pitch3: 0.25,
                                  lastPitch: nextFq == nil ? lastPitch / 2 : lastPitch,
                                  v1Volm: isVibrato ? 0.9 : 0.95)
         }
@@ -1990,45 +2011,44 @@ extension Chord {
         return nRanges
     }
     
-    static func justIntonationPitch(fromPitch pitch: Rational,
-                                    basePitch: Rational) -> Rational? {
+    static func justIntonationPitch(fromPitch pitch: Double,
+                                    basePitch: Double) -> Double? {
         if let jiu = justIntonationUnison(fromPitch: pitch - basePitch) {
             jiu + basePitch
         } else {
             nil
         }
     }
-    static func justIntonationUnison(fromPitch pitch: Rational) -> Rational? {
+    static func justIntonationUnison(fromPitch pitch: Double) -> Double? {
         guard pitch.isInteger else { return nil }
-        let pitch = pitch.integralPart
-        let intPitch = pitch / 12
-        return justIntonationUnison(fromUnison: pitch.mod(12)) + .init(intPitch * 12)
+        let nPitch = Int(pitch.integralPart)
+        let intPitch = nPitch / 12
+        return justIntonationUnison(fromUnison: nPitch.mod(12)) + .init(intPitch * 12)
     }
-    static func unison(fromJustIntonationPitch jiPitch: Rational) -> Int? {
+    static func unison(fromJustIntonationPitch jiPitch: Double) -> Int? {
         guard !jiPitch.isInteger else { return nil }
         let unison = jiPitch.mod(12)
-        let dUnison = unison.decimalPart
         for i in 1 ... 11 {
             let n = justIntonationUnison(fromUnison: i)
-            if (n < Rational(i) ? n - Rational(i - 1) : n - Rational(i)) == dUnison {
+            if n.isApproximatelyEqual(unison, tolerance: 0.001) {
                 return i
             }
         }
         return nil
     }
-    static func justIntonationUnison(fromUnison unison: Int) -> Rational {
+    static func justIntonationUnison(fromUnison unison: Int) -> Double {
         switch unison {
-        case 1: 1 + .init(1173, 10000)
-        case 2: 2 + .init(391, 10000)
-        case 3: 3 + .init(1564, 10000)
-        case 4: 4 + .init(-1369, 10000)
-        case 5: 5 + .init(-196, 10000)
-        case 6: 6 + .init(-978, 10000)
-        case 7: 7 + .init(196, 10000)
-        case 8: 8 + .init(1369, 10000)
-        case 9: 9 + .init(-1564, 10000)
-        case 10: 10 + .init(-391, 10000)
-        case 11: 11 + .init(-1173, 10000)
+        case 1: 12 * .log2(16 / 15.0)
+        case 2: 12 * .log2(9 / 8.0)
+        case 3: 12 * .log2(6 / 5.0)
+        case 4: 12 * .log2(5 / 4.0)
+        case 5: 12 * .log2(4 / 3.0)
+        case 6: 12 * .log2(45 / 32.0)
+        case 7: 12 * .log2(3 / 2.0)
+        case 8: 12 * .log2(8 / 5.0)
+        case 9: 12 * .log2(5 / 3.0)
+        case 10: 12 * .log2(16 / 9.0)
+        case 11: 12 * .log2(15 / 8.0)
         default: 0
         }
     }
@@ -2059,7 +2079,7 @@ struct ScoreOption: Hashable {
     var beatRange = Music.defaultBeatRange
     var loopDurBeat: Rational = 0
     var keyBeats: [Rational] = [4, 8, 12]
-    var scales: [Rational] = [0, 2, 4, 5, 7, 9, 11]
+    var scales: [Double] = [0, 2, 4, 5, 7, 9, 11]
     var tempo = Music.defaultTempo
     var timelineY = Sheet.timelineY
     var isEnabled = false
@@ -2070,7 +2090,7 @@ extension ScoreOption: Protobuf {
         beatRange = (try? RationalRange(pb.beatRange).value) ?? Music.defaultBeatRange
         loopDurBeat = (try? Rational(pb.loopDurBeat)) ?? 0
         keyBeats = pb.keyBeats.compactMap { try? Rational($0) }
-        scales = pb.scales.compactMap { try? Rational($0) }
+        scales = pb.scales.compactMap { (try? Pitch($0))?.value }
         tempo = (try? Rational(pb.tempo))?.clipped(Music.tempoRange) ?? Music.defaultTempo
         timelineY = pb.timelineY.clipped(min: Sheet.timelineY,
                                          max: Sheet.height - Sheet.timelineY)
@@ -2082,7 +2102,7 @@ extension ScoreOption: Protobuf {
             $0.beatRange = RationalRange(value: beatRange).pb
             $0.loopDurBeat = loopDurBeat.pb
             $0.keyBeats = keyBeats.map { $0.pb }
-            $0.scales = scales.map { $0.pb }
+            $0.scales = scales.map { Pitch(value: $0).pb }
             if tempo != Music.defaultTempo {
                 $0.tempo = tempo.pb
             }
@@ -2099,11 +2119,12 @@ extension ScoreOption {
 }
 
 struct Score: BeatRangeType, Hashable {
-    static let minPitch = Rational(0, 12), maxPitch = Rational(10 * 12)
+    static let minPitch = 0.0, maxPitch = 120.0
     static let pitchRange = minPitch ..< maxPitch
     static let doubleMinPitch = 0.0, doubleMaxPitch = 120.0
     static let doublePitchRange = doubleMinPitch ... doubleMaxPitch
-    static let minFq = Pitch.fq(fromPitch: doubleMinPitch), maxFq = Pitch.fq(fromPitch: doubleMaxPitch)
+    static let minFq = Pitch.fq(fromPitch: doubleMinPitch),
+               maxFq = Pitch.fq(fromPitch: doubleMaxPitch)
     static let fqRange = minFq ... maxFq
     
     var notes = [Note]()
@@ -2113,7 +2134,7 @@ struct Score: BeatRangeType, Hashable {
     var tempo = Music.defaultTempo
     var timelineY = Sheet.timelineY
     var keyBeats = [Rational]()
-    var scales: [Rational] = [0, 2, 4, 5, 7, 9, 11]
+    var scales: [Double] = [0, 2, 4, 5, 7, 9, 11]
     var isEnabled = false
     var isShownSpectrogram = false
     var id = UUID()
@@ -2125,7 +2146,7 @@ extension Score: Protobuf {
         beatRange = (try? RationalRange(pb.beatRange).value) ?? Music.defaultBeatRange
         loopDurBeat = (try? Rational(pb.loopDurBeat)) ?? 0
         keyBeats = pb.keyBeats.compactMap { try? Rational($0) }
-        scales = pb.scales.compactMap { try? Rational($0) }
+        scales = pb.scales.compactMap { (try? Pitch($0))?.value }
         tempo = (try? Rational(pb.tempo))?.clipped(Music.tempoRange) ?? Music.defaultTempo
         timelineY = pb.timelineY.clipped(min: Sheet.timelineY,
                                          max: Sheet.height - Sheet.timelineY)
@@ -2140,7 +2161,7 @@ extension Score: Protobuf {
             $0.beatRange = RationalRange(value: beatRange).pb
             $0.loopDurBeat = loopDurBeat.pb
             $0.keyBeats = keyBeats.map { $0.pb }
-            $0.scales = scales.map { $0.pb }
+            $0.scales = scales.map { Pitch(value: $0).pb }
             $0.tempo = tempo.pb
             $0.timelineY = timelineY
             $0.isEnabled = isEnabled
@@ -2319,7 +2340,7 @@ extension Score {
             var isMovable: Bool { self == .movable }
         }
         struct PH {
-            var pitch: Rational, moveType: MoveType, tunedPitch: Rational
+            var pitch: Double, moveType: MoveType, tunedPitch: Double
         }
         let beats = beatSet.sorted()
         var phs = [Rational: [PH]]()
@@ -2328,26 +2349,27 @@ extension Score {
                 guard !note.isFullNoise else { continue }
                 let noteBeats = Set(note.pits.map { $0.beat + note.beatRange.start })
                 for beat in beats {
-                    if note.beatRange.contains(beat),
-                       let r = note.pitchWithStraight(atBeat: beat - note.beatRange.start) {
-                        let moveType: MoveType = !noteBeats.contains(beat) ?
-                            .none(beat: note.pits[r.pitI].beat + note.beatRange.start) :
-                        (r.pitI == 0 || note.pits[r.pitI - 1].pitch + note.pitch != r.pitch ?
-                            .movable :
-                            .previous(beat: note.pits[r.pitI - 1].beat + note.beatRange.start))
-                        if phs[beat]?.first(where: { $0.pitch == r.pitch })?
-                            .moveType.isMovable ?? true {
-                            
-                            phs.append(.init(pitch: r.pitch, moveType: moveType,
-                                             tunedPitch: r.pitch), forKey: beat)
+                    if note.beatRange.contains(beat) {
+                        for r in note.pitchWithStraight(atBeat: beat - note.beatRange.start) {
+                            let moveType: MoveType = !noteBeats.contains(beat) ?
+                                .none(beat: note.pits[r.pitI].beat + note.beatRange.start) :
+                            (r.pitI == 0 || note.pits[r.pitI - 1].pitch + note.pitch != r.pitch ?
+                                .movable :
+                                    .previous(beat: note.pits[r.pitI - 1].beat + note.beatRange.start))
+                            if phs[beat]?.first(where: { $0.pitch == r.pitch })?
+                                .moveType.isMovable ?? true {
+                                
+                                phs.append(.init(pitch: r.pitch, moveType: moveType,
+                                                 tunedPitch: r.pitch), forKey: beat)
+                            }
                         }
                     }
                 }
             }
         }
-        func pitch(at ph: PH) -> Rational {
+        func pitch(at ph: PH) -> Double {
             switch ph.moveType {
-            case .movable: fatalError()
+            case .movable: ph.tunedPitch
             case .previous(let beat), .none(let beat):
                 phs[beat]!.first { $0.pitch == ph.pitch }!.tunedPitch
             }
@@ -2357,7 +2379,7 @@ extension Score {
             let count = ooPHs.filter { $0.moveType.isMovable }.count
             phs[beat] = phs[beat]?.map {
                 .init(pitch: $0.pitch, moveType: $0.moveType,
-                      tunedPitch: $0.moveType.isMovable ? $0.tunedPitch : pitch(at: $0))
+                      tunedPitch: pitch(at: $0))
             }
             guard ooPHs.count > 1, count >= 1 else { continue }
             let oPHs = ooPHs.sorted { $0.pitch < $1.pitch }

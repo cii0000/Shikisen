@@ -238,6 +238,9 @@ extension Double {
     var isInteger: Bool {
         Int(exactly: self) != nil
     }
+    var isInteger64: Bool {
+        Int64(exactly: self) != nil
+    }
     func string(digitsCount: Int, isEnabledZeroInteger: Bool = true) -> String {
         !isEnabledZeroInteger && self.isInteger ?
         "\(Int(self))" :
@@ -593,6 +596,17 @@ extension Double {
     }
 }
 
+extension Range where Bound == Int {
+    init?(_ v: Range<Double>) {
+        let l = v.lowerBound.rounded(.up), u = v.upperBound.rounded(.down)
+        if l <= u {
+            self = Int(l) ..< Int(u)
+        } else {
+            return nil
+        }
+    }
+}
+
 enum Easing: CaseIterable, Hashable {
     case easeIn, easeOut, easeInOut,
          easeInSin, easeOutSin, easeInOutSin,
@@ -631,11 +645,6 @@ extension Range where Bound == Double {
     }
     init(_ v: Range<Rational>) {
         self = Double(v.lowerBound) ..< Double(v.upperBound)
-    }
-}
-extension Range where Bound == Int {
-    init(_ v: Range<Double>) {
-        self = Int(v.lowerBound) ..< Int(v.upperBound)
     }
 }
 

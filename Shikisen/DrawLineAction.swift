@@ -160,9 +160,9 @@ final class LineAction: Action {
     }
     
     private var isDrawNote = false
-    private var noteSheetView: SheetView?, oldPitch = Rational(0),
+    private var noteSheetView: SheetView?, oldPitch = 0.0,
                 note = Note(),
-                beganScore: Score?, beganPitch = Rational(), octaveNode: Node?,
+                beganScore: Score?, beganPitch = 0.0, octaveNode: Node?,
                 oldBeat = Rational(0), noteOldVolm: Double?,
                 noteI: Int?, noteStartBeat: Rational?, notePlayer: NotePlayer?
     

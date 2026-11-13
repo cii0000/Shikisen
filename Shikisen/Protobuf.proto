@@ -199,9 +199,16 @@ message PBTone {
     PBUUID id = 3;
 }
 
+message PBPitch {
+    int64 legacyP = 1;
+    int64 legacyQ = 2;
+    int64 i = 3;
+    double d = 4;
+}
+
 message PBPit {
     PBRational beat = 1;
-    PBRational pitch = 2;
+    PBPitch pitch = 2;
     PBStereo stereo = 3;
     PBTone tone = 4;
     string lyric = 5;
@@ -228,8 +235,8 @@ message PBEnvelope {
 }
 
 message PBNote {
-    PBRational pitch = 1;
-    PBRational f0Pitch = 11;
+    PBPitch pitch = 1;
+    PBPitch f0Pitch = 11;
     repeated PBPit pits = 2;
     PBRationalRange beatRange = 3;
     PBEnvelope envelope = 7;
@@ -243,7 +250,7 @@ message PBScoreOption {
     PBRational tempo = 2;
     double timelineY = 7;
     repeated PBRational keyBeats = 4;
-    repeated PBRational scales = 8;
+    repeated PBPitch scales = 8;
     bool isEnabled = 3;
     bool isShownSpectrogram = 5;
 }
@@ -255,7 +262,7 @@ message PBScore {
     PBRational tempo = 3;
     double timelineY = 10;
     repeated PBRational keyBeats = 7;
-    repeated PBRational scales = 11;
+    repeated PBPitch scales = 11;
     bool isEnabled = 4;
     bool isShownSpectrogram = 8;
     PBUUID id = 5;
@@ -710,7 +717,7 @@ message PBCopiedAnimation {
 }
 message PBNotesValue {
     repeated PBNote notes = 1;
-    PBRational deltaPitch = 2;
+    PBPitch deltaPitch = 2;
     bool isSelected = 3;
 }
 message PBInterOptionsValue {

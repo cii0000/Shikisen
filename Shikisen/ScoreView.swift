@@ -147,8 +147,8 @@ enum EditGrid {
     static let fullEditBeatInterval = Rational(1, 384),
                secondBeatInterval = Rational(1, 48),
                beatInterval = Rational(1, 8)
-    static let fullEditPitchInterval = Rational(1, 48),
-               pitchInterval = Rational(1)
+    static let fullEditPitchInterval = 1 / 64.0,
+               pitchInterval = 1.0
     
     init(logScale: Double) {
         switch logScale {
@@ -165,7 +165,7 @@ enum EditGrid {
         case .full: Self.fullEditBeatInterval
         }
     }
-    var pitchInterval: Rational {
+    var pitchInterval:Double {
         switch self {
         case .main: Self.pitchInterval
         case .second: Self.pitchInterval
@@ -599,14 +599,11 @@ extension ScoreView {
     func pitch(atY y: Double) -> Double {
         (y - pitchStartY) / pitchHeight
     }
-    func pitch(atY y: Double, interval: Rational) -> Rational {
-        Rational((y - pitchStartY) / pitchHeight, intervalScale: interval)
+    func pitch(atY y: Double, interval: Double) -> Double {
+        ((y - pitchStartY) / pitchHeight).interval(scale: interval)
     }
-    func smoothPitch(atY y: Double) -> Double? {
+    func smoothPitch(atY y: Double) -> Double {
         (y - pitchStartY) / pitchHeight
-    }
-    func y(fromPitch pitch: Rational) -> Double {
-        Double(pitch) * pitchHeight + pitchStartY
     }
     func y(fromPitch pitch: Double) -> Double {
         pitch * pitchHeight + pitchStartY
@@ -851,7 +848,7 @@ extension ScoreView {
         
         let scaleW = 4.0, scaleCW = 8.0
         let roundedSPitch = pitchRange.start.rounded(.down)
-        let deltaPitch = Rational(1, 16)
+        let deltaPitch = 1 / 16.0
         let pitchR1 = EditGrid.pitchInterval
         var cPitch = roundedSPitch
         while cPitch <= pitchRange.end {
@@ -997,7 +994,7 @@ extension ScoreView {
             for pitch in intPitchRange {
                 let pitchUnison = pitch.mod(12)
                 guard unisonsSet.contains(pitchUnison) else { continue }
-                let py = self.y(fromPitch: Rational(pitch))
+                let py = self.y(fromPitch: .init(pitch))
                 chordEdges.append((.init(.init(nsx, py), .init(nex, py)),
                                    .init(typers.filter { $0.unisons.contains(pitchUnison) })))
             }
@@ -1061,7 +1058,7 @@ extension ScoreView {
             
             let plh = 0.5
             for pitchAndTyper in cbpt.pitchAndTypers {
-                let py = self.y(fromPitch: Rational(pitchAndTyper.pitch))
+                let py = self.y(fromPitch: .init(pitchAndTyper.pitch))
                 let nw = maxW * Double(pitchAndTyper.typers.count - 1)
                 for (ti, typer) in pitchAndTyper.typers.enumerated() {
                     let fx = chordCenterX - nw / 2 + maxW * Double(ti)
@@ -1095,7 +1092,7 @@ extension ScoreView {
         return node
     }
     func octaveNode(noteIs: [Int], _ color: Color = .octave) -> Node {
-        var vs = Set<Rational>()
+        var vs = Set<Double>()
         let nodes = noteIs.flatMap {
             let node = notesNode.children[$0].children[0].clone
             return octaveNodes(fromPitch: model.notes[$0].firstPitch, node, color,
@@ -1103,15 +1100,17 @@ extension ScoreView {
         }
         return Node(children: nodes)
     }
-    func octaveNode(fromPitch pitch: Rational, _ noteNode: Node, isEnabledPitchLine: Bool = true,
-                     _ color: Color = .octave) -> Node {
-        var vs = Set<Rational>()
+    func octaveNode(fromPitch pitch: Double, _ noteNode: Node,
+                    isEnabledPitchLine: Bool = true,
+                    _ color: Color = .octave) -> Node {
+        var vs = Set<Double>()
         return Node(children: octaveNodes(fromPitch: pitch, noteNode,
                                           isEnabledPitchLine: isEnabledPitchLine, color,
                                           addedPitches: &vs))
     }
-    func octaveNodes(fromPitch pitch: Rational, _ noteNode: Node, isEnabledPitchLine: Bool = true,
-    _ color: Color = .octave, addedPitches: inout Set<Rational>) -> [Node] {
+    func octaveNodes(fromPitch pitch: Double, _ noteNode: Node,
+                     isEnabledPitchLine: Bool = true,
+                     _ color: Color = .octave, addedPitches: inout Set<Double>) -> [Node] {
         let pitchRange = Score.pitchRange
         guard pitchRange.contains(pitch) else { return .init() }
         let pitchLineColor = Set(model.scales).contains(pitch.mod(12)) ?
@@ -1179,14 +1178,14 @@ extension ScoreView {
         return Rect(x: nx - nKnobW / 2, y: timelineCenterY - knobH / 2,
                     width: nKnobW, height: knobH)
     }
-    func scaleRect(fromPitch pitch: Rational) -> Rect {
+    func scaleRect(fromPitch pitch: Double) -> Rect {
         let sx = x(atBeat: model.beatRange.start)
         let ex = x(atBeat: model.beatRange.end)
         let y = y(fromPitch: pitch)
         let lw = pitch.isInteger ? 0.5 : 0.25
         return .init(x: sx, y: y - lw / 2, width: ex - sx, height: lw)
     }
-    func scaleRects(fromUnison unison: Rational) -> [Rect] {
+    func scaleRects(fromUnison unison: Double) -> [Rect] {
         let pitchRange = Score.pitchRange
         let sx = x(atBeat: model.beatRange.start)
         let ex = x(atBeat: model.beatRange.end)
@@ -1201,14 +1200,14 @@ extension ScoreView {
         }
         return rects
     }
-    func scaleKnobRect(fromPitch pitch: Rational) -> Rect {
+    func scaleKnobRect(fromPitch pitch: Double) -> Rect {
         let lw = pitch.isInteger ? 1.0 : 0.5, scaleW = 4.0
         let sx = x(atBeat: model.beatRange.start)
         let py = self.y(fromPitch: pitch)
         return Rect(x: sx - Sheet.textPadding.width / 2 - scaleW / 2, y: py - lw / 2,
                     width: scaleW, height: lw)
     }
-    func scaleNode(mainPitch: Rational,
+    func scaleNode(mainPitch: Double,
                    mainColor: Color = .subInterpolated, _ color: Color = .subBorder) -> Node {
         let score = model, pitchRange = Score.pitchRange
         let scaleSet = Set(score.scales.map { $0.mod(12) })
@@ -1764,7 +1763,7 @@ extension ScoreView {
                     let nBeat = n.beat
                     let nx = self.x(atBeat: nBeat)
                     let sprols = pitbend.spectlope(atSec: Double(model.sec(fromBeat: nBeat - note.beatRange.start))).sprols
-                    let psPitch = .init(note.pitch) + n.result.pitch.doubleValue
+                    let psPitch = note.pitch + n.result.pitch
                     let noteY = y(fromPitch: psPitch)
                     
                     let topY = noteY
@@ -1981,7 +1980,7 @@ extension ScoreView {
         let isHiddenFullEdit = isMinSpectlopeHeight ? !isFullEdit : !isEditTone
         
         let releaseBeat = beat(atX: releaseX) - Double(note.beatRange.start)
-        let releaseY = y(fromPitch: note.pitResult(atBeat: releaseBeat).pitch.doubleValue + .init(note.pitch))
+        let releaseY = y(fromPitch: note.pitResult(atBeat: releaseBeat).pitch + note.pitch)
         let envelopePs = [attackP(from: note),
                           decayP(from: note),
                           Point(releaseX, releaseY + halfNH + 0.5)]
@@ -2632,8 +2631,8 @@ extension ScoreView {
     
     enum OptionHitResult {
         case keyBeat(beatI: Int)
-        case scale(scaleI: Int, pitch: Rational)
-        case allScale(scaleI: Int, pitch: Rational)
+        case scale(scaleI: Int, pitch: Double)
+        case allScale(scaleI: Int, pitch: Double)
     }
     func hitTestOption(_ p: Point, scale: Double) -> OptionHitResult? {
         if let keyBeatI = keyBeatIndex(at: p, scale: scale) {
@@ -2997,28 +2996,28 @@ extension ScoreView {
     }
     func noteY(atX x: Double, from note: Note) -> Double {
         let result = note.pitResult(atBeat: beat(atX: x) - .init(note.beatRange.start))
-        return y(fromPitch: (.init(note.pitch) + result.pitch.doubleValue).clipped(Score.doublePitchRange))
+        return y(fromPitch: (.init(note.pitch) + result.pitch).clipped(Score.doublePitchRange))
     }
     func noteY(atBeat beat: Double, from note: Note) -> Double {
         let result = note.pitResult(atBeat: .init(beat - .init(note.beatRange.start)))
-        return y(fromPitch: (.init(note.pitch) + result.pitch.doubleValue).clipped(Score.doublePitchRange))
+        return y(fromPitch: (.init(note.pitch) + result.pitch).clipped(Score.doublePitchRange))
     }
     func noteY(atBeat beat: Rational, from note: Note) -> Double {
         let result = note.pitResult(atBeat: .init(beat - note.beatRange.start))
-        return y(fromPitch: (.init(note.pitch) + result.pitch.doubleValue).clipped(Score.doublePitchRange))
+        return y(fromPitch: (.init(note.pitch) + result.pitch).clipped(Score.doublePitchRange))
     }
     func pitResult(atBeat beat: Rational, from note: Note) -> Note.PitResult {
         note.pitResult(atBeat: .init(beat - note.beatRange.start))
     }
     func noteY(from result: Note.PitResult, from note: Note) -> Double {
-        y(fromPitch: (.init(note.pitch) + result.pitch.doubleValue).clipped(Score.doublePitchRange))
+        y(fromPitch: (.init(note.pitch) + result.pitch).clipped(Score.doublePitchRange))
     }
     func pitch(atBeat beat: Rational, from note: Note) -> Double {
         let result = note.pitResult(atBeat: .init(beat - note.beatRange.start))
-        return .init(note.pitch) + result.pitch.doubleValue
+        return .init(note.pitch) + result.pitch
     }
     func pitch(from result: Note.PitResult, from note: Note) -> Double {
-        (.init(note.pitch) + result.pitch.doubleValue).clipped(Score.doublePitchRange)
+        (.init(note.pitch) + result.pitch).clipped(Score.doublePitchRange)
     }
     func stereo(atX x: Double, at noteI: Int) -> Stereo {
         let note = model.notes[noteI]
@@ -3295,16 +3294,12 @@ extension ScoreView {
         return (y, tone.spectlope.sprol(atPitch: pitch))
     }
     
-    func splittedPit(at p: Point, at noteI: Int, beatInterval: Rational, pitchInterval: Rational) -> Pit {
+    func splittedPit(at p: Point, at noteI: Int,
+                     beatInterval: Rational, pitchInterval: Double) -> Pit {
         let note = model.notes[noteI]
         let beat: Double = beat(atX: p.x)
         let result = note.pitResult(atBeat: beat - .init(note.beatRange.start))
-        let pitch = switch result.pitch {
-        case .rational(let rational):
-            rational.interval(scale: beatInterval)
-        case .real(let real):
-            Rational(real, intervalScale: pitchInterval)
-        }
+        let pitch = result.pitch.interval(scale: pitchInterval)
         
         let stereo: Stereo, tone: Tone
         if result.pitI + 1 < note.pits.count {
@@ -3361,7 +3356,7 @@ extension ScoreView {
         let attackW = width(atDurSec: envelope.attackSec)
         let attackX = nsx + attackW
         let attackBeat = beat(atX: attackX) - Double(note.beatRange.start)
-        let attackY = y(fromPitch: note.pitResult(atBeat: attackBeat).pitch.doubleValue + .init(note.pitch))
+        let attackY = y(fromPitch: note.pitResult(atBeat: attackBeat).pitch + .init(note.pitch))
         let halfNH = noteH(from: note) / 2 + 0.5
         return Point(attackX, attackY + halfNH)
     }
@@ -3372,7 +3367,7 @@ extension ScoreView {
         let decayW = width(atDurSec: envelope.decaySec)
         let decayX = nsx + attackW + decayW
         let decayBeat = beat(atX: decayX) - Double(note.beatRange.start)
-        let decayY = y(fromPitch: note.pitResult(atBeat: decayBeat).pitch.doubleValue + .init(note.pitch))
+        let decayY = y(fromPitch: note.pitResult(atBeat: decayBeat).pitch + .init(note.pitch))
         let halfNH = noteH(from: note) / 2 + 0.5
         return Point(decayX, decayY + halfNH)
     }
@@ -3384,7 +3379,7 @@ extension ScoreView {
         let releaseW = width(atDurSec: envelope.releaseSec)
         let releaseX = nsx + nw + releaseW
         let releaseBeat = beat(atX: releaseX) - Double(note.beatRange.start)
-        let releaseY = y(fromPitch: note.pitResult(atBeat: releaseBeat).pitch.doubleValue + .init(note.pitch))
+        let releaseY = y(fromPitch: note.pitResult(atBeat: releaseBeat).pitch + .init(note.pitch))
         let halfNH = noteH(from: note) / 2 + 0.5
         return Point(releaseX, releaseY + halfNH)
     }

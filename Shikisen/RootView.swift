@@ -3844,7 +3844,7 @@ final class RootView: View, @unchecked Sendable {
     var currentKeyframeBeatInterval: Rational {
         currentBeatInterval
     }
-    var currentPitchInterval: Rational {
+    var currentPitchInterval: Double {
         editGrid.pitchInterval
     }
     func smoothPitch(from scoreView: ScoreView, at scoreP: Point) -> Double? {

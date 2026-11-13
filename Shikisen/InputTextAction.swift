@@ -268,7 +268,7 @@ final class LookUpAction: InputKeyEventAction {
             let scoreView = sheetView.scoreView
             let y = scoreView.noteY(atX: sheetView.scoreView.convertFromWorld(p).x, at: noteI)
             let scoreP = scoreView.convertFromWorld(p)
-            let pitch = Pitch(value: sheetView.scoreView.pitch(atY: y, interval: Rational(1, 12)))
+            let pitch = Pitch(value: sheetView.scoreView.smoothPitch(atY: y))
             let beat = scoreView.beat(atX: scoreP.x, interval: rootView.currentBeatInterval)
             let fq = pitch.fq
             let fqStr = "\("Note".localized) \(pitch.displayString()) (\(fq.string(digitsCount: 2)) Hz)"
@@ -328,9 +328,8 @@ final class LookUpAction: InputKeyEventAction {
             let beat = contentView.beat(atX: sheetView.convertFromWorld(p).x,
                                         interval: rootView.currentBeatInterval)
             - (contentView.model.timeOption?.localStartBeat ?? 0) + contentView.model.beat
-            let pitchRat = Rational(pitch, intervalScale: EditGrid.fullEditPitchInterval)
-            let nfq = Pitch(value: pitchRat).fq
-            let fqStr = "\(Pitch(value: pitchRat).displayString()) (\(nfq.string(digitsCount: 2)) Hz)"
+            let nfq = Pitch(value: pitch).fq
+            let fqStr = "\(Pitch(value: pitch).displayString()) (\(nfq.string(digitsCount: 2)) Hz)"
             + "\n" + Animation.timeString(fromTime: beat,
                                           frameRate: Rational(Keyframe.defaultFrameRate)) + " beat"
             rootView.show(fqStr, at: p)

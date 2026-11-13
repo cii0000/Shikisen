@@ -665,13 +665,14 @@ final class MoveScoreAction: DragEventAction {
     private var type: SlideType?
     private var beganScreenP = Point(), beganP = Point(),
                 beganTime = Rational(0), beganSheetP = Point()
-    private var beganLocalStartPitch = Rational(0), secI = 0, noteI: Int?, pitI: Int?, keyBeatI: Int?,
+    private var beganLocalStartPitch = 0.0, secI = 0, noteI: Int?, pitI: Int?, keyBeatI: Int?,
                 beganBeatRange: Range<Rational>?,
                 playerBeatNoteIndexes = [Int](),
                 beganDeltaNoteBeat = Rational(),
-                oldPitch: Rational?, oldBeat: Rational?, octaveNode: Node?,
-                minScorePitch = Rational(0), maxScorePitch = Rational(0)
-    private var beganStartBeat = Rational(0), beganPitch = Rational(0),  beganBeatX = 0.0, beganPitchY = 0.0, beganF0Pitch = Rational(0)
+                oldPitch: Double?, oldBeat: Rational?, octaveNode: Node?,
+                minScorePitch = 0.0, maxScorePitch = 0.0
+    private var beganStartBeat = Rational(0), beganPitch = 0.0,
+                beganBeatX = 0.0, beganPitchY = 0.0, beganF0Pitch = 0.0
     private var beganTone = Tone(), beganOvertone = Overtone(), beganEnvelope = Envelope()
     private var sprolI: Int?, beganSprol = Sprol()
     private var beganScoreOption: ScoreOption?
@@ -800,7 +801,7 @@ final class MoveScoreAction: DragEventAction {
                     rootView.node.append(child: octaveNode)
                     
                     let result = note.pitResult(atBeat: Double(nsBeat - note.beatRange.start))
-                    let cPitch = result.notePitch + result.pitch.rationalValue(intervalScale: EditGrid.fullEditBeatInterval)
+                    let cPitch = result.notePitch + result.pitch
                     
                     let dSecStr = scoreView.isFullEdit ?
                     "\n"
@@ -1006,7 +1007,8 @@ final class MoveScoreAction: DragEventAction {
                         
                         updatePlayer(from: vs.map { $0.pitResult }, in: sheetView)
                         
-                        rootView.cursor = .arrowWith(string: Pitch(value: .init(beganTone.spectlope.sprols[sprolI].pitch, intervalScale: EditGrid.fullEditPitchInterval)).displayString(hidableDecimal: false))
+                        rootView.cursor = .arrowWith(string: Pitch(value: beganTone.spectlope.sprols[sprolI].pitch)
+                            .displayString(hidableDecimal: false))
                     case .allSprol(let sprolI, let sprol, let spectlopeY):
                         type = .sprol
                         
@@ -1065,7 +1067,8 @@ final class MoveScoreAction: DragEventAction {
                         
                         updatePlayer(from: vs.map { $0.pitResult }, in: sheetView)
                         
-                        rootView.cursor = .arrowWith(string: Pitch(value: .init(sprol.pitch, intervalScale: EditGrid.fullEditPitchInterval)).displayString(hidableDecimal: false))
+                        rootView.cursor = .arrowWith(string: Pitch(value: sprol.pitch)
+                            .displayString(hidableDecimal: false))
                     case .spectlopeHeight:
                         type = .spectlopeHeight
                         
@@ -1142,7 +1145,7 @@ final class MoveScoreAction: DragEventAction {
                         rootView.node.append(child: octaveNode)
                         
                         let result = note.pitResult(atBeat: Double(nsBeat - note.beatRange.start))
-                        let cPitch = result.notePitch + result.pitch.rationalValue(intervalScale: EditGrid.fullEditBeatInterval)
+                        let cPitch = result.notePitch + result.pitch
                         rootView.cursor = .arrowWith(string: Pitch(value: cPitch).displayString())
                     }
                 } else if scoreView.containsIsShownSpectrogram(scoreP, scale: rootView.screenToWorldScale) {
@@ -1259,7 +1262,7 @@ final class MoveScoreAction: DragEventAction {
                                 if let noteI, noteI < scoreView.model.notes.count {
                                     let note = scoreView[noteI]
                                     let result = note.pitResult(atBeat: Double(nsBeat - note.beatRange.start))
-                                    let cPitch = result.notePitch + result.pitch.rationalValue(intervalScale: EditGrid.fullEditBeatInterval)
+                                    let cPitch = result.notePitch + result.pitch
                                     let dSecStr = scoreView.isFullEdit ?
                                     "\n"
                                     + Duration.msString(fromSec: Double(scoreView.model.sec(fromBeat: dBeat)))
@@ -1314,7 +1317,7 @@ final class MoveScoreAction: DragEventAction {
                                 if let noteI, noteI < scoreView.model.notes.count {
                                     let note = scoreView[noteI]
                                     let result = note.pitResult(atBeat: Double(neBeat - note.beatRange.start))
-                                    let cPitch = result.notePitch + result.pitch.rationalValue(intervalScale: EditGrid.fullEditBeatInterval)
+                                    let cPitch = result.notePitch + result.pitch
                                     let dSecStr = scoreView.isFullEdit ?
                                     "\n"
                                     + Duration.msString(fromSec: Double(scoreView.model.sec(fromBeat: dBeat)))
@@ -1369,7 +1372,7 @@ final class MoveScoreAction: DragEventAction {
                                 if let noteI, noteI < scoreView.model.notes.count {
                                     let note = scoreView[noteI]
                                     let result = note.pitResult(atBeat: Double(beat - note.beatRange.start))
-                                    let cPitch = result.notePitch + result.pitch.rationalValue(intervalScale: EditGrid.fullEditBeatInterval)
+                                    let cPitch = result.notePitch + result.pitch
                                     let dPitch = note.pitch - beganNotes[noteI]!.pitch
                                     let dSecStr = scoreView.isFullEdit && dBeat != 0 ?
                                     "\n"
@@ -1682,7 +1685,8 @@ final class MoveScoreAction: DragEventAction {
                             scoreView.rendableNormarizedPitResult(atBeat: beganStartBeat, at: $0)
                         }
                         
-                        rootView.cursor = .arrowWith(string: Pitch(value: .init(nPitch, intervalScale: EditGrid.fullEditPitchInterval)).displayString(hidableDecimal: false))
+                        rootView.cursor = .arrowWith(string: Pitch(value: nPitch)
+                            .displayString(hidableDecimal: false))
                     }
                 case .attack, .decay, .release,
                         .earlyReverbSec, .lateReverbSec, .releaseReverbSec:

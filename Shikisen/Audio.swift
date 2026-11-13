@@ -111,7 +111,7 @@ final class NotePlayer {
     }
     private func playNote() {
         noteIDs = []
-        let rendnoteManagers = notes.map { RendnoteManager(note: $0) }
+        let rendnoteManagers = notes.map { RendnoteManager($0) }
         rendnoteManagers.forEach {
             $0.rendnotes.forEach {
                 noteIDs.insert($0.id)

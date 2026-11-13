@@ -166,18 +166,20 @@ struct EnvelopeMemo: Hashable {
     
     static let linearSec = 0.03125
     
-    let attackSec, decaySec, sustainAmp, releaseSec, maxSec: Double
-    let isSustain, isLinearAttack, isLinearRelease: Bool
+    let attackSec, decaySec, sustainVolm, sustainAmp, releaseSec, maxSec: Double
+    let isSustain, isLinearAttack, isLinearDecay, isLinearRelease: Bool
     let rAttackSec, rDecaySec, rReleaseSec: Double
     let lowPassRatio = 1.0
     
     init(_ envelope: Envelope) {
         attackSec = max(envelope.attackSec, 0)
         decaySec = max(envelope.decaySec, 0)
+        sustainVolm = envelope.sustainVolm
         sustainAmp = Volm.amp(fromVolm: envelope.sustainVolm)
         isSustain = sustainAmp != 1
         releaseSec = max(envelope.releaseSec, 0)
         isLinearAttack = attackSec < Self.linearSec
+        isLinearDecay = decaySec < Self.linearSec
         isLinearRelease = releaseSec < Self.linearSec
         rAttackSec = 1 / attackSec
         rDecaySec = 1 / decaySec
@@ -200,7 +202,8 @@ extension EnvelopeMemo {
             } else if isSustain {
                 let nSec = nSec - attackSec
                 aScale = if decaySec > 0 && nSec < decaySec {
-                    .linear(1, sustainAmp, t: nSec * rDecaySec)
+                    isLinearDecay ? .linear(1, sustainAmp, t: nSec * rDecaySec) :
+                    Volm.amp(fromVolm: .linear(1, sustainVolm, t: nSec * rDecaySec))
                 } else {
                     sustainAmp
                 }
@@ -371,8 +374,8 @@ extension Pitbend {
 struct RendnoteManager {
     var rendnotes: [Rendnote]
     
-    init(note: Note.PitResult) {
-        rendnotes = [.init(note: note)]
+    init(_ result: Note.PitResult) {
+        rendnotes = [.init(result)]
     }
     init(note: Note, score: Score) {
         var note = note.isSimpleLyric ? note.withRendable(tempo: score.tempo) : note
@@ -399,6 +402,8 @@ struct RendnoteManager {
             let sSec = Double(score.sec(fromBeat: note.beatRange.start))
             let eSec = Double(score.sec(fromBeat: note.beatRange.end))
             
+            let isFitPhase = !note.isOneOvertone && !note.isFullNoise
+            && note.envelope.attackSec > 0
             let nDeltaPhase = deltaPhase
             deltaPhase += Double(score.sec(fromBeat: note.beatRange.length))
             * Pitch.fq(fromPitch: .init(note.firstPitch)) * .pi2
@@ -409,7 +414,8 @@ struct RendnoteManager {
                          secRange: sSec ..< eSec,
                          reverb: note.envelope.reverb,
                          envelopeMemo: .init(note.envelope),
-                         isFitPhase: note.envelope.attackSec > 0, deltaPhase: nDeltaPhase)
+                         isFitPhase: isFitPhase,
+                         deltaPhase: nDeltaPhase)
         }
         
         var preI = 0, preBeat = note.beatRange.start, prePitch = note.firstPitch
@@ -448,19 +454,19 @@ struct Rendnote {
     let id = UUID()
 }
 extension Rendnote {
-    init(note: Note.PitResult) {
-        let (seed0, seed1) = note.id.uInt64Values
-        let rootFq = Pitch.fq(fromPitch: .init(note.notePitch) + note.pitch.doubleValue)
+    init(_ result: Note.PitResult) {
+        let (seed0, seed1) = result.id.uInt64Values
+        let rootFq = Pitch.fq(fromPitch: result.notePitch + result.pitch)
         self.init(rootFq: rootFq,
                   firstFq: rootFq,
                   noiseSeed0: seed0, noiseSeed1: seed1,
                   pitbend: .init(pitch: 0,
-                                 stereo: note.stereo,
-                                 overtone: note.tone.overtone,
-                                 spectlope: note.tone.spectlope),
+                                 stereo: result.stereo,
+                                 overtone: result.tone.overtone,
+                                 spectlope: result.tone.spectlope),
                   secRange: -.infinity ..< .infinity,
-                  reverb: note.envelope.reverb,
-                  envelopeMemo: .init(note.envelope))
+                  reverb: result.envelope.reverb,
+                  envelopeMemo: .init(result.envelope))
     }
     
     var isStft: Bool {

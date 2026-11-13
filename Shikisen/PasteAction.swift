@@ -68,19 +68,19 @@ extension PlanesValue: Protobuf {
 
 struct NotesValue {
     var notes: [Note]
-    var deltaPitch: Rational
+    var deltaPitch: Double
     var isSelected: Bool
 }
 extension NotesValue: Protobuf {
     init(_ pb: PBNotesValue) throws {
         notes = try pb.notes.map { try Note($0) }
-        deltaPitch = (try? .init(pb.deltaPitch)) ?? 0
+        deltaPitch = (try? Pitch(pb.deltaPitch))?.value ?? 0
         isSelected = pb.isSelected
     }
     var pb: PBNotesValue {
         .with {
             $0.notes = notes.map { $0.pb }
-            $0.deltaPitch = deltaPitch.pb
+            $0.deltaPitch = Pitch(value: deltaPitch).pb
             $0.isSelected = isSelected
         }
     }
@@ -753,7 +753,7 @@ final class APasteAction: Action {
             case .f0:
                 let note = score.notes[noteI]
                 if isSendPasteboard {
-                    Pasteboard.shared.copiedObjects = [.normalizationRationalValue(note.f0Pitch)]
+                    Pasteboard.shared.copiedObjects = [.normalizationValue(note.f0Pitch)]
                 }
                 let x = scoreView.x(atBeat: note.beatRange.start)
                 show([.init(x, scoreView.y(fromPitch: note.firstPitch) - 10),
@@ -1089,16 +1089,13 @@ final class APasteAction: Action {
             
             let nis = scoreView.selectedNotePitSprolIs
             
-            let isPit = scoreView.hitTestPoint(scoreP, scale: rootView.screenToWorldScale / 2)?
-                .result.isPit ?? false
-            
             var removeNoteIs = [Int](), replaceNIVs = [IndexValue<Note>]()
             let notes = nis.sorted(by: { $0.key < $1.key }).map { v in
                 let noteI = v.key
                 let note = scoreView.model.notes[noteI]
                 let pitSprolIs = v.value
                 if !pitSprolIs.isEmpty
-                    && ((isPit && note.pits.count > 1 && pitSprolIs.count != note.pits.count)
+                    && ((note.pits.count > 1 && pitSprolIs.count != note.pits.count)
                         || scoreView.containsTone(at: scoreP, at: noteI,
                                                   scale: rootView.screenToWorldScale)) {
                     
@@ -1382,7 +1379,7 @@ final class APasteAction: Action {
                 
             case .f0:
                 var note = score.notes[noteI]
-                Pasteboard.shared.copiedObjects = [.normalizationRationalValue(note.f0Pitch)]
+                Pasteboard.shared.copiedObjects = [.normalizationValue(note.f0Pitch)]
                 
                 if note.f0Pitch != Note.defaultF0Pitch {
                     note.f0Pitch = Note.defaultF0Pitch
@@ -1563,14 +1560,14 @@ final class APasteAction: Action {
     
     private var oldScale: Double?, firstRotation = 0.0,
                 oldSnapP: Point?, oldFillSnapP: Point?,
-                beganPitch = Rational(0), beganBeat = Rational(0),
+                beganPitch = 0.0, beganBeat = Rational(0),
                 octaveNode: Node?, beganNotes = [Int: Note](), beganSheetView: SheetView?,
                 textNode: Node?, imageNode: Node?, textFrame: Rect?, textScale = 1.0,
                 filledSheetViews = [UUID: SheetView](), beganTime = 0.0
     let validUUColorTime = 0.3
     var snapDistance = 4.0
     private var notePlayer: NotePlayer?, playerBeatNoteIndexes = [Int](),
-                oldPitch: Rational?, oldBeat: Rational?
+                oldPitch: Double?, oldBeat: Rational?
     
     func updateWithPaste(at p: Point, atScreen sp: Point, _ phase: Phase, _ event: (any Event)?) {
         let shp = rootView.sheetPosition(at: p)
@@ -2008,7 +2005,7 @@ final class APasteAction: Action {
                 selectingLineNode.children[0].pose = Pose(position: p, scale: .init(square: scale))
             }
         }
-        func updateNotes(_ notes: [Note], deltaPitch: Rational, isSelected: Bool) {
+        func updateNotes(_ notes: [Note], deltaPitch: Double, isSelected: Bool) {
             if phase == .began {
                 beganSheetView = rootView.madeSheetView(at: shp)
             }
@@ -3009,9 +3006,7 @@ final class APasteAction: Action {
                 sheetView.newUndoGroup()
                 sheetView.replace([IndexValue(value: text, index: ti)])
             }
-        case .normalizationValue:
-            break
-        case .normalizationRationalValue(let v):
+        case .normalizationValue(let v):
             guard let sheetView = rootView.sheetView(at: shp) else { return }
             if sheetView.model.score.isEnabled {
                 let scoreView = sheetView.scoreView
@@ -3036,6 +3031,7 @@ final class APasteAction: Action {
                     }
                 }
             }
+        case .normalizationRationalValue: break
         case .notesValue(let v):
             octaveNode?.removeFromParent()
             octaveNode = nil
