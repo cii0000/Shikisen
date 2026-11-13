@@ -2445,7 +2445,7 @@ final class SheetView: View, @unchecked Sendable {
         }
         let mainDurSec = max(model.allEndSec, bottomEndSec, topEndSec,
                              seqTrack.durSec)
-        seqTrack.scoreTrackItems.append(.init(rendnoteManagers: [],
+        seqTrack.scoreTrackItems.append(.init(rendnotes: [],
                                               sampleRate: sampleRate,
                                               startSec: 0,
                                               durSec: mainDurSec))

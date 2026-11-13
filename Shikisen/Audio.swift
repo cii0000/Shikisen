@@ -72,10 +72,9 @@ final class NotePlayer {
         }
     }
     func changeStereo(from notes: [Note.PitResult]) {
-//        self.notes = notes
         self.aNotes = notes
         
-        let count = scoreNoder.scoreTrackItem.rendnoteManagers.count
+        let count = scoreNoder.scoreTrackItem.rendnotes.count
         if notes.count <= count {
             scoreNoder.scoreTrackItem.replace(notes.enumerated().map { .init(value: $0.element.stereo,
                                                                              index: count - notes.count + $0.offset) })
@@ -91,7 +90,8 @@ final class NotePlayer {
         let sequencer = Sequencer(audiotracks: [], type: .loopNote)
         self.aNotes = notes
         self.sequencer = sequencer
-        scoreNoder = sequencer.append(ScoreTrackItem(rendnoteManagers: [], sampleRate: Audio.defaultSampleRate,
+        scoreNoder = sequencer.append(ScoreTrackItem(rendnotes: [],
+                                                     sampleRate: Audio.defaultSampleRate,
                                                      startSec: 0, durSec: 0,
                                                      isEnabledSamples: false))
     }
@@ -110,23 +110,15 @@ final class NotePlayer {
         isPlaying = true
     }
     private func playNote() {
-        noteIDs = []
-        let rendnoteManagers = notes.map { RendnoteManager($0) }
-        rendnoteManagers.forEach {
-            $0.rendnotes.forEach {
-                noteIDs.insert($0.id)
-            }
-        }
-        
-        scoreNoder.scoreTrackItem.rendnoteManagers += rendnoteManagers
+        let rendnotes = notes.map { Rendnote($0) }
+        noteIDs = Set(rendnotes.map { $0.id })
+        scoreNoder.scoreTrackItem.rendnotes += rendnotes
         scoreNoder.scoreTrackItem.updateNotewaveDic()
     }
     private func stopNote() {
-        for (i, rendnoteManager) in scoreNoder.scoreTrackItem.rendnoteManagers.enumerated() {
-            for (ri, rendnote) in rendnoteManager.rendnotes.enumerated() {
-                if noteIDs.contains(rendnote.id) {
-                    scoreNoder.scoreTrackItem.rendnoteManagers[i].rendnotes[ri].isRelease = true
-                }
+        for (i, rendnote) in scoreNoder.scoreTrackItem.rendnotes.enumerated() {
+            if noteIDs.contains(rendnote.id) {
+                scoreNoder.scoreTrackItem.rendnotes[i].isRelease = true
             }
         }
         noteIDs = []
@@ -145,7 +137,7 @@ final class NotePlayer {
         } cancelClosure: {
         } endClosure: { [weak self] in
             self?.sequencer.stop()
-            self?.scoreNoder.scoreTrackItem.rendnoteManagers = []
+            self?.scoreNoder.scoreTrackItem.rendnotes = []
             self?.scoreNoder.scoreTrackItem.updateNotewaveDic()
             self?.scoreNoder.reset()
         }
@@ -478,7 +470,7 @@ private final class LockedNotewaves: @unchecked Sendable {
 }
 
 struct ScoreTrackItem {
-    var rendnoteManagers = [RendnoteManager]() {
+    var rendnotes = [Rendnote]() {
         didSet { isChanged = true }
     }
     var sampleRate = Audio.defaultSampleRate {
@@ -506,7 +498,7 @@ struct ScoreTrackItem {
 extension ScoreTrackItem {
     init(score: Score, startSec: Double = 0, sampleRate: Double, isUpdateNotewaveDic: Bool,
          isEnabledSamples: Bool = true) {
-        rendnoteManagers = score.notes.map { .init(note: $0, score: score) }
+        rendnotes = score.notes.map { .init(note: $0, score: score) }
         self.sampleRate = sampleRate
         self.startSec = startSec
         durSec = score.secRange.end
@@ -520,7 +512,7 @@ extension ScoreTrackItem {
     }
     
     var isEmpty: Bool {
-        rendnoteManagers.isEmpty || durSec == 0
+        rendnotes.isEmpty || durSec == 0
     }
     
     func notewave(from rendnote: Rendnote) -> Notewave? {
@@ -546,7 +538,7 @@ extension ScoreTrackItem {
     }
     
     mutating func insert(_ noteIVs: [IndexValue<Note>], with score: Score) {
-        rendnoteManagers.insert(noteIVs.map {
+        rendnotes.insert(noteIVs.map {
             IndexValue(value: .init(note: $0.value, score: score), index: $0.index)
         })
     }
@@ -554,7 +546,7 @@ extension ScoreTrackItem {
         replace([.init(value: note, index: i)], with: score)
     }
     mutating func replace(_ noteIVs: [IndexValue<Note>], with score: Score) {
-        rendnoteManagers.replace(noteIVs.map {
+        rendnotes.replace(noteIVs.map {
             IndexValue(value: .init(note: $0.value, score: score), index: $0.index)
         })
     }
@@ -562,15 +554,13 @@ extension ScoreTrackItem {
     mutating func replace(_ sivs: [IndexValue<Stereo>]) {
         var isUpdate = false
         sivs.forEach {
-            let rendnoteManager = rendnoteManagers[$0.index]
-            for rendnote in rendnoteManager.rendnotes {
-                let notewaveID = rendnote.id
-                if var notewave = notewaveDic[notewaveID] {
-                    let ss = notewave.noStereoSampless.map { vDSP.floatToDouble($0) }
-                    notewave = rendnote.notewave(from: ss, stereo: $0.value, sampleRate: sampleRate)
-                    notewaveDic[notewaveID] = notewave
-                    isUpdate = true
-                }
+            let rendnote = rendnotes[$0.index]
+            let notewaveID = rendnote.id
+            if var notewave = notewaveDic[notewaveID] {
+                let ss = notewave.noStereoSampless.map { vDSP.floatToDouble($0) }
+                notewave = rendnote.notewave(from: ss, stereo: $0.value, sampleRate: sampleRate)
+                notewaveDic[notewaveID] = notewave
+                isUpdate = true
             }
         }
         if isUpdate {
@@ -579,11 +569,11 @@ extension ScoreTrackItem {
     }
     
     mutating func remove(at noteIs: [Int]) {
-        rendnoteManagers.remove(at: noteIs)
+        rendnotes.remove(at: noteIs)
     }
     
     mutating func updateNotewaveDic(threadCount: Int = 8) {
-        let newNIDs = Set(rendnoteManagers.flatMap { $0.rendnotes.map { $0.id } })
+        let newNIDs = Set(rendnotes.map { $0.id })
         let oldNIDs = Set(notewaveDic.keys)
         
         for nid in oldNIDs {
@@ -591,9 +581,7 @@ extension ScoreTrackItem {
             notewaveDic[nid] = nil
         }
         
-        let ors = rendnoteManagers.reduce(into: [UUID: Rendnote]()) { (n, v) in
-            v.rendnotes.forEach { n[$0.id] = $0 }
-        }
+        let ors = rendnotes.reduce(into: [UUID: Rendnote]()) { $0[$1.id] = $1 }
         var newWillRenderRendnoteDic = [UUID: Rendnote]()
         for nid in newNIDs {
             guard notewaveDic[nid] == nil else { continue }
@@ -642,20 +630,21 @@ extension ScoreTrackItem {
     }
     mutating func updateSamples() {
         guard isEnabledSamples else { return }
-        let rendnotes = rendnoteManagers.flatMap { $0.rendnotes }
-        let ranges = rendnotes.map { $0.releasedRange(sampleRate: sampleRate, startSec: startSec) }
-        let startI = ranges.minValue { $0.start } ?? 0
-        let endI = ranges.maxValue { $0.end } ?? 0
+        let vs: [(startI: Int, endI: Int, notewave: Notewave)] = rendnotes.compactMap {
+            guard let notewave = notewave(from: $0) else { return nil }
+            let startI = $0.startI(sampleRate: sampleRate, startSec: startSec)
+            let count = notewave.sampleCount
+            return (startI, startI + count, notewave)
+        }
+        let startI = vs.minValue { $0.startI } ?? 0
+        let endI = vs.maxValue { $0.endI } ?? 0
         let count = endI - startI
-        
         var sampless = [[Float](repeating: 0, count: count),
                         [Float](repeating: 0, count: count)]
-        for (rendnote, range) in zip(rendnotes, ranges) {
-            guard let notewave = notewave(from: rendnote),
-                  range.length <= notewave.sampleCount else { continue }
-            for i in range {
-                sampless[0][i - startI] += notewave.sampless[0][i - range.start]
-                sampless[1][i - startI] += notewave.sampless[1][i - range.start]
+        for v in vs {
+            for i in v.startI ..< v.endI {
+                sampless[0][i - startI] += v.notewave.sampless[0][i - v.startI]
+                sampless[1][i - startI] += v.notewave.sampless[1][i - v.startI]
             }
         }
         self.sampless = sampless
@@ -790,51 +779,49 @@ final class ScoreNoder: ObjectHashable {
             let frameStartI = Int(timestamp.pointee.mSampleTime - startSampleTime) + seqStartI
             var contains = false
             if type == .loopNote {
-                for rendnoteManager in scoreTrackItem.rendnoteManagers {
-                    for rendnote in rendnoteManager.rendnotes {
-                        let ei: Int?
-                        if rendnote.isRelease {
-                            guard loopNoteMemos[rendnote.id] != nil else { continue }
-                            if let oei = loopNoteMemos[rendnote.id]?.releaseI {
-                                ei = min(frameStartI, oei)
-                            } else {
-                                loopNoteMemos[rendnote.id]?.releaseI = frameStartI
-                                ei = frameStartI
-                            }
-                            let releaseCount = rendnote.releaseCount(sampleRate: sampleRate)
-                            if frameStartI >= ei! + releaseCount {
-                                loopNoteMemos[rendnote.id] = nil
-                                continue
-                            }
+                for rendnote in scoreTrackItem.rendnotes {
+                    let ei: Int?
+                    if rendnote.isRelease {
+                        guard loopNoteMemos[rendnote.id] != nil else { continue }
+                        if let oei = loopNoteMemos[rendnote.id]?.releaseI {
+                            ei = min(frameStartI, oei)
                         } else {
-                            ei = nil
+                            loopNoteMemos[rendnote.id]?.releaseI = frameStartI
+                            ei = frameStartI
                         }
-                        
-                        guard let notewave = scoreTrackItem.notewave(from: rendnote) else { continue }
-                        contains = true
-                        
-                        var si: Int
-                        if let i = loopNoteMemos[rendnote.id]?.startI {
-                            si = min(frameStartI, i)
-                        } else {
-                            loopNoteMemos[rendnote.id] = (frameStartI, ei)
-                            si = frameStartI
+                        let releaseCount = rendnote.releaseCount(sampleRate: sampleRate)
+                        if frameStartI >= ei! + releaseCount {
+                            loopNoteMemos[rendnote.id] = nil
+                            continue
                         }
-                        
-                        let nStartSec = startSec + .init(si) * rSampleRate
-                        let releaseSec = ei != nil ? startSec + .init(ei!) * rSampleRate : nil
-                        var mi = (frameStartI - si) % notewave.sampleCount
-                        for ni in 0 ..< Int(frameCount) {
-                            updateF(i: ni + frameStartI, ui: ni + frameStartI, mi: mi, ni: ni,
-                                    sampless: notewave.sampless,
-                                    isPremultipliedEnvelope: !notewave.isLoop,
-                                    allAttackStartSec: nil, allReleaseStartSec: nil,
-                                    playingAttackStartSec: nil, playingReleaseStartSec: nil,
-                                    startSec: nStartSec, releaseSec: releaseSec)
-                            mi += 1
-                            if mi >= notewave.sampleCount {
-                                mi -= notewave.sampleCount
-                            }
+                    } else {
+                        ei = nil
+                    }
+                    
+                    guard let notewave = scoreTrackItem.notewave(from: rendnote) else { continue }
+                    contains = true
+                    
+                    var si: Int
+                    if let i = loopNoteMemos[rendnote.id]?.startI {
+                        si = min(frameStartI, i)
+                    } else {
+                        loopNoteMemos[rendnote.id] = (frameStartI, ei)
+                        si = frameStartI
+                    }
+                    
+                    let nStartSec = startSec + .init(si) * rSampleRate
+                    let releaseSec = ei != nil ? startSec + .init(ei!) * rSampleRate : nil
+                    var mi = (frameStartI - si) % notewave.sampleCount
+                    for ni in 0 ..< Int(frameCount) {
+                        updateF(i: ni + frameStartI, ui: ni + frameStartI, mi: mi, ni: ni,
+                                sampless: notewave.sampless,
+                                isPremultipliedEnvelope: !notewave.isLoop,
+                                allAttackStartSec: nil, allReleaseStartSec: nil,
+                                playingAttackStartSec: nil, playingReleaseStartSec: nil,
+                                startSec: nStartSec, releaseSec: releaseSec)
+                        mi += 1
+                        if mi >= notewave.sampleCount {
+                            mi -= notewave.sampleCount
                         }
                     }
                 }

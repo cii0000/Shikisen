@@ -111,8 +111,8 @@ extension vDSP {
 }
 
 struct Waveclip {
+    static let defaultSec = 0.015625
     static let `default` = Self.init()
-    static let small = Self.init(attackSec: 0, releaseSec: 0.015625 / 2)
     
     var attackSec: Double {
         didSet {
@@ -127,7 +127,7 @@ struct Waveclip {
     
     private(set) var rAttackSec, rReleaseSec: Double
     
-    init(attackSec: Double = 0.015625, releaseSec: Double = 0.015625) {
+    init(attackSec: Double = defaultSec, releaseSec: Double = defaultSec) {
         self.attackSec = attackSec
         self.releaseSec = releaseSec
         self.rAttackSec = attackSec == 0 ? 0 : (1 / attackSec)
@@ -135,7 +135,8 @@ struct Waveclip {
     }
 }
 extension Waveclip {
-    func scale(atSec sec: Double, attackStartSec: Double?, releaseStartSec: Double?) -> Double {
+    func scale(atSec sec: Double,
+               attackStartSec: Double?, releaseStartSec: Double?) -> Double {
         guard attackStartSec != nil || releaseStartSec != nil else { return 1 }
         let aScale: Double
         if let attackStartSec {
@@ -162,8 +163,6 @@ extension Waveclip {
 }
 
 struct EnvelopeMemo: Hashable {
-    static let small = Self.init(.small)
-    
     static let linearSec = 0.03125
     
     let attackSec, decaySec, sustainVolm, sustainAmp, releaseSec, maxSec: Double
@@ -371,61 +370,100 @@ extension Pitbend {
     }
 }
 
-struct RendnoteManager {
-    var rendnotes: [Rendnote]
+struct Rendnote {
+    struct Item {
+        var rootFq: Double, firstFq: Double
+        var pitbend: Pitbend
+        var secRange: Range<Double>
+        var deltaPhase = 0.0
+        var waveclip: Waveclip
+        var rendableDurSec: Double
+    }
     
+    var items: [Item]
+    var pitbend: Pitbend
+    var secRange: Range<Double>
+    var noiseSeed0, noiseSeed1: UInt64
+    var envelopeMemo: EnvelopeMemo
+    var reverb: Reverb
+    var isFitPhase = true
+    var isStereoNoise = true
+    var isRelease = false
+    var loudnessCurve: LoudnessCurve?
+    var rendableDurSec: Double
+    let id = UUID()
+}
+extension Rendnote {
     init(_ result: Note.PitResult) {
-        rendnotes = [.init(result)]
+        let (seed0, seed1) = result.id.uInt64Values
+        let rootFq = Pitch.fq(fromPitch: result.notePitch + result.pitch)
+        let pitbend = Pitbend(pitch: 0,
+                              stereo: result.stereo,
+                              overtone: result.tone.overtone,
+                              spectlope: result.tone.spectlope)
+        let envelopeMemo = EnvelopeMemo(result.envelope)
+        let rendableDurSec = rootFq.rounded(.up) / rootFq
+        self.init(items: [.init(rootFq: rootFq, firstFq: rootFq,
+                                pitbend: pitbend,
+                                secRange: 0 ..< rendableDurSec,
+                                waveclip: .init(attackSec: 0,
+                                                releaseSec: envelopeMemo.releaseSec),
+                                rendableDurSec: rendableDurSec)],
+                  pitbend: pitbend,
+                  secRange: -.infinity ..< .infinity,
+                  noiseSeed0: seed0, noiseSeed1: seed1,
+                  envelopeMemo: envelopeMemo, reverb: result.envelope.reverb,
+                  isFitPhase: false,
+                  rendableDurSec: rendableDurSec)
     }
     init(note: Note, score: Score) {
         var note = note.isSimpleLyric ? note.withRendable(tempo: score.tempo) : note
         note.pits.sort { $0.beat < $1.beat }
         let (seed0, seed1) = note.containsNoise ? note.id.uInt64Values : (0, 0)
-        var deltaPhase = 0.0
         
-        func rendnote(from range: Range<Int>, endBeat: Rational) -> Rendnote {
-            var note = note
-            if !(range.start == 0 && range.end == note.pits.count)
-                && (note.beatRange.start + note.pits[range.start].beat) < endBeat {
-                let startPitBeat = note.pits[range.start].beat
-                note.beatRange = (note.beatRange.start + startPitBeat)
+        var deltaPhase = 0.0
+        func item(from range: Range<Int>, endBeat: Rational,
+                  isFirstItem: Bool = false, isLastItem: Bool = false) -> Item {
+            var nNote = note
+            if !(range.start == 0 && range.end == nNote.pits.count)
+                && (nNote.beatRange.start + nNote.pits[range.start].beat) < endBeat {
+                let startPitBeat = nNote.pits[range.start].beat
+                nNote.beatRange = (nNote.beatRange.start + startPitBeat)
                 ..< endBeat
-                note.pits = .init(note.pits[range].map {
+                nNote.pits = .init(nNote.pits[range].map {
                     var pit = $0
                     pit.beat -= startPitBeat
                     return pit
                 })
             }
             
-            let rootFq = Pitch.fq(fromPitch: .init(note.pitch))
-            let pitbend = note.pitbend(fromTempo: score.tempo)
-            let sSec = Double(score.sec(fromBeat: note.beatRange.start))
-            let eSec = Double(score.sec(fromBeat: note.beatRange.end))
+            let rootFq = Pitch.fq(fromPitch: .init(nNote.pitch))
+            let pitbend = nNote.pitbend(fromTempo: score.tempo)
+            let sSec = Double(score.sec(fromBeat: nNote.beatRange.start - note.beatRange.start))
+            let eSec = Double(score.sec(fromBeat: nNote.beatRange.end - note.beatRange.start))
+            let dSec = Double(score.sec(fromBeat: nNote.beatRange.length))
             
-            let isFitPhase = !note.isOneOvertone && !note.isFullNoise
-            && note.envelope.attackSec > 0
             let nDeltaPhase = deltaPhase
-            deltaPhase += Double(score.sec(fromBeat: note.beatRange.length))
-            * Pitch.fq(fromPitch: .init(note.firstPitch)) * .pi2
-            return .init(rootFq: rootFq,
-                         firstFq: rootFq * pitbend.firstFqScale,
-                         noiseSeed0: seed0, noiseSeed1: seed1,
-                         pitbend: pitbend,
-                         secRange: sSec ..< eSec,
-                         reverb: note.envelope.reverb,
-                         envelopeMemo: .init(note.envelope),
-                         isFitPhase: isFitPhase,
-                         deltaPhase: nDeltaPhase)
+            deltaPhase += Double(score.sec(fromBeat: nNote.beatRange.length))
+            * Pitch.fq(fromPitch: .init(nNote.firstPitch)) * .pi2
+            let secRange = sSec ..< eSec
+            let waveclip = Waveclip.default
+            let rendableDurSec = min(dSec + waveclip.releaseSec, 1000)
+            return .init(rootFq: rootFq, firstFq: rootFq * pitbend.firstFqScale,
+                         pitbend: pitbend, secRange: secRange, deltaPhase: nDeltaPhase,
+                         waveclip: waveclip, rendableDurSec: rendableDurSec)
         }
         
+        let envelopeMemo = EnvelopeMemo(note.envelope)
+        
         var preI = 0, preBeat = note.beatRange.start, prePitch = note.firstPitch
-        var rendnotes = [Rendnote](), isAppend = true
+        var items = [Item](), isAppend = true
         for (i, pit) in note.pits.enumerated() {
             if isAppend && i > 0 && pit.beat + note.beatRange.start == preBeat
                 && prePitch != pit.pitch + note.pitch {
                 
-                rendnotes.append(rendnote(from: preI ..< i,
-                                          endBeat: pit.beat + note.beatRange.start))
+                items.append(item(from: preI ..< i,
+                                  endBeat: pit.beat + note.beatRange.start))
                 preI = i
                 isAppend = false
             } else {
@@ -434,82 +472,95 @@ struct RendnoteManager {
             preBeat = pit.beat + note.beatRange.start
             prePitch = pit.pitch + note.pitch
         }
-        rendnotes.append(rendnote(from: preI ..< note.pits.count, endBeat: note.beatRange.end))
-        self.rendnotes = rendnotes
-    }
-}
-
-struct Rendnote {
-    var rootFq: Double, firstFq: Double
-    var noiseSeed0, noiseSeed1: UInt64
-    var pitbend: Pitbend
-    var secRange: Range<Double>
-    var reverb: Reverb
-    var envelopeMemo: EnvelopeMemo
-    var isFitPhase = true
-    var deltaPhase = 0.0
-    var isStereoNoise = true
-    var isRelease = false
-    var loudnessCurve: LoudnessCurve?
-    let id = UUID()
-}
-extension Rendnote {
-    init(_ result: Note.PitResult) {
-        let (seed0, seed1) = result.id.uInt64Values
-        let rootFq = Pitch.fq(fromPitch: result.notePitch + result.pitch)
-        self.init(rootFq: rootFq,
-                  firstFq: rootFq,
+        items.append(item(from: preI ..< note.pits.count, endBeat: note.beatRange.end))
+        items[.first].waveclip.attackSec = 0
+        items[.last].waveclip.releaseSec = 0
+        items[.last].rendableDurSec = min(items[.last].secRange.length
+                                          + envelopeMemo.releaseSec, 1000)
+        
+        let isFitPhase = !note.isOneOvertone && !note.isFullNoise
+        && note.envelope.attackSec > 0
+        let sSec = Double(score.sec(fromBeat: note.beatRange.start))
+        let eSec = Double(score.sec(fromBeat: note.beatRange.end))
+        let dSec = Double(score.sec(fromBeat: note.beatRange.length))
+        let secRange = sSec ..< eSec
+        
+        let rendableDurSec = min(dSec + envelopeMemo.releaseSec, 1000)
+        self.init(items: items, pitbend: note.pitbend(fromTempo: score.tempo),
+                  secRange: secRange,
                   noiseSeed0: seed0, noiseSeed1: seed1,
-                  pitbend: .init(pitch: 0,
-                                 stereo: result.stereo,
-                                 overtone: result.tone.overtone,
-                                 spectlope: result.tone.spectlope),
-                  secRange: -.infinity ..< .infinity,
-                  reverb: result.envelope.reverb,
-                  envelopeMemo: .init(result.envelope))
+                  envelopeMemo: envelopeMemo, reverb: note.envelope.reverb,
+                  isFitPhase: isFitPhase, rendableDurSec: rendableDurSec)
     }
     
-    var isStft: Bool {
-        !pitbend.isEqualAllWithoutStereo
-    }
     var isLoop: Bool {
         secRange.length.isInfinite
     }
-    var rendableDurSec: Double {
-        min(isLoop ? firstFq.rounded(.up) / firstFq : secRange.length + envelopeMemo.releaseSec,
-            1000)
-    }
-    
     func sampleCount(sampleRate: Double) -> Int {
         guard !pitbend.isEmpty else { return 1 }
         if isLoop {
-            let rendableDurSec = min(firstFq.rounded(.up) / firstFq, 1000)
             return max(1, Int((rendableDurSec * sampleRate).rounded(.down)))
         }
-        let rendableDurSec = min(secRange.length + envelopeMemo.releaseSec, 1000)
         let sampleCount = max(1, Int((rendableDurSec * sampleRate).rounded(.up)))
         return reverb.isEmpty ?
         sampleCount : sampleCount + reverb.count(sampleRate: sampleRate) - 1
     }
     func releaseCount(sampleRate: Double) -> Int {
-        let rendableDurSec = min(envelopeMemo.releaseSec, 1000)
-        let sampleCount = max(1, Int((rendableDurSec * sampleRate).rounded(.up)))
+        let releaseDurSec = min(envelopeMemo.releaseSec, 1000)
+        let sampleCount = max(1, Int((releaseDurSec * sampleRate).rounded(.up)))
         return reverb.isEmpty ?
         sampleCount : sampleCount + reverb.count(sampleRate: sampleRate) - 1
     }
+    func startI(sampleRate: Double, startSec: Double) -> Int {
+        isLoop ? 0 : Int(((secRange.lowerBound + startSec) * sampleRate).rounded(.down))
+    }
     func releasedRange(sampleRate: Double, startSec: Double) -> Range<Int> {
         isLoop ? (0 ..< sampleCount(sampleRate: sampleRate)) :
-        .init(start: Int(((secRange.lowerBound + startSec) * sampleRate).rounded(.down)),
+        .init(start: startI(sampleRate: sampleRate, startSec: startSec),
               length: sampleCount(sampleRate: sampleRate))
     }
 }
 extension Rendnote {
     func notewave(stftCount: Int = 1024, fAlpha: Double = 1, rmsSize: Int = 2048,
-                  cutFq: Double = 16384, cutStartFq: Double = 15800, sampleRate: Double) -> Notewave {
+                  cutFq: Double = 16384, cutStartFq: Double = 15800,
+                  sampleRate: Double) -> Notewave {
         func nSamples(noiseSeed0: UInt64, noiseSeed1: UInt64) -> [Double] {
-            var samples = samples(stftCount: stftCount, fAlpha: fAlpha, rmsSize: rmsSize,
-                                  noiseSeed0: noiseSeed0, noiseSeed1: noiseSeed1,
-                                  cutFq: cutFq, cutStartFq: cutStartFq, sampleRate: sampleRate)
+            var sampless = items.map {
+                $0.samples(stftCount: stftCount, fAlpha: fAlpha, rmsSize: rmsSize,
+                           noiseSeed0: noiseSeed0, noiseSeed1: noiseSeed1,
+                           cutFq: cutFq, cutStartFq: cutStartFq, sampleRate: sampleRate,
+                           isFitPhase: isFitPhase, isLoop: isLoop,
+                           loudnessCurve: loudnessCurve)
+            }
+            var samples: [Double]
+            if sampless.count == 1 {
+                samples = sampless[0]
+            } else {
+                sampless = sampless.enumerated().map {
+                    let waveclip = $0.offset == 0 ?
+                    Waveclip(attackSec: 0) :
+                    ($0.offset == sampless.count - 1 ? Waveclip(releaseSec: 0) : .default)
+                    var samples = $0.element
+                    let rSampleRate = 1 / sampleRate
+                    let releaseStartSec = $0.offset == sampless.count - 1 ?
+                    items[$0.offset].rendableDurSec : items[$0.offset].secRange.length
+                    for i in 0 ..< samples.count {
+                        samples[i] *= waveclip.scale(atSec: Double(i) * rSampleRate,
+                                                     attackStartSec: 0,
+                                                     releaseStartSec: releaseStartSec)
+                    }
+                    return samples
+                }
+                let sampleCount = Int((rendableDurSec * sampleRate)
+                    .rounded(isLoop ? .down : .up))
+                samples = [Double](repeating: 0, count: sampleCount)
+                for (oSamples, item) in zip(sampless, items) {
+                    let si = Int(((item.secRange.lowerBound * sampleRate).rounded(.down)))
+                    for i in si ..< min(si + oSamples.count, samples.count) {
+                        samples[i] += oSamples[i - si]
+                    }
+                }
+            }
             if !isLoop {
                 let rSampleRate = 1 / sampleRate
                 let sampleCount = samples.count
@@ -557,7 +608,8 @@ extension Rendnote {
             return notewave(from: [samples], sampleRate: sampleRate)
         }
     }
-    func notewave(from sampless: [[Double]], stereo: Stereo? = nil, sampleRate: Double) -> Notewave {
+    func notewave(from sampless: [[Double]], stereo: Stereo? = nil,
+                  sampleRate: Double) -> Notewave {
         let stereoScale = Volm.volm(fromAmp: 1 / 2.0.squareRoot())
         let nSampless: [[Double]]
         if pitbend.isEqualAllStereo || stereo != nil {
@@ -631,13 +683,18 @@ extension Rendnote {
         
         return notewave
     }
-    private func samples(stftCount: Int, fAlpha: Double, rmsSize: Int,
-                         noiseSeed0: UInt64, noiseSeed1: UInt64,
-                         cutFq: Double, cutStartFq: Double, sampleRate: Double) -> [Double] {
+}
+extension Rendnote.Item {
+    var isStft: Bool {
+        !pitbend.isEqualAllWithoutStereo
+    }
+    fileprivate func samples(stftCount: Int, fAlpha: Double, rmsSize: Int,
+                             noiseSeed0: UInt64, noiseSeed1: UInt64,
+                             cutFq: Double, cutStartFq: Double, sampleRate: Double,
+                             isFitPhase: Bool, isLoop: Bool,
+                             loudnessCurve: LoudnessCurve?) -> [Double] {
         let sampleCount = Int((rendableDurSec * sampleRate).rounded(isLoop ? .down : .up))
-        guard !pitbend.isEmpty && sampleCount >= 1 else {
-            return [0]
-        }
+        guard !pitbend.isEmpty && sampleCount >= 1 else { return [0] }
         let isStft = isStft
         let isFullNoise = pitbend.isFullNoise
         let containsNoise = pitbend.containsNoise
@@ -646,7 +703,7 @@ extension Rendnote {
         let firstFq = firstFq.clipped(min: Score.minFq, max: cutFq)
         let cutPitch = Pitch.pitch(fromFq: cutFq)
         let rootPitch = Pitch.pitch(fromFq: rootFq)
-        let startPhase = isFitPhase ? (secRange.start.isInfinite ? 0.0 : (secRange.start * firstFq * .pi2)) : 0
+        let startPhase = isFitPhase ? secRange.start * firstFq * .pi2 : 0
         let firstClearVolm = LoudnessCurve.clearPhons40.volm(fromPitch: Pitch.pitch(fromFq: firstFq))
         
         let isOneSin = pitbend.isOneOvertone

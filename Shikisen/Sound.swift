@@ -1216,7 +1216,9 @@ struct Envelope: Hashable {
     static let small = Self.init(attackSec: 0, decaySec: 0,
                                  sustainVolm: 1, releaseSec: minRelease)
     
-    var attackSec = 0.015625, decaySec = 0.03125, sustainVolm = 0.95, releaseSec = 0.015625
+    var attackSec = Waveclip.defaultSec,
+        decaySec = 0.03125, sustainVolm = 0.95,
+        releaseSec = Waveclip.defaultSec
     var reverb = Reverb()
     var id = UUID()
 }
