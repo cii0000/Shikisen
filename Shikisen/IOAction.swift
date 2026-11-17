@@ -1409,7 +1409,8 @@ final class IOAction: Action {
                 }
                 
                 if isEnabledAudio {
-                    let sequencer = Sequencer(audiotracks: audiotracks, type: .normal)
+                    let sequencer = Sequencer(audiotracks: audiotracks, type: .normal,
+                                              latencySec: Audio.defaultMovieLatencySec)
                     try await movieEncoder.writeAudio(from: sequencer) { t in
                         progressHandler(t * 0.1 + 0.9)
                         try Task.checkCancellation()

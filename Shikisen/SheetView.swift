@@ -2581,7 +2581,9 @@ final class SheetView: View, @unchecked Sendable {
                 if sequencer != nil {
                     sequencer?.update(seqTracks)
                 } else {
-                    let sequencer = Sequencer(tracks: seqTracks, type: .loop) { [weak self] (sampless, sampleRate) in
+                    let latencySec = model.isEnabledAnimation ? Audio.defaultMovieLatencySec : 0
+                    let sequencer = Sequencer(tracks: seqTracks, type: .loop,
+                                              latencySec: latencySec) { [weak self] (sampless, sampleRate) in
                         DispatchQueue.main.async { [weak self] in
                             guard let self, self.isPlaying else { return }
                             self.updateTimeNodes(from: sampless, sampleRate: sampleRate)

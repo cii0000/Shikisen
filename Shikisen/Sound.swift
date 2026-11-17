@@ -2663,6 +2663,7 @@ struct Audio: Hashable {
     static let headroomAmp = Volm.amp(fromVolm: headroomVolm)
     static let floatHeadroomAmp = Float(headroomAmp)
     static let limitLufs = -14.0
+    static let defaultMovieLatencySec = 0.001
     
     var pcmData = Data()
 }

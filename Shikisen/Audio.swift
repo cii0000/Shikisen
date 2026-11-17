@@ -978,7 +978,7 @@ final class Sequencer {
     private let engine: AVAudioEngine
     
     var startSec = 0.0
-    let type: RenderType
+    let type: RenderType, latencySec: Double
     private(set) var isPlaying = false
     private(set) var durSec: Double
     
@@ -1020,6 +1020,7 @@ final class Sequencer {
     convenience init(audiotracks: [Audiotrack],
                      tapHandler: (@Sendable ([[Double]], Double) -> ())? = nil,
                      type: RenderType,
+                     latencySec: Double = 0,
                      sampleRate: Double = Audio.defaultSampleRate) {
         let audiotracks = audiotracks.filter { !$0.isEmpty }
         
@@ -1070,12 +1071,13 @@ final class Sequencer {
             tracks.append(track)
         }
         
-        self.init(tracks: tracks, type: type, tapHandler: tapHandler)
+        self.init(tracks: tracks, type: type, latencySec: latencySec, tapHandler: tapHandler)
     }
     
-    init(tracks: [Track], type: RenderType,
+    init(tracks: [Track], type: RenderType, latencySec: Double = 0,
          tapHandler: (@Sendable ([[Double]], Double) -> ())? = nil) {
         self.type = type
+        self.latencySec = latencySec
         
         let engine = AVAudioEngine()
         
@@ -1084,7 +1086,7 @@ final class Sequencer {
         self.mixerNode = mixerNode
         
         var scoreNoders = Set<ScoreNoder>(), pcmNoders = Set<PCMNoder>()
-        var sSec = 0.0
+        var sSec = latencySec
         for track in tracks {
             let durSec = track.durSec
             guard durSec > 0 else { continue }
@@ -1206,7 +1208,7 @@ extension Sequencer {
         }
         
         var scoreNoders = Set<ScoreNoder>(), pcmNoders = Set<PCMNoder>()
-        var sSec = 0.0
+        var sSec = latencySec
         for track in tracks {
             let durSec = track.durSec
             guard durSec > 0 else { continue }
