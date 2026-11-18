@@ -319,7 +319,7 @@ final class Node: @unchecked Sendable {
                                                          lineWidth: lineWidth)
                 lineColorBuffer = nil
                 lineColorsBuffer = Renderer.shared.device.makeBuffer(colorsData)
-                isLineOpaque = false
+                isLineOpaque = colors.allSatisfy { $0.opacity == 1 }
             }
         } else {
             lineColorBuffer = nil
@@ -331,7 +331,6 @@ final class Node: @unchecked Sendable {
     enum FillType: Equatable {
         case color(Color)
         case gradient([Color])
-        case maxGradient([Color])
         case texture(Texture)
     }
     var fillType: FillType? {
@@ -356,7 +355,6 @@ final class Node: @unchecked Sendable {
     private var fillTextureBuffer: Buffer?
     private var fillTexture: Texture?
     private var isFillOpaque = false
-    private var isMaxBlend = false
     private func updateFillColorBuffer() {
         if let fillType = fillType {
             switch fillType {
@@ -366,21 +364,12 @@ final class Node: @unchecked Sendable {
                 fillTextureBuffer = nil
                 fillTexture = nil
                 isFillOpaque = color.opacity == 1
-                isMaxBlend = false
             case .gradient(let colors):
                 let colorsData = path.fillColorsDataWith(colors)
                 fillColorBuffer = nil
                 fillColorsBuffer = Renderer.shared.device.makeBuffer(colorsData)
                 fillTextureBuffer = nil
-                isFillOpaque = false
-                isMaxBlend = false
-            case .maxGradient(let colors):
-                let colorsData = path.fillColorsDataWith(colors)
-                fillColorBuffer = nil
-                fillColorsBuffer = Renderer.shared.device.makeBuffer(colorsData)
-                fillTextureBuffer = nil
-                isFillOpaque = false
-                isMaxBlend = true
+                isFillOpaque = colors.allSatisfy { $0.opacity == 1 }
             case .texture(let texture):
                 fillColorBuffer = nil
                 fillColorsBuffer = nil
@@ -396,7 +385,6 @@ final class Node: @unchecked Sendable {
                 
                 fillTexture = texture
                 isFillOpaque = texture.isOpaque
-                isMaxBlend = false
             }
         } else {
             fillColorBuffer = nil
@@ -404,14 +392,22 @@ final class Node: @unchecked Sendable {
             fillTextureBuffer = nil
             fillTexture = nil
             isFillOpaque = false
-            isMaxBlend = false
         }
     }
     
+    enum BlendType {
+        case normal, add, min
+    }
+    var blendType = BlendType.normal {
+        didSet {
+            guard blendType != oldValue else { return }
+            setNeedsDisplay()
+        }
+    }
+    
+    var isRenderSmoothChildren = false
     var isClippingChildrenLines = false
     var isEnabledCloneChildren = true
-    
-    var isCPUFillAntialias = true
     
     var isEnabledCache = false {
         didSet {
@@ -456,7 +452,7 @@ final class Node: @unchecked Sendable {
         }
         isRenderCache = false
         let texture = renderedTexture(in: bounds, to: bounds.size * 2 * 512 / RootView.baseMinThumbnailWidth,
-                                      backgroundColor: color,
+                                      backgroundColor: color, Renderer.colorSpace,
                                       sampleCount: owner?.sampleCount ?? 1,
                                       mipmapped: true)
         isRenderCache = true
@@ -483,16 +479,18 @@ final class Node: @unchecked Sendable {
     
     init(name: String = "",
          children: [Node] = [],
-         isHidden: Bool = false, isClippingChildrenLines: Bool = false,
+         isHidden: Bool = false,
+         isRenderSmoothChildren: Bool = false, isClippingChildrenLines: Bool = false,
          isEnabledCloneChildren: Bool = true,
          pose: Pose = Pose(),
          path: Path = Path(),
          lineWidth: Double = 0, lineType: LineType? = nil,
-         fillType: FillType? = nil) {
+         fillType: FillType? = nil, blendType: BlendType = .normal) {
         
         self.name = name
         backingChildren = children
         self.isHidden = isHidden
+        self.isRenderSmoothChildren = isRenderSmoothChildren
         self.isClippingChildrenLines = isClippingChildrenLines
         self.isEnabledCloneChildren = isEnabledCloneChildren
         self.aPath = path
@@ -504,6 +502,7 @@ final class Node: @unchecked Sendable {
         self.lineWidth = lineWidth
         self.lineType = lineType
         self.fillType = fillType
+        self.blendType = blendType
         
         children.forEach {
             $0.removeFromParent()
@@ -526,7 +525,10 @@ final class Node: @unchecked Sendable {
     }
     
     private init(name: String, backingChildren: [Node],
-                 isHidden: Bool, isClippingChildrenLines: Bool, pose: Pose,
+                 isHidden: Bool,
+                 isRenderSmoothChildren: Bool, isClippingChildrenLines: Bool,
+                 isEnabledCloneChildren: Bool,
+                 pose: Pose,
                  localTransform: Transform, isIdentityFromLocal: Bool, localScale: Double,
                  worldTransform: Transform, path: Path,
                  lineWidth : Double,
@@ -541,12 +543,14 @@ final class Node: @unchecked Sendable {
                  fillType: FillType?, fillColorBufferUpdateType: UpdateType,
                  fillColorBuffer: Buffer?, fillColorsBuffer: Buffer?,
                  fillTextureBuffer: Buffer?, fillTexture: Texture?,
-                 isFillOpaque: Bool, isMaxBlend: Bool) {
+                 isFillOpaque: Bool, blendType: BlendType) {
         
         self.name = name
         self.backingChildren = backingChildren
         self.isHidden = isHidden
+        self.isRenderSmoothChildren = isRenderSmoothChildren
         self.isClippingChildrenLines = isClippingChildrenLines
+        self.isEnabledCloneChildren = isEnabledCloneChildren
         self.pose = pose
         self.localTransform = localTransform
         self.isIdentityFromLocal = isIdentityFromLocal
@@ -578,7 +582,7 @@ final class Node: @unchecked Sendable {
         self.fillTextureBuffer = fillTextureBuffer
         self.fillTexture = fillTexture
         self.isFillOpaque = isFillOpaque
-        self.isMaxBlend = isMaxBlend
+        self.blendType = blendType
         
         children.forEach {
             $0.removeFromParent()
@@ -590,7 +594,9 @@ final class Node: @unchecked Sendable {
         Node(name: name,
              backingChildren: isEnabledCloneChildren ? backingChildren.map { $0.clone } : [],
              isHidden: isHidden,
+             isRenderSmoothChildren: isRenderSmoothChildren,
              isClippingChildrenLines: isClippingChildrenLines,
+             isEnabledCloneChildren: isEnabledCloneChildren,
              pose: pose,
              localTransform: localTransform,
              isIdentityFromLocal: isIdentityFromLocal,
@@ -620,7 +626,8 @@ final class Node: @unchecked Sendable {
              fillColorBuffer: fillColorBuffer, fillColorsBuffer: fillColorsBuffer,
              fillTextureBuffer: fillTextureBuffer,
              fillTexture: fillTexture,
-             isFillOpaque: isFillOpaque, isMaxBlend: isMaxBlend)
+             isFillOpaque: isFillOpaque,
+             blendType: blendType)
     }
 }
 extension Node {
@@ -757,22 +764,38 @@ extension Node {
         if !isClippingChildrenLines, let fillPathBuffer = fillPathBuffer {
             if path.isPolygon {
                 if let fillColorBuffer = fillColorBuffer {
-                    if isFillOpaque {
-                        ctx.setOpaqueColorPipeline()
-                    } else {
-                        ctx.setAlphaColorPipeline()
+                    switch blendType {
+                    case .normal:
+                        if isFillOpaque {
+                            ctx.setOpaqueColorPipeline()
+                        } else {
+                            ctx.setAlphaColorPipeline()
+                        }
+                    case .add:
+                        ctx.setAddColorPipeline()
+                    case .min:
+                        ctx.setMinColorPipeline()
                     }
+                    
                     ctx.setVertex(fillPathBuffer, at: 0)
                     ctx.setVertex(fillColorBuffer, at: 1)
                     ctx.setVertex(bytes: transformBytes,
                                   length: transformLength, at: 2)
                     ctx.drawTriangleStrip(with: fillPathBufferVertexCounts)
                 } else if let fillColorsBuffer {
-                    if isMaxBlend {
-                        ctx.setMaxColorsPipeline()
-                    } else {
-                        ctx.setColorsPipeline()
+                    switch blendType {
+                    case .normal:
+                        if isFillOpaque {
+                            ctx.setOpaqueColorsPipeline()
+                        } else {
+                            ctx.setAlphaColorsPipeline()
+                        }
+                    case .add:
+                        ctx.setAddColorsPipeline()
+                    case .min:
+                        ctx.setMinColorsPipeline()
                     }
+                    
                     ctx.setVertex(fillPathBuffer, at: 0)
                     ctx.setVertex(fillColorsBuffer, at: 1)
                     ctx.setVertex(bytes: transformBytes,
@@ -780,11 +803,19 @@ extension Node {
                     ctx.drawTriangleStrip(with: fillPathBufferVertexCounts)
                 } else if let texture = fillTexture,
                           let textureBuffer = fillTextureBuffer {
-                    if isFillOpaque {
-                        ctx.setOpaqueTexturePipeline()
-                    } else {
-                        ctx.setAlphaTexturePipeline()
+                    switch blendType {
+                    case .normal:
+                        if isFillOpaque {
+                            ctx.setOpaqueTexturePipeline()
+                        } else {
+                            ctx.setAlphaTexturePipeline()
+                        }
+                    case .add:
+                        ctx.setAddTexturePipeline()
+                    case .min:
+                        ctx.setMinTexturePipeline()
                     }
+                    
                     ctx.setVertex(fillPathBuffer, at: 0)
                     ctx.setVertex(textureBuffer, at: 1)
                     ctx.setVertex(bytes: transformBytes,
@@ -808,11 +839,19 @@ extension Node {
                                      with: fillPathBufferBezierVertexCounts)
                 
                 if let fillColorBuffer = fillColorBuffer {
-                    if isFillOpaque {
-                        ctx.setOpaqueColorPipeline()
-                    } else {
-                        ctx.setAlphaColorPipeline()
+                    switch blendType {
+                    case .normal:
+                        if isFillOpaque {
+                            ctx.setOpaqueColorPipeline()
+                        } else {
+                            ctx.setAlphaColorPipeline()
+                        }
+                    case .add:
+                        ctx.setAddColorPipeline()
+                    case .min:
+                        ctx.setMinColorPipeline()
                     }
+                    
                     ctx.setClippingDepthStencil()
                     ctx.setVertex(fillPathBuffer, at: 0)
                     ctx.setVertex(fillColorBuffer, at: 1)
@@ -822,11 +861,19 @@ extension Node {
                                           with: fillPathBufferAroundVertexCounts)
                 } else if let texture = fillTexture,
                           let textureBuffer = fillTextureBuffer {
-                    if isFillOpaque {
-                        ctx.setOpaqueTexturePipeline()
-                    } else {
-                        ctx.setAlphaTexturePipeline()
+                    switch blendType {
+                    case .normal:
+                        if isFillOpaque {
+                            ctx.setOpaqueTexturePipeline()
+                        } else {
+                            ctx.setAlphaTexturePipeline()
+                        }
+                    case .add:
+                        ctx.setAddTexturePipeline()
+                    case .min:
+                        ctx.setMinTexturePipeline()
                     }
+                    
                     ctx.setClippingDepthStencil()
                     ctx.setVertex(fillPathBuffer, at: 0)
                     ctx.setVertex(textureBuffer, at: 1)
@@ -849,11 +896,19 @@ extension Node {
             switch lineType {
             case .color:
                 if let lineColorBuffer = lineColorBuffer {
-                    if isLineOpaque {
-                        ctx.setOpaqueColorPipeline()
-                    } else {
-                        ctx.setAlphaColorPipeline()
+                    switch blendType {
+                    case .normal:
+                        if isLineOpaque {
+                            ctx.setOpaqueColorPipeline()
+                        } else {
+                            ctx.setAlphaColorPipeline()
+                        }
+                    case .add:
+                        ctx.setAddColorPipeline()
+                    case .min:
+                        ctx.setMinColorPipeline()
                     }
+                    
                     ctx.setVertex(linePathBuffer, at: 0)
                     ctx.setVertex(lineColorBuffer, at: 1)
                     ctx.setVertex(bytes: transformBytes,
@@ -862,7 +917,19 @@ extension Node {
                 }
             case .gradient:
                 if let lineColorsBuffer = lineColorsBuffer {
-                    ctx.setColorsPipeline()
+                    switch blendType {
+                    case .normal:
+                        if isLineOpaque {
+                            ctx.setOpaqueColorsPipeline()
+                        } else {
+                            ctx.setAlphaColorsPipeline()
+                        }
+                    case .add:
+                        ctx.setAddColorsPipeline()
+                    case .min:
+                        ctx.setMinColorsPipeline()
+                    }
+                    
                     ctx.setVertex(linePathBuffer, at: 0)
                     ctx.setVertex(lineColorsBuffer, at: 1)
                     ctx.setVertex(bytes: transformBytes,
@@ -917,11 +984,19 @@ extension Node {
             if let fillPathBuffer = fillPathBuffer {
                 if path.isPolygon {
                     if let fillColorBuffer = fillColorBuffer {
-                        if isFillOpaque {
-                            ctx.setOpaqueColorPipeline()
-                        } else {
-                            ctx.setAlphaColorPipeline()
+                        switch blendType {
+                        case .normal:
+                            if isFillOpaque {
+                                ctx.setOpaqueColorPipeline()
+                            } else {
+                                ctx.setAlphaColorPipeline()
+                            }
+                        case .add:
+                            ctx.setAddColorPipeline()
+                        case .min:
+                            ctx.setMinColorPipeline()
                         }
+                        
                         ctx.setReversedClippingDepthStencil()
                         ctx.setVertex(fillPathBuffer, at: 0)
                         ctx.setVertex(fillColorBuffer, at: 1)

@@ -223,7 +223,7 @@ final class MovieEncoder {
         (isHDR ? AVVideoCodecType.hevc : AVVideoCodecType.h264)
         
          guard let colorSpace = isHDR ?
-                CGColorSpace.itur2020HLGColorSpace : CGColorSpace.sRGBColorSpace,
+                CGColorSpace.itur2100HLGColorSpace : CGColorSpace.sRGBColorSpace,
               let colorSpaceProfile = colorSpace.copyICCData() else { throw ExportingError() }
         self.colorSpace = colorSpace
         self.colorSpaceProfile = colorSpaceProfile
@@ -271,8 +271,7 @@ final class MovieEncoder {
         let attributes: [String: Any] = isHDR ?
            [String(kCVPixelBufferPixelFormatTypeKey): Int(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange),
             String(kCVPixelBufferWidthKey): width,
-            String(kCVPixelBufferHeightKey): height % 2 == 0 ? height + 1 : height//AVFondation or Core Image bug?
-            ] :
+            String(kCVPixelBufferHeightKey): height] :
             [String(kCVPixelBufferPixelFormatTypeKey): Int(kCVPixelFormatType_32ARGB),
              String(kCVPixelBufferWidthKey): width,
              String(kCVPixelBufferHeightKey): height,
@@ -308,15 +307,13 @@ final class MovieEncoder {
                 let ctx = CIContext(options: [.workingColorSpace: colorSpace])
                 ctx.render(ciImage, to: pb)
             } else {
-                let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
-                if let ctx
-                    = CGContext(data: CVPixelBufferGetBaseAddress(pb),
-                                width: CVPixelBufferGetWidth(pb),
-                                height: CVPixelBufferGetHeight(pb),
-                                bitsPerComponent: 8,
-                                bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
-                                space: colorSpace,
-                                bitmapInfo: bitmapInfo.rawValue) {
+                if let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pb),
+                                       width: CVPixelBufferGetWidth(pb),
+                                       height: CVPixelBufferGetHeight(pb),
+                                       bitsPerComponent: 8,
+                                       bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
+                                       space: colorSpace,
+                                       bitmapInfo: .init(alpha: .premultipliedFirst)) {
                     if isAlphaChannel {
                         ctx.clear(.init(x: 0, y: 0, width: ctx.width, height: ctx.height))
                     }

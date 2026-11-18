@@ -478,12 +478,12 @@ final class SubMTKView: MTKView, MTKViewDelegate, @preconcurrency NSServicesMenu
         }
         
         if ColorSpace.default.isHDR {
-            colorPixelFormat = Renderer.shared.hdrPixelFormat
-            colorspace = Renderer.shared.hdrColorSpace
+            colorPixelFormat = Renderer.hdrPixelFormat
+            colorspace = Renderer.hdrColorSpace.cg
             (layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = true
         } else {
-            colorPixelFormat = Renderer.shared.pixelFormat
-            colorspace = Renderer.shared.colorSpace
+            colorPixelFormat = Renderer.pixelFormat
+            colorspace = Renderer.colorSpace.cg
         }
         
         isPaused = true
@@ -3654,12 +3654,18 @@ extension Color {
                       blue: Float(components[2]),
                       opacity: Double(Float(components[3])),
                       .sRGB)
+        case String(CGColorSpace.linearSRGB):
+            self.init(red: Float(components[0]),
+                      green: Float(components[1]),
+                      blue: Float(components[2]),
+                      opacity: Double(Float(components[3])),
+                      .sRGBLinear)
         default:
             self.init()
         }
     }
     var cg: CGColor {
-        CGColor.with(rgb: rgba, alpha: opacity, colorSpace: colorSpace.cg ?? .default)
+        CGColor.with(rgb: rgba, alpha: opacity, colorSpace: colorSpace.cg)
     }
 }
 extension CGColor {
@@ -3696,10 +3702,9 @@ extension CGColorSpace {
     static var p3HDRLinearColorSpace: CGColorSpace? {
         CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
     }
-    static var itur2020HLGColorSpace: CGColorSpace? {
+    static var itur2100HLGColorSpace: CGColorSpace? {
         CGColorSpace(name: CGColorSpace.itur_2100_HLG)
     }
-    static let `default` = sRGBColorSpace ?? CGColorSpaceCreateDeviceRGB()
 }
 extension ColorSpace {
     var cg: CGColorSpace? {
@@ -4160,13 +4165,13 @@ struct Cursor {
     init(lightNode: Node, darkNode: Node, hotSpot: Point) {
         let lightSize = lightNode.bounds?.size ?? Size()
         let lightNSImage = NSImage(size: lightSize.cg) { ctx in
-            lightNode.renderInBounds(size: lightSize, in: ctx)
+            lightNode.cpu.renderInBounds(in: ctx, to: lightSize, .sRGB)
         }
         lightNS = NSCursor(image: lightNSImage, hotSpot: hotSpot.cg)
         
         let darkSize = darkNode.bounds?.size ?? Size()
         let darkNSImage = NSImage(size: darkSize.cg) { ctx in
-            darkNode.renderInBounds(size: darkSize, in: ctx)
+            darkNode.cpu.renderInBounds(in: ctx, to: darkSize, .sRGB)
         }
         darkNS = NSCursor(image: darkNSImage, hotSpot: hotSpot.cg)
         

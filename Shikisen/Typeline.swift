@@ -695,27 +695,26 @@ extension Typesetter {
         let bounds = aBounds.integral
         guard !isEmpty, let firstLine = typelines.first else { return nil }
         let size = bounds.size * scale
-        let bitmapInfo = backgroundColor.opacity == 1 ?
-            CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue
-                            | CGBitmapInfo.byteOrder32Little.rawValue) :
-            CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
-                            | CGBitmapInfo.byteOrder32Little.rawValue)
+        let bitmapInfo = CGBitmapInfo(alpha: backgroundColor.opacity == 1 ?
+            .noneSkipFirst : .premultipliedFirst, byteOrder: .order32Little)
         guard let ctx = CGContext(data: nil,
                                   width: Int(size.width),
                                   height: Int(size.height),
                                   bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: .default,
-                                  bitmapInfo: bitmapInfo.rawValue) else { return nil }
+                                  space: fillColor.colorSpace.cg,
+                                  bitmapInfo: bitmapInfo) else { return nil }
         ctx.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-        ctx.scaleBy(x: 1, y: -1)
-        ctx.translateBy(x: 0, y: -CGFloat(bounds.height))
         ctx.setFillColor(backgroundColor.cg)
         ctx.fill(Rect(size: bounds.size).cg)
         let dp = bounds.origin - aBounds.origin
         ctx.translateBy(x: CGFloat(dp.x),
                         y: CGFloat(bounds.height - firstLine.height / 2 + dp.y))
         draw(in: bounds, fillColor: fillColor, in: ctx)
-        return ctx.texture(isOpaque: backgroundColor.opacity == 1)
+        
+        guard let cgImage = ctx.makeImage() else { return nil }
+        return try? Texture(cgImage: cgImage, isMipmapped: false,
+                            isOpaque: backgroundColor.opacity == 1,
+                            fillColor.colorSpace, isBGR: false)
     }
     func draw(in bounds: Rect, fillColor: Color, in ctx: CGContext) {
         ctx.setFillColor(fillColor.cg)

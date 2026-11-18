@@ -1875,8 +1875,8 @@ final class IOAction: Action {
                                                            pose: .init(position: origin),
                                                            path: Path(sheetBounds),
                                                            fillType: .color(backgroundColor))
-                                        .renderedTexture(in: b, to: keyframeSize,
-                                                         backgroundColor: backgroundColor)?.image
+                                        .image(in: b, to: keyframeSize,
+                                               backgroundColor: backgroundColor, colorSpace)
                                             else { throw MovieEncoder.ExportingError() }
                                     sb.ks[ki].image = image
                                 }
@@ -2040,8 +2040,8 @@ final class IOAction: Action {
                                                    pose: .init(position: origin),
                                                    path: Path(sheetBounds),
                                                    fillType: .color(mainBackgroundColor))
-                                .renderedTexture(in: b, to: size,
-                                                 backgroundColor: mainBackgroundColor)?.image
+                                .image(in: b, to: size,
+                                       backgroundColor: mainBackgroundColor, colorSpace)
                             else { throw MovieEncoder.ExportingError() }
                             try await movieEncoder.write(image, dur: 1, timeScale: 60)
                         }

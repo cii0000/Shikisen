@@ -2352,8 +2352,8 @@ final class RootView: View, @unchecked Sendable {
     func thumbnailMipmap(from sheetView: SheetView) -> ThumbnailMipmap? {
         var size = sheetView.bounds.size.snapped(min: .init(square: 512)) * (2.0 ** 1)
         let bColor = sheetView.model.backgroundUUColor.value
-        let baseImage = (sheetView.clonePlayNode ?? sheetView.node)
-            .imageInBounds(size: size, backgroundColor: bColor, ColorSpace.export)
+        let baseImage = (sheetView.clonePlayNode ?? sheetView.node)?.cpu
+            .imageInBounds(to: size, backgroundColor: bColor, ColorSpace.export)
         guard let thumbnail1024 = baseImage else { return nil }
         size = size / 4
         let thumbnail256 = thumbnail1024.resize(with: size)
@@ -2716,7 +2716,7 @@ final class RootView: View, @unchecked Sendable {
             let block = try Texture.block(from: thumbnailRecord, isMipmapped: true)
             try Task.checkCancellation()
             Task { @MainActor in
-                guard let texture = try? Texture(block: block) else { return }
+                guard let texture = try? Texture(block: block, isOpaque: true) else { return }
                 thumbnailNode.fillType = .texture(texture)
             }
         }

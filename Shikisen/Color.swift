@@ -135,9 +135,8 @@ extension Color {
 extension Color {
     static let background = Color(white: 1)
     static let darkBackground = Color(white: 0.1529)
-    static let transparentBackground = background.with(opacity: 0.95)
     static let disabled = Color(white: 0.97)
-    static let transparentDisabled = disabled.with(opacity: 0.95)
+    static let transparentDisabled = disabled.with(opacity: 0.9)
     static let border = Color(white: 0.92)
     static let subBorder = Color(white: 0.8)
     static let draft = Color(red: 0.1, green: 0.4, blue: 1)
@@ -156,11 +155,11 @@ extension Color {
     static let subDiselected = Color(white: 0.85, opacity: subSelectedOpacity)
 
     static let removing = Color(white: 0.7)
-    static let subRemoving = Color(white: 1, opacity: 0.8)
-    static let musicBacground = Color(white: 1, opacity: 0.9)
+    static let subRemoving = Color(white: 1, opacity: 0.6)
+    static let musicBacground = Color(white: 1, opacity: 0.8)
     static let loading = Color(white: 1, opacity: 0.35)
     static let undoOutline = Color(white: 1, opacity: 0.5)
-    static let mainFrame = Color(white: 0, opacity: 0.75)
+    static let mainFrame = Color(white: 0, opacity: 0.95)
     static let content = Color(lightness: 10)
     
     static let lightPoint = Color(white: 0.4)
@@ -169,7 +168,7 @@ extension Color {
     static let interpolated = Color(white: 0.5)
     static let subInterpolated = Color(white: 0.75, opacity: 0.25)
     static let warning = Color(red: 1, green: 0.5, blue: 0)
-    static let backgroundWarning = Color(red: 1, green: 1, blue: 0.75, opacity: 0.95)
+    static let backgroundWarning = Color(red: 1, green: 1, blue: 0.75, opacity: 0.9)
     static let borderWarning = Color(red: 0.8, green: 0.8, blue: 0)
     static let loudnessWarning = Color(red: 1.0, green: 0, blue: 0)
     static let keyframeWarning = Color(red: 0.5, green: 0.25, blue: 0)
@@ -635,7 +634,7 @@ enum ColorSpace: Int8, Hashable {
     case p3HDR, p3HDRLinear
 }
 extension ColorSpace {
-    static let `default` = sRGB
+    static let `default` = sRGBLinear
     static let export = sRGB
     
     var isHDR: Bool {
@@ -651,6 +650,14 @@ extension ColorSpace {
         case .p3HDR: .p3
         case .p3HDRLinear: .p3Linear
         default: self
+        }
+    }
+    var toLinear: Self {
+        switch self {
+        case .sRGB, .sRGBLinear: .sRGBLinear
+        case .sRGBHDR, .sRGBHDRLinear: .sRGBHDRLinear
+        case .p3, .p3Linear: .p3Linear
+        case .p3HDR, .p3HDRLinear: .p3HDRLinear
         }
     }
     var maxLightness: Double {

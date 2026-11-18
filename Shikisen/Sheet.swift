@@ -69,29 +69,19 @@ extension Border {
 
 extension Line {
     var node: Node {
-        .init(path: .init(self),
-              lineWidth: size,
-              lineType: .color(uuColor.value))
+        .init(path: .init(self), lineWidth: size, lineType: .color(uuColor.value))
     }
     func node(from color: Color) -> Node {
-        .init(path: .init(self),
-              lineWidth: size,
-              lineType: .color(color))
+        .init(path: .init(self), lineWidth: size, lineType: .color(color))
     }
     func node(withScale scale: Double) -> Node {
-        .init(path: .init(self),
-              lineWidth: size * scale,
-              lineType: .color(uuColor.value))
+        .init(path: .init(self), lineWidth: size * scale, lineType: .color(uuColor.value))
     }
     var cpuNode: CPUNode {
-        .init(path: .init(self),
-              lineWidth: size,
-              lineType: .color(uuColor.value))
+        .init(path: .init(self), lineWidth: size, lineType: .color(uuColor.value))
     }
-    func cpuNode(from color: Color, isDrawLineAntialias: Bool = false) -> CPUNode {
-        .init(path: .init(self),
-              lineWidth: size,
-              lineType: .color(color), isDrawLineAntialias: isDrawLineAntialias)
+    func cpuNode(from color: Color) -> CPUNode {
+        .init(path: .init(self), lineWidth: size, lineType: .color(color))
     }
 }
 extension Plane {
@@ -1390,21 +1380,16 @@ extension Sheet {
               isBackground: Bool,
               pose: Pose = .init(),
               in bounds: Rect) -> CPUNode {
-        let lineNodes = picture.lines.map { $0.cpuNode }
-        let planeNodes = picture.planes.map { $0.cpuNode }
-        let textNodes = texts.map { $0.cpuNode }
-        
         let draftPlaneNodes: [CPUNode] = if !draftPicture.planes.isEmpty {
-            draftPicture.planes.map {
-                $0.cpuNode(from: $0.uuColor.value.with(opacity: $0.uuColor.value.opacity * 0.075))
-            }
+            [CPUNode(children: draftPicture.planes
+                .map { $0.cpuNode(from: $0.uuColor.value.with(multiplyOpacity: 0.075)) },
+                     isRenderSmoothChildren: true)]
         } else {
             []
         }
         
         let draftLineNodes: [CPUNode] = if !draftPicture.lines.isEmpty {
-            [CPUNode(children: draftPicture.lines.map { $0.cpuNode(from: .background,
-                                                                   isDrawLineAntialias: true) },
+            [CPUNode(children: draftPicture.lines.map { $0.cpuNode(from: .background) },
                      path: .init(bounds),
                      fillType: .color(.draftLine),
                      isClippingChildrenLines: true)]
@@ -1412,16 +1397,25 @@ extension Sheet {
             []
         }
         
-        let children0 = draftPlaneNodes + draftLineNodes
-        let children1 = planeNodes + lineNodes
-        let children2 = textNodes + captionNodes
+        let planeNodes: [CPUNode] = if !picture.planes.isEmpty {
+            [CPUNode(children: picture.planes.map { $0.cpuNode },
+                     isRenderSmoothChildren: true)]
+        } else {
+            []
+        }
+        
+        let lineNodes = picture.lines.map { $0.cpuNode }
+        let textNodes = texts.map { $0.cpuNode }
+        
+        let children = draftPlaneNodes + draftLineNodes
+        + planeNodes + lineNodes + textNodes + captionNodes
         if isBackground {
-            return .init(children: children0 + children1 + children2,
+            return .init(children: children,
                          pose: pose,
                          path: Path(bounds),
                          fillType: .color(backgroundUUColor.value))
         } else{
-            return .init(children: children0 + children1 + children2,
+            return .init(children: children,
                          pose: pose,
                          path: Path(bounds))
         }

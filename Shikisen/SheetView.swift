@@ -148,7 +148,6 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         node = Node(path: binder[keyPath: keyPath].path,
                     fillType: .color(binder[keyPath: keyPath].uuColor.value))
-        node.isCPUFillAntialias = false
     }
     
     func updateWithModel() {
@@ -255,6 +254,8 @@ final class KeyframeView: BindableView, @unchecked Sendable {
         draftLinesView.node.isClippingChildrenLines = true
         draftLinesView.node.path = .init(Sheet.defaultBounds)
         draftLinesView.node.fillType = .color(.draftLine)
+        
+        planesView.node.isRenderSmoothChildren = true
         
         node = Node(children: [draftPlanesView.node, draftLinesView.node,
                                planesView.node, linesView.node])
@@ -3331,7 +3332,8 @@ final class SheetView: View, @unchecked Sendable {
     func sheetColorOwnerFromPlane(at p: Point,
                                   isEnabledAlwaysAnimation: Bool = false,
                                   scale: Double) -> SheetColorOwner {
-        if let pi = planesView.firstIndex(at: animationView.convert(p, from: node)) {
+        if let pi = planesView.firstIndex(at: animationView.convert(p, from: node)),
+           model.picture.planes[pi].uuColor != .init(.empty, id: .two) {
             if model.isEnabledAnimation {
                 if containsSelectedKeyframe(p, scale: scale) || isEnabledAlwaysAnimation {
                     let uuColor = model.picture.planes[pi].uuColor

@@ -374,7 +374,8 @@ final class LookUpAction: InputKeyEventAction {
                   let sheetView = rootView.sheetView(at: p),
                   let (pi, plane) = sheetView.planeTuple(at: sheetView.convertFromWorld(p)) {
             let rgba = plane.uuColor.value.rgba
-            rootView.show("Color".localized + "\n\t\("Area".localized):  \(plane.topolygon.area.string(digitsCount: 4))\n\tsRGB: \(rgba.r) \(rgba.g) \(rgba.b)\n\t\("Index".localized): \(pi)", at: p)
+            let csStr = plane.uuColor.value.colorSpace == .default ? "" : "\n\t\("Color Space".localized): \(plane.uuColor.value.colorSpace)"
+            rootView.show("Color".localized + "\n\t\("Area".localized):  \(plane.topolygon.area.string(digitsCount: 4))\n\tsRGB: \(rgba.r) \(rgba.g) \(rgba.b)\n\t\("Index".localized): \(pi)" + csStr, at: p)
         } else if let sheetView = rootView.sheetView(at: p) {
             let b = rootView.sheetFrame(with: rootView.sheetPosition(at: p)).bounds
             var sampless = rootView.currentSampless(at: rootView.sheetPosition(at: p))

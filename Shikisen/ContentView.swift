@@ -75,7 +75,7 @@ final class ContentView<T: BinderProtocol>: SpectrgramView, @unchecked Sendable 
         self.keyPath = keyPath
         
         if let image = binder[keyPath: keyPath].image,
-           let texture = try? Texture(image: image, isOpaque: false, .sRGB) {
+           let texture = try? Texture(image: image) {
             node = Node(children: [timelineNode, clippingNode, selectedNode],
                         pose: Pose(position: binder[keyPath: keyPath].origin),
                         path: Path(Rect(origin:binder[keyPath: keyPath].timeOption == nil ?
@@ -109,7 +109,7 @@ extension ContentView {
     func updateWithModel() {
         node.pose.position = model.origin
         if let image = model.image,
-           let texture = try? Texture(image: image, isOpaque: false, .sRGB) {
+           let texture = try? Texture(image: image) {
             node.fillType = .texture(texture)
             node.path = Path(Rect(size: model.size))
         }
@@ -239,7 +239,7 @@ extension ContentView {
             guard let image = try? await movieImageGenerator.thumbnail(atSec: sec) else { return }
             
             Task { @MainActor in
-                if let texture = try? Texture(image: image, isOpaque: false, .sRGB, isBGR: true) {
+                if let texture = try? Texture(image: image, isBGR: true) {
                     self.node.fillType = .texture(texture)
                 }
             }
@@ -582,7 +582,7 @@ extension ContentView {
         var nodes = [Node](), maxH = 0.0
         func spNode(width: Int, at xi: Int) -> Node? {
             guard let image = sm.image(width: width, at: xi),
-                  let texture = try? Texture(image: image, isOpaque: false, .sRGB) else { return nil }
+                  let texture = try? Texture(image: image) else { return nil }
             let w = allW * Double(width) / Double(sm.frames.count)
             let h = Self.spectrogramHeight
             maxH = max(maxH, h)

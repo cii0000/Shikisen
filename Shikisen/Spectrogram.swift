@@ -907,8 +907,8 @@ struct Spectrogram {
     }
     
     static let (redRatio, greenRatio) = {
-        var redColor = Color(red: 0.0625, green: 0, blue: 0)
-        var greenColor = Color(red: 0, green: 0.0625, blue: 0)
+        var redColor = Color(red: 0.5, green: 0, blue: 0)
+        var greenColor = Color(red: 0, green: 0.5, blue: 0)
         if redColor.lightness < greenColor.lightness {
             greenColor.lightness = redColor.lightness
         } else {
@@ -928,7 +928,7 @@ struct Spectrogram {
         return (Double(redColor.rgba.r), Double(greenColor.rgba.g))
     } ()
     
-    static func mainVolm(fromVolum volm: Double, splitVolm: Double = 0.7, midVolm: Double = 0.9) -> Double {
+    static func mainVolm(fromVolum volm: Double, splitVolm: Double = 0.5, midVolm: Double = 0.9) -> Double {
         volm < splitVolm ?
         volm.clipped(min: 0, max: splitVolm, newMin: 0, newMax: midVolm) :
         volm.clipped(min: splitVolm, max: 1, newMin: midVolm, newMax: 1)

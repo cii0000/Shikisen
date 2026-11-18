@@ -19,8 +19,6 @@ import protocol Foundation.LocalizedError
 
 //#if anyAppleOS
 @preconcurrency import MetalKit
-import MetalPerformanceShaders
-import Accelerate.vImage
 import UniformTypeIdentifiers
 //#elseif os(linux) && os(windows)
 //#endif
@@ -31,13 +29,17 @@ final class Renderer {
     let device: any MTLDevice
     let library: any MTLLibrary
     let commandQueue: any MTLCommandQueue
-    let colorSpace = ColorSpace.default.cg!
-    let pixelFormat = MTLPixelFormat.bgra8Unorm
-    let imageColorSpace = ColorSpace.export.cg!
-    let imagePixelFormat = MTLPixelFormat.rgba8Unorm
-    let hdrColorSpace = CGColorSpace.sRGBHDRColorSpace!
-    let hdrPixelFormat = MTLPixelFormat.rgba16Float
     var defaultColorBuffers: [RGBA: Buffer]
+    
+    static let colorSpace = ColorSpace.sRGBLinear
+    static let pixelFormat = MTLPixelFormat.rgba16Float
+    static let imageColorSpace = ColorSpace.sRGB
+    static let imagePixelFormat = MTLPixelFormat.rgba8Unorm_srgb
+    static let hdrColorSpace = ColorSpace.sRGBHDRLinear
+    static let hdrPixelFormat = MTLPixelFormat.rgba16Float
+    static var currentColorSpace: ColorSpace {
+        ColorSpace.default.isHDR ? hdrColorSpace : colorSpace
+    }
     
     nonisolated(unsafe) static let shared = try! Renderer()
     
@@ -57,7 +59,7 @@ final class Renderer {
         
         var n = [RGBA: Buffer]()
         func append(_ color: Color) {
-            let rgba = color.with(ColorSpace.default).rgba.premultipliedAlpha
+            let rgba = color.with(Self.currentColorSpace).rgba.premultipliedAlpha
             n[rgba] = device.makeBuffer(rgba)
         }
         append(.background)
@@ -77,13 +79,13 @@ final class Renderer {
         defaultColorBuffers = n
     }
     func appendColorBuffer(with color: Color) {
-        let rgba = color.with(ColorSpace.default).rgba.premultipliedAlpha
+        let rgba = color.with(Self.currentColorSpace).rgba.premultipliedAlpha
         if defaultColorBuffers[rgba] == nil {
             defaultColorBuffers[rgba] = device.makeBuffer(rgba)
         }
     }
     func colorBuffer(with color: Color) -> Buffer? {
-        let rgba = color.with(ColorSpace.default).rgba.premultipliedAlpha
+        let rgba = color.with(Self.currentColorSpace).rgba.premultipliedAlpha
         if let buffer = defaultColorBuffers[rgba] {
             return buffer
         }
@@ -93,20 +95,32 @@ final class Renderer {
 
 final class Renderstate {
     let sampleCount: Int
+    
     let opaqueColorRenderPipelineState: any MTLRenderPipelineState
     let alphaColorRenderPipelineState: any MTLRenderPipelineState
-    let colorsRenderPipelineState: any MTLRenderPipelineState
-    let maxColorsRenderPipelineState: any MTLRenderPipelineState
+    let addColorRenderPipelineState: any MTLRenderPipelineState
+    let minColorRenderPipelineState: any MTLRenderPipelineState
+    
+    let opaqueColorsRenderPipelineState: any MTLRenderPipelineState
+    let alphaColorsRenderPipelineState: any MTLRenderPipelineState
+    let addColorsRenderPipelineState: any MTLRenderPipelineState
+    let minColorsRenderPipelineState: any MTLRenderPipelineState
+    
     let opaqueTextureRenderPipelineState: any MTLRenderPipelineState
     let alphaTextureRenderPipelineState: any MTLRenderPipelineState
+    let addTextureRenderPipelineState: any MTLRenderPipelineState
+    let minTextureRenderPipelineState: any MTLRenderPipelineState
+    
     let stencilRenderPipelineState: any MTLRenderPipelineState
     let stencilBezierRenderPipelineState: any MTLRenderPipelineState
+    
     let invertDepthStencilState: any MTLDepthStencilState
     let zeroDepthStencilState: any MTLDepthStencilState
     let replaceDepthStencilState: any MTLDepthStencilState
     let normalDepthStencilState: any MTLDepthStencilState
     let clippingDepthStencilState: any MTLDepthStencilState
     let reversedClippingDepthStencilState: any MTLDepthStencilState
+    
     let cacheSamplerState: any MTLSamplerState
     
     nonisolated(unsafe) static let sampleCount1 = try? Renderstate(sampleCount: 1)
@@ -116,9 +130,37 @@ final class Renderstate {
     init(sampleCount: Int) throws {
         let device = Renderer.shared.device
         let library = Renderer.shared.library
-        let pixelFormat = Renderer.shared.pixelFormat
+        let pixelFormat = Renderer.pixelFormat
         
         self.sampleCount = sampleCount
+        
+        func setAlpha(_ v: MTLRenderPipelineColorAttachmentDescriptor) {
+            v.isBlendingEnabled = true
+            v.rgbBlendOperation = .add
+            v.alphaBlendOperation = .add
+            v.sourceRGBBlendFactor = .one
+            v.sourceAlphaBlendFactor = .one
+            v.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            v.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        }
+        func setAdd(_ v: MTLRenderPipelineColorAttachmentDescriptor) {
+            v.isBlendingEnabled = true
+            v.rgbBlendOperation = .add
+            v.alphaBlendOperation = .add
+            v.sourceRGBBlendFactor = .one
+            v.sourceAlphaBlendFactor = .one
+            v.destinationRGBBlendFactor = .one
+            v.destinationAlphaBlendFactor = .one
+        }
+        func setMin(_ v: MTLRenderPipelineColorAttachmentDescriptor) {
+            v.isBlendingEnabled = true
+            v.rgbBlendOperation = .min
+            v.alphaBlendOperation = .min
+            v.sourceRGBBlendFactor = .one
+            v.sourceAlphaBlendFactor = .one
+            v.destinationRGBBlendFactor = .one
+            v.destinationAlphaBlendFactor = .one
+        }
         
         let opaqueColorD = MTLRenderPipelineDescriptor()
         opaqueColorD.vertexFunction = library.makeFunction(name: "basicVertex")
@@ -137,17 +179,46 @@ final class Renderstate {
         alphaColorD.vertexBuffers[1].mutability = .immutable
         alphaColorD.vertexBuffers[2].mutability = .immutable
         alphaColorD.fragmentFunction = library.makeFunction(name: "basicFragment")
-        alphaColorD.colorAttachments[0].isBlendingEnabled = true
-        alphaColorD.colorAttachments[0].rgbBlendOperation = .add
-        alphaColorD.colorAttachments[0].alphaBlendOperation = .add
-        alphaColorD.colorAttachments[0].sourceRGBBlendFactor = .one
-        alphaColorD.colorAttachments[0].sourceAlphaBlendFactor = .one
-        alphaColorD.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-        alphaColorD.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        setAlpha(alphaColorD.colorAttachments[0])
         alphaColorD.colorAttachments[0].pixelFormat = pixelFormat
         alphaColorD.stencilAttachmentPixelFormat = .stencil8
         alphaColorD.rasterSampleCount = sampleCount
         alphaColorRenderPipelineState = try device.makeRenderPipelineState(descriptor: alphaColorD)
+        
+        let addColorD = MTLRenderPipelineDescriptor()
+        addColorD.vertexFunction = library.makeFunction(name: "basicVertex")
+        addColorD.vertexBuffers[0].mutability = .immutable
+        addColorD.vertexBuffers[1].mutability = .immutable
+        addColorD.vertexBuffers[2].mutability = .immutable
+        addColorD.fragmentFunction = library.makeFunction(name: "basicFragment")
+        setAdd(addColorD.colorAttachments[0])
+        addColorD.colorAttachments[0].pixelFormat = pixelFormat
+        addColorD.stencilAttachmentPixelFormat = .stencil8
+        addColorD.rasterSampleCount = sampleCount
+        addColorRenderPipelineState = try device.makeRenderPipelineState(descriptor: addColorD)
+        
+        let minColorD = MTLRenderPipelineDescriptor()
+        minColorD.vertexFunction = library.makeFunction(name: "basicVertex")
+        minColorD.vertexBuffers[0].mutability = .immutable
+        minColorD.vertexBuffers[1].mutability = .immutable
+        minColorD.vertexBuffers[2].mutability = .immutable
+        minColorD.fragmentFunction = library.makeFunction(name: "basicFragment")
+        setMin(minColorD.colorAttachments[0])
+        minColorD.colorAttachments[0].pixelFormat = pixelFormat
+        minColorD.stencilAttachmentPixelFormat = .stencil8
+        minColorD.rasterSampleCount = sampleCount
+        minColorRenderPipelineState = try device.makeRenderPipelineState(descriptor: minColorD)
+        
+        let opaqueColorsD = MTLRenderPipelineDescriptor()
+        opaqueColorsD.vertexFunction = library.makeFunction(name: "colorsVertex")
+        opaqueColorsD.vertexBuffers[0].mutability = .immutable
+        opaqueColorsD.vertexBuffers[1].mutability = .immutable
+        opaqueColorsD.vertexBuffers[2].mutability = .immutable
+        opaqueColorsD.fragmentFunction = library.makeFunction(name: "basicFragment")
+        opaqueColorsD.colorAttachments[0].pixelFormat = pixelFormat
+        opaqueColorsD.stencilAttachmentPixelFormat = .stencil8
+        opaqueColorsD.rasterSampleCount = sampleCount
+        opaqueColorsRenderPipelineState = try device.makeRenderPipelineState(descriptor: opaqueColorsD)
         
         let alphaColorsD = MTLRenderPipelineDescriptor()
         alphaColorsD.vertexFunction = library.makeFunction(name: "colorsVertex")
@@ -155,35 +226,35 @@ final class Renderstate {
         alphaColorsD.vertexBuffers[1].mutability = .immutable
         alphaColorsD.vertexBuffers[2].mutability = .immutable
         alphaColorsD.fragmentFunction = library.makeFunction(name: "basicFragment")
-        alphaColorsD.colorAttachments[0].isBlendingEnabled = true
-        alphaColorsD.colorAttachments[0].rgbBlendOperation = .add
-        alphaColorsD.colorAttachments[0].alphaBlendOperation = .add
-        alphaColorsD.colorAttachments[0].sourceRGBBlendFactor = .one
-        alphaColorsD.colorAttachments[0].sourceAlphaBlendFactor = .one
-        alphaColorsD.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-        alphaColorsD.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        setAlpha(alphaColorsD.colorAttachments[0])
         alphaColorsD.colorAttachments[0].pixelFormat = pixelFormat
         alphaColorsD.stencilAttachmentPixelFormat = .stencil8
         alphaColorsD.rasterSampleCount = sampleCount
-        colorsRenderPipelineState = try device.makeRenderPipelineState(descriptor: alphaColorsD)
+        alphaColorsRenderPipelineState = try device.makeRenderPipelineState(descriptor: alphaColorsD)
         
-        let maxColorsD = MTLRenderPipelineDescriptor()
-        maxColorsD.vertexFunction = library.makeFunction(name: "colorsVertex")
-        maxColorsD.vertexBuffers[0].mutability = .immutable
-        maxColorsD.vertexBuffers[1].mutability = .immutable
-        maxColorsD.vertexBuffers[2].mutability = .immutable
-        maxColorsD.fragmentFunction = library.makeFunction(name: "basicFragment")
-        maxColorsD.colorAttachments[0].isBlendingEnabled = true
-        maxColorsD.colorAttachments[0].rgbBlendOperation = .min
-        maxColorsD.colorAttachments[0].alphaBlendOperation = .min
-        maxColorsD.colorAttachments[0].sourceRGBBlendFactor = .one
-        maxColorsD.colorAttachments[0].sourceAlphaBlendFactor = .one
-        maxColorsD.colorAttachments[0].destinationRGBBlendFactor = .one
-        maxColorsD.colorAttachments[0].destinationAlphaBlendFactor = .one
-        maxColorsD.colorAttachments[0].pixelFormat = pixelFormat
-        maxColorsD.stencilAttachmentPixelFormat = .stencil8
-        maxColorsD.rasterSampleCount = sampleCount
-        maxColorsRenderPipelineState = try device.makeRenderPipelineState(descriptor: maxColorsD)
+        let addColorsD = MTLRenderPipelineDescriptor()
+        addColorsD.vertexFunction = library.makeFunction(name: "colorsVertex")
+        addColorsD.vertexBuffers[0].mutability = .immutable
+        addColorsD.vertexBuffers[1].mutability = .immutable
+        addColorsD.vertexBuffers[2].mutability = .immutable
+        addColorsD.fragmentFunction = library.makeFunction(name: "basicFragment")
+        setAdd(addColorsD.colorAttachments[0])
+        addColorsD.colorAttachments[0].pixelFormat = pixelFormat
+        addColorsD.stencilAttachmentPixelFormat = .stencil8
+        addColorsD.rasterSampleCount = sampleCount
+        addColorsRenderPipelineState = try device.makeRenderPipelineState(descriptor: addColorsD)
+        
+        let minColorsD = MTLRenderPipelineDescriptor()
+        minColorsD.vertexFunction = library.makeFunction(name: "colorsVertex")
+        minColorsD.vertexBuffers[0].mutability = .immutable
+        minColorsD.vertexBuffers[1].mutability = .immutable
+        minColorsD.vertexBuffers[2].mutability = .immutable
+        minColorsD.fragmentFunction = library.makeFunction(name: "basicFragment")
+        setMin(minColorsD.colorAttachments[0])
+        minColorsD.colorAttachments[0].pixelFormat = pixelFormat
+        minColorsD.stencilAttachmentPixelFormat = .stencil8
+        minColorsD.rasterSampleCount = sampleCount
+        minColorsRenderPipelineState = try device.makeRenderPipelineState(descriptor: minColorsD)
         
         let opaqueTextureD = MTLRenderPipelineDescriptor()
         opaqueTextureD.vertexFunction = library.makeFunction(name: "textureVertex")
@@ -203,17 +274,37 @@ final class Renderstate {
         alphaTextureD.vertexBuffers[1].mutability = .immutable
         alphaTextureD.vertexBuffers[2].mutability = .immutable
         alphaTextureD.fragmentFunction = library.makeFunction(name: "textureFragment")
-        alphaTextureD.colorAttachments[0].isBlendingEnabled = true
-        alphaTextureD.colorAttachments[0].rgbBlendOperation = .add
-        alphaTextureD.colorAttachments[0].alphaBlendOperation = .add
-        alphaTextureD.colorAttachments[0].sourceRGBBlendFactor = .one
-        alphaTextureD.colorAttachments[0].sourceAlphaBlendFactor = .one
-        alphaTextureD.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-        alphaTextureD.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        setAlpha(alphaTextureD.colorAttachments[0])
         alphaTextureD.colorAttachments[0].pixelFormat = pixelFormat
         alphaTextureD.stencilAttachmentPixelFormat = .stencil8
         alphaTextureD.rasterSampleCount = sampleCount
         alphaTextureRenderPipelineState = try device.makeRenderPipelineState(descriptor: alphaTextureD)
+        
+        let addTextureD = MTLRenderPipelineDescriptor()
+        addTextureD.vertexFunction = library.makeFunction(name: "textureVertex")
+        addTextureD.vertexFunction = library.makeFunction(name: "textureVertex")
+        addTextureD.vertexBuffers[0].mutability = .immutable
+        addTextureD.vertexBuffers[1].mutability = .immutable
+        addTextureD.vertexBuffers[2].mutability = .immutable
+        addTextureD.fragmentFunction = library.makeFunction(name: "textureFragment")
+        setAdd(addTextureD.colorAttachments[0])
+        addTextureD.colorAttachments[0].pixelFormat = pixelFormat
+        addTextureD.stencilAttachmentPixelFormat = .stencil8
+        addTextureD.rasterSampleCount = sampleCount
+        addTextureRenderPipelineState = try device.makeRenderPipelineState(descriptor: addTextureD)
+        
+        let minTextureD = MTLRenderPipelineDescriptor()
+        minTextureD.vertexFunction = library.makeFunction(name: "textureVertex")
+        minTextureD.vertexFunction = library.makeFunction(name: "textureVertex")
+        minTextureD.vertexBuffers[0].mutability = .immutable
+        minTextureD.vertexBuffers[1].mutability = .immutable
+        minTextureD.vertexBuffers[2].mutability = .immutable
+        minTextureD.fragmentFunction = library.makeFunction(name: "textureFragment")
+        setMin(minTextureD.colorAttachments[0])
+        minTextureD.colorAttachments[0].pixelFormat = pixelFormat
+        minTextureD.stencilAttachmentPixelFormat = .stencil8
+        minTextureD.rasterSampleCount = sampleCount
+        minTextureRenderPipelineState = try device.makeRenderPipelineState(descriptor: minTextureD)
         
         let stencilD = MTLRenderPipelineDescriptor()
         stencilD.isAlphaToCoverageEnabled = true
@@ -312,27 +403,6 @@ final class Renderstate {
     }
 }
 
-final class DynamicBuffer {
-    static let maxInflightBuffers = 3
-    private let semaphore = DispatchSemaphore(value: DynamicBuffer.maxInflightBuffers)
-    var buffers = [Buffer?]()
-    var bufferIndex = 0
-    init() {
-        buffers = (0 ..< DynamicBuffer.maxInflightBuffers).map { _ in
-            Renderer.shared.device.makeBuffer(Transform.identity.floatData4x4)
-        }
-    }
-    func next() -> Buffer? {
-        semaphore.wait()
-        let buffer = buffers[bufferIndex]
-        bufferIndex = (bufferIndex + 1) % DynamicBuffer.maxInflightBuffers
-        return buffer
-    }
-    func signal() {
-        semaphore.signal()
-    }
-}
-
 final class Context {
     var encoder: any MTLRenderCommandEncoder
     fileprivate let rs: Renderstate
@@ -386,24 +456,46 @@ final class Context {
     func setAlphaColorPipeline() {
         encoder.setRenderPipelineState(rs.alphaColorRenderPipelineState)
     }
-    func setColorsPipeline() {
-        encoder.setRenderPipelineState(rs.colorsRenderPipelineState)
+    func setAddColorPipeline() {
+        encoder.setRenderPipelineState(rs.addColorRenderPipelineState)
     }
-    func setMaxColorsPipeline() {
-        encoder.setRenderPipelineState(rs.maxColorsRenderPipelineState)
+    func setMinColorPipeline() {
+        encoder.setRenderPipelineState(rs.minColorRenderPipelineState)
     }
+    
+    func setOpaqueColorsPipeline() {
+        encoder.setRenderPipelineState(rs.opaqueColorsRenderPipelineState)
+    }
+    func setAlphaColorsPipeline() {
+        encoder.setRenderPipelineState(rs.alphaColorsRenderPipelineState)
+    }
+    func setAddColorsPipeline() {
+        encoder.setRenderPipelineState(rs.addColorsRenderPipelineState)
+    }
+    func setMinColorsPipeline() {
+        encoder.setRenderPipelineState(rs.minColorsRenderPipelineState)
+    }
+    
     func setOpaqueTexturePipeline() {
         encoder.setRenderPipelineState(rs.opaqueTextureRenderPipelineState)
     }
     func setAlphaTexturePipeline() {
         encoder.setRenderPipelineState(rs.alphaTextureRenderPipelineState)
     }
+    func setAddTexturePipeline() {
+        encoder.setRenderPipelineState(rs.addTextureRenderPipelineState)
+    }
+    func setMinTexturePipeline() {
+        encoder.setRenderPipelineState(rs.minTextureRenderPipelineState)
+    }
+    
     func setStencilPipeline() {
         encoder.setRenderPipelineState(rs.stencilRenderPipelineState)
     }
     func setStencilBezierPipeline() {
         encoder.setRenderPipelineState(rs.stencilBezierRenderPipelineState)
     }
+    
     func setInvertDepthStencil() {
         encoder.setDepthStencilState(rs.invertDepthStencilState)
     }
@@ -428,30 +520,50 @@ final class Context {
 }
 
 extension Node {
-    func renderedTexture(with size: Size, backgroundColor: Color,
+    func imageInBounds(backgroundColor: Color? = .background,
+                       _ colorSpace: ColorSpace) -> Image? {
+        guard let bounds else { return nil }
+        return image(in: bounds, to: bounds.size,
+                     backgroundColor: backgroundColor, colorSpace)
+    }
+    func imageInBounds(to size: Size,
+                       backgroundColor: Color? = .background,
+                       _ colorSpace: ColorSpace) -> Image? {
+        guard let bounds else { return nil }
+        return image(in: bounds, to: size, backgroundColor: backgroundColor, colorSpace)
+    }
+    func image(in bounds: Rect, to size: Size,
+               backgroundColor: Color? = .background, _ colorSpace: ColorSpace) -> Image? {
+        renderedTexture(in: bounds, to: size,
+                        backgroundColor: backgroundColor, colorSpace)?.image
+    }
+    
+    func renderedTexture(with size: Size, backgroundColor: Color? = .background,
+                         _ colorSpace: ColorSpace,
                          sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
         guard let bounds = bounds else { return nil }
         return renderedTexture(in: bounds, to: size,
-                               backgroundColor: backgroundColor,
+                               backgroundColor: backgroundColor, colorSpace,
                                sampleCount: sampleCount, mipmapped: mipmapped)
     }
     func renderedTexture(in bounds: Rect, to size: Size,
-                         backgroundColor: Color,
+                         backgroundColor: Color? = .background,
+                         _ colorSpace: ColorSpace,
                          sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
         let transform = Transform(translation: -bounds.origin)
-            * Transform(invertedViewportSize: bounds.size)
+        * Transform(invertedViewportSize: bounds.size)
         return renderedTexture(to: size, transform: transform,
-                               backgroundColor: backgroundColor,
+                               backgroundColor: backgroundColor, colorSpace,
                                sampleCount: sampleCount, mipmapped: mipmapped)
     }
     func renderedTexture(to size: Size, transform: Transform,
-                         backgroundColor: Color,
+                         backgroundColor: Color? = .background,
+                         _ colorSpace: ColorSpace,
                          sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
         let width = Int(size.width), height = Int(size.height)
-        guard width > 0 && height > 0 else { return nil }
+        guard width > 0 && height > 0, let cs = colorSpace.cg else { return nil }
         
         let renderer = Renderer.shared
-        
         let renderstate: Renderstate
         if sampleCount == 8 && renderer.device.supportsTextureSampleCount(8) {
             if let aRenderstate = Renderstate.sampleCount8 {
@@ -473,9 +585,17 @@ extension Node {
             }
         }
         
+        let backgroundColor = if let backgroundColor {
+            backgroundColor
+        } else if case .color(let backgroundColor)? = fillType {
+            backgroundColor
+        } else {
+            Color(white: 0, opacity: 0, colorSpace)
+        }
+        
         let rpd: MTLRenderPassDescriptor, mtlTexture: any MTLTexture
         if sampleCount > 1 {
-            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: renderer.pixelFormat,
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.pixelFormat,
                                                               width: width,
                                                               height: height,
                                                               mipmapped: mipmapped)
@@ -483,7 +603,7 @@ extension Node {
                     = renderer.device.makeTexture(descriptor: td) else { return nil }
             mtlTexture = aMTLTexture
             
-            let msaatd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: renderer.pixelFormat,
+            let msaatd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.pixelFormat,
                                                                   width: width,
                                                                   height: height,
                                                                   mipmapped: false)
@@ -501,7 +621,7 @@ extension Node {
             rpd.colorAttachments[0].texture = msaaTexture
             rpd.colorAttachments[0].resolveTexture = mtlTexture
         } else {
-            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: renderer.pixelFormat,
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.pixelFormat,
                                                               width: width,
                                                               height: height,
                                                               mipmapped: mipmapped)
@@ -550,460 +670,7 @@ extension Node {
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         
-        return Texture(mtlTexture, isOpaque: backgroundColor.opacity == 1,
-                       colorSpace: renderer.colorSpace)
-    }
-    
-    func render(with size: Size, in pdf: PDF) {
-        guard let bounds = bounds else { return }
-        render(in: bounds, to: size, in: pdf)
-    }
-    func render(with size: Size, backgroundColor: Color, in pdf: PDF) {
-        guard let bounds = bounds else { return }
-        render(in: bounds, to: size,
-               backgroundColor: backgroundColor, in: pdf)
-    }
-    func render(in bounds: Rect, to size: Size, in pdf: PDF) {
-        let transform = Transform(translation: -bounds.origin)
-            * Transform(scaleX: size.width / bounds.width,
-                        y: size.height / bounds.height)
-        render(to: size, transform: transform, in: pdf)
-    }
-    func render(in bounds: Rect, to size: Size,
-                backgroundColor: Color, in pdf: PDF) {
-        let transform = Transform(translation: -bounds.origin)
-            * Transform(scaleX: size.width / bounds.width,
-                        y: size.height / bounds.height)
-        render(to: size, transform: transform,
-               backgroundColor: backgroundColor, in: pdf)
-    }
-    func render(to size: Size, transform: Transform, in pdf: PDF) {
-        let ctx = pdf.ctx
-        let nt = localTransform.inverted() * transform
-        ctx.saveGState()
-        ctx.beginPDFPage(nil)
-        
-        if case .color(let backgroundColor) = fillType {
-            ctx.setFillColor(backgroundColor.cg)
-            ctx.fill(Rect(origin: Point(), size: size).cg)
-        }
-        ctx.concatenate(nt.cg)
-        render(in: ctx)
-        
-        ctx.endPDFPage()
-        ctx.restoreGState()
-    }
-    func render(to size: Size, transform: Transform,
-                backgroundColor: Color, in pdf: PDF) {
-        let ctx = pdf.ctx
-        let nt = localTransform.inverted() * transform
-        ctx.saveGState()
-        ctx.beginPDFPage(nil)
-        
-        ctx.setFillColor(backgroundColor.cg)
-        ctx.fill(Rect(origin: Point(), size: size).cg)
-        ctx.concatenate(nt.cg)
-        render(in: ctx)
-        
-        ctx.endPDFPage()
-        ctx.restoreGState()
-    }
-    func render(in bounds: Rect, to toBounds: Rect, in pdf: PDF) {
-        let transform = Transform(translation: -bounds.origin)
-            * Transform(scaleX: toBounds.width / bounds.width,
-                        y: toBounds.height / bounds.height)
-            * Transform(translation: toBounds.origin)
-        let ctx = pdf.ctx
-        let nt = localTransform.inverted() * transform
-        ctx.saveGState()
-        if case .color(let backgroundColor) = fillType {
-            ctx.setFillColor(backgroundColor.cg)
-            ctx.fill(toBounds.cg)
-        }
-        ctx.concatenate(nt.cg)
-        render(in: ctx)
-        ctx.restoreGState()
-    }
-    func render(in bounds: Rect, to toBounds: Rect,
-                backgroundColor: Color, in pdf: PDF) {
-        let transform = Transform(translation: -bounds.origin)
-            * Transform(scaleX: toBounds.width / bounds.width,
-                        y: toBounds.height / bounds.height)
-            * Transform(translation: toBounds.origin)
-        let ctx = pdf.ctx
-        let nt = localTransform.inverted() * transform
-        ctx.saveGState()
-        ctx.setFillColor(backgroundColor.cg)
-        ctx.fill(toBounds.cg)
-        ctx.concatenate(nt.cg)
-        render(in: ctx)
-        ctx.restoreGState()
-    }
-    
-    
-    
-    
-    func renderedAntialiasFillImage(in bounds: Rect, to size: Size,
-                                    backgroundColor: Color, _ colorSpace: ColorSpace) -> Image? {
-        guard children.contains(where: { $0.fillType != nil }) else {
-            return image(in: bounds, to: size, backgroundColor: backgroundColor, .sRGB)
-        }
-        
-        children.forEach {
-            if $0.lineType != nil {
-                $0.isHidden = true
-            }
-        }
-        guard let oImage = image(in: bounds, to: size * 2, backgroundColor: backgroundColor,
-                                 colorSpace, isAntialias: false)?
-            .resize(with: size) else { return nil }
-        children.forEach {
-            if $0.lineType != nil {
-                $0.isHidden = false
-            }
-            if $0.fillType != nil {
-                $0.isHidden = true
-            }
-        }
-        fillType = nil
-        guard let nImage = image(in: bounds, to: size, backgroundColor: nil, colorSpace) else { return nil }
-        return oImage.drawn(nImage, in: Rect(size: size))
-    }
-    func imageInBounds(size: Size? = nil,
-                       backgroundColor: Color? = nil,
-                       _ colorSpace: ColorSpace,
-                       isAntialias: Bool = true,
-                       isGray: Bool = false) -> Image? {
-        guard let bounds = bounds else { return nil }
-        return image(in: bounds, to: size ?? bounds.size,
-                     backgroundColor: backgroundColor, colorSpace,
-                     isAntialias: isAntialias, isGray: isGray)
-    }
-    func image(in bounds: Rect,
-               to size: Size,
-               backgroundColor: Color? = nil, _ colorSpace: ColorSpace,
-               isAntialias: Bool = true,
-               isGray: Bool = false) -> Image? {
-        let transform = Transform(translation: -bounds.origin)
-            * Transform(scaleX: size.width / bounds.width,
-                        y: size.height / bounds.height)
-        return image(size: size, transform: transform,
-                     backgroundColor: backgroundColor, colorSpace,
-                     isAntialias: isAntialias, isGray: isGray)
-    }
-    func image(size: Size, transform: Transform,
-               backgroundColor: Color? = nil, _ colorSpace: ColorSpace,
-               isAntialias: Bool = true,
-               isGray: Bool = false) -> Image? {
-        let ctx = context(size: size, transform: transform, backgroundColor: backgroundColor,
-                          colorSpace, isAntialias: isAntialias, isGray: isGray)
-        guard let cgImage = ctx?.makeImage() else { return nil }
-        return Image(cgImage: cgImage)
-    }
-    func bitmap<Value: FixedWidthInteger & UnsignedInteger>(size: Size,
-                                                            backgroundColor: Color? = nil,
-                                                            _ colorSpace: ColorSpace,
-                                                            isAntialias: Bool = true,
-                                                            isGray: Bool = false) -> Bitmap<Value>? {
-        guard let bounds = bounds else { return nil }
-        let transform = Transform(translation: -bounds.origin)
-            * Transform(scaleX: size.width / bounds.width,
-                        y: size.height / bounds.height)
-        guard let ctx = context(size: size, transform: transform,
-                                backgroundColor: backgroundColor, colorSpace,
-                                isAntialias: isAntialias, isGray: isGray) else { return nil }
-        return .init(ctx)
-    }
-    private func context(size: Size, transform: Transform,
-                         backgroundColor: Color? = nil, _ colorSpace: ColorSpace,
-                         isAntialias: Bool = true,
-                         isGray: Bool = false) -> CGContext? {
-        guard let space = isGray ? CGColorSpaceCreateDeviceGray() : colorSpace.cg else { return nil }
-        let ctx: CGContext
-        if colorSpace.isHDR {
-            let bitmapInfo = CGBitmapInfo(rawValue: (CGBitmapInfo.floatComponents.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
-            guard let actx = CGContext(data: nil,
-                                      width: Int(size.width), height: Int(size.height),
-                                      bitsPerComponent: 32, bytesPerRow: 0, space: space,
-                                      bitmapInfo: bitmapInfo.rawValue) else { return nil }
-            ctx = actx
-        } else {
-            let bitmapInfo = CGBitmapInfo(rawValue: isGray ? CGImageAlphaInfo.none.rawValue : (backgroundColor?.opacity == 1 ?
-                                            CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue))
-            guard let actx = CGContext(data: nil,
-                                      width: Int(size.width), height: Int(size.height),
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                      bitmapInfo: bitmapInfo.rawValue) else { return nil }
-            ctx = actx
-        }
-        
-        let nt = localTransform.inverted() * transform
-        ctx.saveGState()
-        if let backgroundColor = backgroundColor {
-            ctx.setFillColor(backgroundColor.cg)
-            ctx.fill(Rect(origin: Point(), size: size).cg)
-        } else if case .color(let backgroundColor)? = fillType {
-            ctx.setFillColor(backgroundColor.cg)
-            ctx.fill(Rect(origin: Point(), size: size).cg)
-        }
-        ctx.setShouldAntialias(isAntialias)
-        ctx.concatenate(nt.cg)
-        render(in: ctx)
-        ctx.restoreGState()
-        return ctx
-    }
-    func renderInBounds(size: Size? = nil, in ctx: CGContext) {
-        guard let bounds = bounds else { return }
-        render(in: bounds, size: size ?? bounds.size, in: ctx)
-    }
-    func render(in bounds: Rect, size: Size, in ctx: CGContext) {
-        let transform = Transform(translation: -bounds.origin)
-            * Transform(scaleX: size.width / bounds.width,
-                        y: size.height / bounds.height)
-        render(transform: transform, in: ctx)
-    }
-    func render(transform: Transform, in ctx: CGContext) {
-        let nt = localTransform.inverted() * transform
-        ctx.saveGState()
-        ctx.concatenate(nt.cg)
-        render(in: ctx)
-        ctx.restoreGState()
-    }
-    func render(in ctx: CGContext) {
-        guard !isHidden else { return }
-        if !isIdentityFromLocal {
-            ctx.saveGState()
-            ctx.concatenate(localTransform.cg)
-        }
-        if let typesetter = path.typesetter, let b = bounds {
-            if let lineType = lineType {
-                switch lineType {
-                case .color(let color):
-                    ctx.saveGState()
-                    ctx.setStrokeColor(color.cg)
-                    ctx.setLineWidth(lineWidth)
-                    ctx.setLineJoin(.round)
-                    typesetter.append(in: ctx)
-                    ctx.strokePath()
-                    ctx.restoreGState()
-                case .gradient: break
-                }
-            }
-            switch fillType {
-            case .color(let color):
-                typesetter.draw(in: b, fillColor: color, in: ctx)
-            default:
-                typesetter.draw(in: b, fillColor: .content, in: ctx)
-            }
-        } else if !isClippingChildrenLines && !path.isEmpty {
-            if let fillType = fillType {
-                switch fillType {
-                case .color(let color):
-                    let cgPath = CGMutablePath()
-                    for pathline in path.pathlines {
-                        let polygon = pathline.polygon()
-                        let points = polygon.points.map { $0.cg }
-                        if !points.isEmpty {
-                            cgPath.addLines(between: points)
-                            cgPath.closeSubpath()
-                        }
-                    }
-                    ctx.addPath(cgPath)
-                    let cgColor = color.cg
-                    if isCPUFillAntialias {
-                        ctx.setFillColor(cgColor)
-                        ctx.drawPath(using: .fill)
-                    } else {
-                        ctx.setShouldAntialias(false)
-                        ctx.setFillColor(cgColor)
-                        ctx.drawPath(using: .fill)
-                        ctx.setShouldAntialias(true)
-                    }
-                case .gradient(let colors):
-                    for ts in path.triangleStrips {
-                        let rgbas = colors.map { $0.rgba.premultipliedAlpha }
-                        let minCount = min(ts.points.count, rgbas.count)
-                        if minCount >= 3 {
-                            for i in 2 ..< minCount {
-                                if i % 2 == 0 {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i],
-                                              ts.points[i - 1]),
-                                                           rgbas[i - 2], rgbas[i], rgbas[i - 1])
-                                } else {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i - 1],
-                                                                 ts.points[i]),
-                                                           rgbas[i - 2], rgbas[i - 1], rgbas[i])
-                                }
-                            }
-                        }
-                    }
-                case .maxGradient(let colors):
-                    ctx.saveGState()
-                    ctx.setBlendMode(.darken)
-                    
-                    for ts in path.triangleStrips {
-                        let rgbas = colors.map { $0.rgba.premultipliedAlpha }
-                        let minCount = min(ts.points.count, rgbas.count)
-                        if minCount >= 3 {
-                            for i in 2 ..< minCount {
-                                if i % 2 == 0 {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i],
-                                              ts.points[i - 1]),
-                                                           rgbas[i - 2], rgbas[i], rgbas[i - 1])
-                                } else {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i - 1],
-                                                                 ts.points[i]),
-                                                           rgbas[i - 2], rgbas[i - 1], rgbas[i])
-                                }
-                            }
-                        }
-                    }
-                    
-                    ctx.restoreGState()
-                case .texture(let texture):
-                    if let cgImage = texture.cgImage, let b = bounds {
-                        ctx.draw(cgImage, in: b.cg)
-                    }
-                }
-            }
-            if let lineType = lineType {
-                switch lineType {
-                case .color(let color):
-                    ctx.setFillColor(color.cg)
-                    let (pd, counts) = path.outlinePointsDataWith(lineWidth: lineWidth)
-                    var i = 0
-                    let cgPath = CGMutablePath()
-                    for count in counts {
-                        let points = (i ..< (i + count)).map {
-                            Point(Double(pd[$0 * 4]),
-                                  Double(pd[$0 * 4 + 1])).cg
-                        }
-                        if !points.isEmpty {
-                            cgPath.addLines(between: points)
-                            cgPath.closeSubpath()
-                        }
-                        i += count
-                    }
-                    ctx.addPath(cgPath)
-                    ctx.fillPath()
-                case .gradient(let colors):
-                    let (pd, counts) = path.linePointsDataWith(lineWidth: lineWidth)
-                    let rgbas = path.lineColorsDataWith(colors, lineWidth: lineWidth)
-                    var i = 0
-                    for count in counts {
-                        let points = (i ..< (i + count)).map {
-                            Point(Double(pd[$0 * 4]),
-                                  Double(pd[$0 * 4 + 1]))
-                        }
-                        let ts = TriangleStrip(points: points)
-                        let minCount = min(ts.points.count, rgbas.count)
-                        if minCount >= 3 {
-                            for i in 2 ..< minCount {
-                                if i % 2 == 0 {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i],
-                                              ts.points[i - 1]),
-                                                           rgbas[i - 2], rgbas[i], rgbas[i - 1])
-                                } else {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i - 1],
-                                                                 ts.points[i]),
-                                                           rgbas[i - 2], rgbas[i - 1], rgbas[i])
-                                }
-                            }
-                        }
-                        
-                        i += count
-                    }
-                }
-            }
-        }
-        if isClippingChildrenLines {
-            if !path.isEmpty {
-                if let fillType = fillType {
-                    switch fillType {
-                    case .color(let color):
-                        ctx.saveGState()
-                        
-                        ctx.setAlpha(.init(color.opacity))
-                        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-                        let cgColor = color.with(opacity: 1).cg
-                        ctx.setFillColor(cgColor)
-                        
-                        children.forEach {
-                            if let lineType = $0.lineType {
-                                switch lineType {
-                                case .color:
-                                    let (pd, counts) = $0.path.outlinePointsDataWith(lineWidth: $0.lineWidth)
-                                    var i = 0
-                                    let cgPath = CGMutablePath()
-                                    for count in counts {
-                                        let points = (i ..< (i + count)).map {
-                                            Point(Double(pd[$0 * 4]),
-                                                  Double(pd[$0 * 4 + 1])).cg
-                                        }
-                                        if !points.isEmpty {
-                                            cgPath.addLines(between: points)
-                                            cgPath.closeSubpath()
-                                        }
-                                        i += count
-                                    }
-                                    ctx.addPath(cgPath)
-                                    ctx.fillPath()
-                                default: break
-                                }
-                            }
-                        }
-                        
-                        ctx.endTransparencyLayer()
-                        ctx.restoreGState()
-                    default: break
-                    }
-                }
-            }
-        } else {
-            children.forEach { $0.render(in: ctx) }
-        }
-        if !isIdentityFromLocal {
-            ctx.restoreGState()
-        }
-    }
-}
-
-extension CGContext {
-    func drawTriangleInData(_ triangle: Triangle, _ rgba0: RGBA, _ rgba1: RGBA, _ rgba2: RGBA) {
-        let bounds = triangle.bounds.integral
-        let area = triangle.area
-        guard area > 0, let bitmap = Bitmap<UInt8>(width: Int(bounds.width), height: Int(bounds.height),
-                                                   colorSpace: .sRGB) else { return }
-            
-        saveGState()
-        
-        let path = CGMutablePath()
-        path.addLines(between: [triangle.p0.cg, triangle.p1.cg, triangle.p2.cg])
-        path.closeSubpath()
-        addPath(path)
-        clip()
-        
-        let rArea = Float(1 / area)
-        for y in bitmap.height.range {
-            for x in bitmap.width.range {
-                let p = Point(x, bitmap.height - y - 1) + bounds.origin
-                let areas = triangle.subs(form: p).map { Float($0.area) }
-                let r = (rgba0.r * areas[1] + rgba1.r * areas[2] + rgba2.r * areas[0]) * rArea
-                let g = (rgba0.g * areas[1] + rgba1.g * areas[2] + rgba2.g * areas[0]) * rArea
-                let b = (rgba0.b * areas[1] + rgba1.b * areas[2] + rgba2.b * areas[0]) * rArea
-                let a = (rgba0.a * areas[1] + rgba1.a * areas[2] + rgba2.a * areas[0]) * rArea
-                bitmap[x, y, 0] = UInt8(r.clipped(min: 0, max: 1) * Float(UInt8.max))
-                bitmap[x, y, 1] = UInt8(g.clipped(min: 0, max: 1) * Float(UInt8.max))
-                bitmap[x, y, 2] = UInt8(b.clipped(min: 0, max: 1) * Float(UInt8.max))
-                bitmap[x, y, 3] = UInt8(a.clipped(min: 0, max: 1) * Float(UInt8.max))
-            }
-        }
-            
-        if let cgImage = bitmap.image?.cg {
-            draw(cgImage, in: bounds.cg)
-        }
-        
-        restoreGState()
+        return Texture(mtlTexture, isOpaque: backgroundColor.opacity == 1, colorSpace: cs)
     }
 }
 
@@ -1105,15 +772,20 @@ struct Texture {
         guard let dp = cgImage.dataProvider, let data = dp.data else { throw TextureError() }
         let iw = cgImage.width, ih = cgImage.height
         
-        var items = [Block.Item(providerData: data as Data, width: iw, height: ih, mipmapLevel: 0,
+        var items = [Block.Item(providerData: data as Data, width: iw, height: ih,
+                                mipmapLevel: 0,
                                 bytesPerRow: cgImage.bytesPerRow)]
         if isMipmapped {
             var image = Image(cgImage: cgImage), level = 1, mipW = iw / 2, mipH = ih / 2
             while mipW >= 1 && mipH >= 1 {
-                guard let aImage = image.resize(with: Size(width: mipW, height: mipH)) else { throw TextureError() }
+                guard let aImage = image.resize(with: Size(width: mipW, height: mipH),
+                                                interpolation: .lanczos)
+                else { throw TextureError() }
+                
                 image = aImage
                 let cgImage = image.cg
-                guard let ndp = cgImage.dataProvider, let ndata = ndp.data else { throw TextureError() }
+                guard let ndp = cgImage.dataProvider,
+                      let ndata = ndp.data else { throw TextureError() }
                 items.append(.init(providerData: ndata as Data, width: mipW, height: mipH,
                                    mipmapLevel: level, bytesPerRow: cgImage.bytesPerRow))
                 
@@ -1125,28 +797,30 @@ struct Texture {
         return .init(items: items)
     }
     
-    init(imageData: Data, isMipmapped: Bool = false, isOpaque: Bool = true,
-         _ colorSpace: ColorSpace = .sRGB, isBGR: Bool = false) throws {
+    init(imageData: Data, isMipmapped: Bool = false, isOpaque: Bool = false,
+         _ colorSpace: ColorSpace = .export, isBGR: Bool = false) throws {
         let block = try Self.block(from: imageData, isMipmapped: isMipmapped)
         try self.init(block: block, isOpaque: isOpaque, colorSpace, isBGR: isBGR)
     }
-    init(image: Image, isMipmapped: Bool = false, isOpaque: Bool = true,
-         _ colorSpace: ColorSpace = .sRGB, isBGR: Bool = false) throws {
+    init(image: Image, isMipmapped: Bool = false, isOpaque: Bool = false,
+         _ colorSpace: ColorSpace = .export, isBGR: Bool = false) throws {
         let block = try Self.block(from: image, isMipmapped: isMipmapped)
         try self.init(block: block, isOpaque: isOpaque, colorSpace, isBGR: isBGR)
     }
-    init(cgImage: CGImage, isMipmapped: Bool = false, isOpaque: Bool = true,
-         _ colorSpace: ColorSpace = .sRGB, isBGR: Bool = false) throws {
+    init(cgImage: CGImage, isMipmapped: Bool = false, isOpaque: Bool = false,
+         _ colorSpace: ColorSpace = .export, isBGR: Bool = false) throws {
         let block = try Self.block(from: cgImage, isMipmapped: isMipmapped)
         try self.init(block: block, isOpaque: isOpaque, colorSpace, isBGR: isBGR)
     }
-    init(block: Block, isOpaque: Bool = true,
-         _ colorSpace: ColorSpace = .sRGB, isBGR: Bool = false) throws {
+    init(block: Block, isOpaque: Bool = false,
+         _ colorSpace: ColorSpace = .export, isBGR: Bool = false) throws {
         guard let cgColorSpace = colorSpace.cg, !block.items.isEmpty else { throw TextureError() }
         let format = if colorSpace.isHDR {
             MTLPixelFormat.bgr10_xr_srgb
         } else {
-            isBGR ? Renderer.shared.pixelFormat : Renderer.shared.imagePixelFormat
+            colorSpace == .sRGBLinear ?
+            (isBGR ? .bgra8Unorm : .rgba8Unorm) :
+            (isBGR ? Renderer.pixelFormat : Renderer.imagePixelFormat)
         }
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format,
                                                           width: block.items[0].width,
@@ -1165,13 +839,13 @@ struct Texture {
     }
     
     static func withGPU(block: Block, isOpaque: Bool,
-                        _ colorSpace: ColorSpace = .sRGB,
+                        _ colorSpace: ColorSpace = .export,
                         completionHandler: @Sendable @escaping (Texture) -> ()) throws {
         guard let cgColorSpace = colorSpace.cg, !block.items.isEmpty else { throw TextureError() }
         let format = if colorSpace.isHDR {
             MTLPixelFormat.bgr10_xr_srgb
         } else {
-            Renderer.shared.imagePixelFormat
+            Renderer.imagePixelFormat
         }
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format,
                                                           width: block.items[0].width,
@@ -1239,7 +913,19 @@ extension Texture: Equatable {
 }
 extension MTLTexture {
     func cgImage(with colorSpace: CGColorSpace, mipmapLevel: Int = 0) throws -> CGImage {
-        if pixelFormat != .rgba8Unorm && pixelFormat != .rgba8Unorm_srgb
+        if pixelFormat == .rgba16Float {
+            let ctx = CIContext(mtlDevice: self.device)
+            guard let ciImage = CIImage(mtlTexture: self,
+                                        options: [.applyOrientationProperty: true,
+                                                  .properties: [kCGImagePropertyOrientation as String: CGImagePropertyOrientation.downMirrored.rawValue]]),
+                  let cgImage = ctx.createCGImage(ciImage, from: .init(x: 0, y: 0,
+                                                                       width: width,
+                                                                       height: height),
+                                                  format: .RGBA8, colorSpace: colorSpace)
+                    else { throw Texture.TextureError() }
+             return cgImage
+        }
+        if pixelFormat != .rgba16Float && pixelFormat != .rgba8Unorm && pixelFormat != .rgba8Unorm_srgb
             && pixelFormat != .bgra8Unorm && pixelFormat != .bgra8Unorm_srgb {
             throw Texture.TextureError(errorDescription: String(format: "Texture Error: %@ is unsupport pixel format".localized, "\(pixelFormat)"))
         }
@@ -1259,31 +945,18 @@ extension MTLTexture {
         }
         
         let bitmapInfo = pixelFormat != .bgra8Unorm && pixelFormat != .bgra8Unorm_srgb ?
-            CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue) :
-            CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue
-                            | CGBitmapInfo.byteOrder32Little.rawValue)
+        CGBitmapInfo(alpha: .premultipliedLast) :
+        CGBitmapInfo(alpha: .premultipliedFirst, byteOrder: .order32Little)
         guard let cgImage = CGImage(width: nw, height: nh,
-                                    bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: bytesPerRow,
-                                    space: colorSpace, bitmapInfo: bitmapInfo, provider: provider,
+                                    bitsPerComponent: 8, bitsPerPixel: 32,
+                                    bytesPerRow: bytesPerRow,
+                                    space: colorSpace, bitmapInfo: bitmapInfo,
+                                    provider: provider,
                                     decode: nil, shouldInterpolate: false,
                                     intent: .defaultIntent) else {
             throw Texture.TextureError()
         }
         return cgImage
-    }
-}
-extension CGContext {
-    func texture(isOpaque: Bool) -> Texture? {
-        if let cg = makeImage() {
-            let mltTextureLoader = MTKTextureLoader(device: Renderer.shared.device)
-            let option = MTKTextureLoader.Origin.flippedVertically
-            if let mtl = try? mltTextureLoader.newTexture(cgImage: cg,
-                                                          options: [.origin: option]) {
-                return Texture(mtl, isOpaque: isOpaque,
-                               colorSpace: Renderer.shared.colorSpace)
-            }
-        }
-        return nil
     }
 }
 
@@ -1303,15 +976,15 @@ struct CPUNode {
     var lineWidth = 0.0
     var lineType: Node.LineType?
     var fillType: Node.FillType?
-    var isCPUFillAntialias = true
-    var isDrawLineAntialias = false
+    var isRenderSmoothChildren = false
     var isClippingChildrenLines = false
+    var blendType: Node.BlendType
     
     init(children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
          path: Path = Path(),
          lineWidth: Double = 0.0, lineType: Node.LineType? = nil, fillType: Node.FillType? = nil,
-         isCPUFillAntialias: Bool = true, isDrawLineAntialias: Bool = false,
-         isClippingChildrenLines: Bool = false) {
+         isRenderSmoothChildren: Bool = false, isClippingChildrenLines: Bool = false,
+         blendType: Node.BlendType = .normal) {
         
         self.children = children
         self.isHidden = isHidden
@@ -1323,16 +996,16 @@ struct CPUNode {
         self.lineWidth = lineWidth
         self.lineType = lineType
         self.fillType = fillType
-        self.isCPUFillAntialias = isCPUFillAntialias
-        self.isDrawLineAntialias = isDrawLineAntialias
+        self.isRenderSmoothChildren = isRenderSmoothChildren
         self.isClippingChildrenLines = isClippingChildrenLines
+        self.blendType = blendType
     }
     init(children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
          localTransform: Transform = .identity, isIdentityFromLocal: Bool = true,
          path: Path = Path(),
          lineWidth: Double = 0.0, lineType: Node.LineType? = nil, fillType: Node.FillType? = nil,
-         isCPUFillAntialias: Bool = true, isDrawLineAntialias: Bool = false,
-         isClippingChildrenLines: Bool = false) {
+         isRenderSmoothChildren: Bool = false,isClippingChildrenLines: Bool = false,
+         blendType: Node.BlendType = .normal) {
         
         self.children = children
         self.isHidden = isHidden
@@ -1343,9 +1016,9 @@ struct CPUNode {
         self.lineWidth = lineWidth
         self.lineType = lineType
         self.fillType = fillType
-        self.isCPUFillAntialias = isCPUFillAntialias
-        self.isDrawLineAntialias = isDrawLineAntialias
+        self.isRenderSmoothChildren = isRenderSmoothChildren
         self.isClippingChildrenLines = isClippingChildrenLines
+        self.blendType = blendType
     }
 }
 extension Node {
@@ -1353,7 +1026,19 @@ extension Node {
         .init(children: children.map { $0.cpu }, isHidden: isHidden, pose: pose,
               localTransform: localTransform, isIdentityFromLocal: isIdentityFromLocal,
               path: path, lineWidth: lineWidth, lineType: lineType, fillType: fillType,
-              isCPUFillAntialias: isCPUFillAntialias)
+              isRenderSmoothChildren: isRenderSmoothChildren,
+              isClippingChildrenLines: isClippingChildrenLines,
+              blendType: blendType)
+    }
+}
+extension CPUNode {
+    var gpu: Node {
+        .init(children: children.map { $0.gpu }, isHidden: isHidden,
+              isRenderSmoothChildren: isRenderSmoothChildren,
+              isClippingChildrenLines: isClippingChildrenLines,
+              pose: pose, path: path,
+              lineWidth: lineWidth, lineType: lineType,
+              fillType: fillType, blendType: blendType)
     }
 }
 extension CPUNode {
@@ -1362,165 +1047,140 @@ extension CPUNode {
     }
 }
 extension CPUNode {
-    func render(in bounds: Rect, to size: Size, in pdf: PDF) {
-        let transform = Transform(translation: -bounds.origin)
-        * Transform(scaleX: size.width / bounds.width, y: size.height / bounds.height)
-        render(to: size, transform: transform, in: pdf)
+    func renderInBounds(backgroundColor: Color? = .background,
+                        in pdf: PDF) {
+        guard let bounds else { return }
+        render(in: bounds, to: bounds.size,
+               backgroundColor: backgroundColor, in: pdf)
     }
-    func render(to size: Size, transform: Transform, in pdf: PDF) {
-        render(to: Rect(origin: Point(), size: size), transform, in: pdf)
+    func renderInBounds(to size: Size,
+                       backgroundColor: Color? = .background,
+                        in pdf: PDF) {
+        guard let bounds else { return }
+        render(in: bounds, to: size, backgroundColor: backgroundColor, in: pdf)
     }
-    func render(in bounds: Rect, to toBounds: Rect, in pdf: PDF) {
-        let transform = Transform(translation: -bounds.origin)
-        * Transform(scaleX: toBounds.width / bounds.width, y: toBounds.height / bounds.height)
-        * Transform(translation: toBounds.origin)
-        render(to: toBounds, transform, in: pdf)
-    }
-    func render(to toBounds: Rect, _ transform: Transform, in pdf: PDF) {
-        let backgroundColor = if case .color(let color) = fillType {
-            color
-        } else {
-            Color.background
-        }
-        let nt = localTransform.inverted() * transform
-        
+    func render(in bounds: Rect, to size: Size,
+                backgroundColor: Color? = .background,
+                in pdf: PDF) {
         let ctx = pdf.ctx
+        if let backgroundColor {
+            ctx.setFillColor(backgroundColor.cg)
+            ctx.fill(Rect(origin: Point(), size: size).cg)
+        } else if case .color(let backgroundColor)? = fillType {
+            ctx.setFillColor(backgroundColor.cg)
+            ctx.fill(Rect(origin: Point(), size: size).cg)
+        }
+        let transform = Transform(translation: -bounds.origin)
+            * Transform(scaleX: size.width / bounds.width,
+                        y: size.height / bounds.height)
+        let nt = localTransform.inverted() * transform
+        let transform2 = Transform(translation: -bounds.origin)
+            * Transform(scaleX: size.width * 2 / bounds.width,
+                        y: size.height * 2 / bounds.height)
+        let nt2 = localTransform.inverted() * transform2
         ctx.saveGState()
-        
-        ctx.setFillColor(backgroundColor.cg)
-        ctx.fill(toBounds.cg)
-        
         ctx.concatenate(nt.cg)
-        render(in: ctx, isDrawFillAntialias: nil)
-        
+        render(in: ctx, transform: nt2.cg, isPDF: true)
         ctx.restoreGState()
     }
 }
 extension CPUNode {
-    func image(to size: Size? = nil,
-               backgroundColor: Color? = nil, _ colorSpace: ColorSpace) -> Image? {
+    private static func ctx(size: Size, colorSpace: CGColorSpace?) -> CGContext? {
+        let bitmapInfo = CGBitmapInfo(alpha: .premultipliedLast, component: .float,
+                                      byteOrder: .order32Little)
+        return CGContext(data: nil,
+                         width: Int(size.width), height: Int(size.height),
+                         bitsPerComponent: 32, bytesPerRow: 0,
+                         space: colorSpace,
+                         bitmapInfo: bitmapInfo)
+    }
+    
+    func imageInBounds(backgroundColor: Color? = .background,
+                       _ colorSpace: ColorSpace) -> Image? {
         guard let bounds else { return nil }
-        return image(in: bounds, to: size ?? bounds.size,
+        return image(in: bounds, to: bounds.size,
                      backgroundColor: backgroundColor, colorSpace)
+    }
+    func imageInBounds(to size: Size,
+                       backgroundColor: Color? = .background,
+                       _ colorSpace: ColorSpace) -> Image? {
+        guard let bounds else { return nil }
+        return image(in: bounds, to: size, backgroundColor: backgroundColor, colorSpace)
     }
     func image(in bounds: Rect, to size: Size,
                backgroundColor: Color? = .background, _ colorSpace: ColorSpace) -> Image? {
-        let backgroundColor: Color? = if case .color(let color) = fillType {
-            color
-        } else {
-            backgroundColor
+        guard let ctx = Self.ctx(size: size,
+                                 colorSpace: colorSpace.toLinear.cg) else { return nil }
+        if let backgroundColor {
+            ctx.setFillColor(backgroundColor.cg)
+            ctx.fill(Rect(origin: Point(), size: size).cg)
+        } else if case .color(let backgroundColor)? = fillType {
+            ctx.setFillColor(backgroundColor.cg)
+            ctx.fill(Rect(origin: Point(), size: size).cg)
         }
-        
-        guard children.contains(where: { $0.fillType != nil }) else {
-            if children.contains(where: { $0.children.contains(where: { $0.fillType != nil }) }) {
-                var nImage: Image?
-                children.forEach {
-                    guard let nnImage = $0.image(in: bounds, to: size,
-                                                 backgroundColor: nImage == nil ?
-                                                 backgroundColor ?? .background :
-                                                    nil,
-                                                 colorSpace) else { return }
-                    if nImage == nil {
-                        nImage = nnImage
-                    } else {
-                        nImage = nImage?.drawn(nnImage, in: Rect(size: size))
-                    }
-                }
-                return nImage
-            } else {
-                return image(in: bounds, size: size, backgroundColor: backgroundColor, .sRGB,
-                             isDrawFillAntialias: false)
-            }
-        }
-        
-        guard let oImage = image(in: bounds, size: size * 2, backgroundColor: backgroundColor,
-                                 colorSpace, isAntialias: false,
-                                 isDrawFillAntialias: true)?
-            .resize(with: size) else { return nil }
-        guard let nImage = image(in: bounds, size: size, backgroundColor: nil, colorSpace,
-                                 isDrawFillAntialias: false) else { return nil }
-        return oImage.drawn(nImage, in: Rect(size: size))
+        render(in: ctx, in: bounds, to: size, colorSpace.toLinear)
+        guard let cgImage = ctx.makeImage() else { return nil }
+        return Image(cgImage: cgImage).with(colorSpace,
+                                            isOpaque: backgroundColor?.opacity ?? 0 == 1)
     }
-    private func image(in bounds: Rect, size: Size,
-                       backgroundColor: Color? = nil, _ colorSpace: ColorSpace,
-                       isAntialias: Bool = true, isDrawFillAntialias: Bool?) -> Image? {
+    func renderInBounds(in ctx: CGContext, to size: Size, _ colorSpace: ColorSpace) {
+        guard let bounds else { return }
+        render(in: ctx, in: bounds, to: size, colorSpace)
+    }
+    private func render(in ctx: CGContext, in bounds: Rect,
+                        to size: Size, _ colorSpace: ColorSpace) {
         let transform = Transform(translation: -bounds.origin)
             * Transform(scaleX: size.width / bounds.width,
                         y: size.height / bounds.height)
-        let ctx = context(size: size, transform: transform, backgroundColor: backgroundColor,
-                          colorSpace, isAntialias: isAntialias,
-                          isDrawFillAntialias: isDrawFillAntialias)
-        guard let cgImage = ctx?.makeImage() else { return nil }
-        return Image(cgImage: cgImage)
-    }
-    private func context(size: Size, transform: Transform,
-                         backgroundColor: Color? = nil, _ colorSpace: ColorSpace,
-                         isAntialias: Bool = true,
-                         isDrawFillAntialias: Bool? = false) -> CGContext? {
-        guard let space = colorSpace.cg else { return nil }
-        let ctx: CGContext
-        if colorSpace.isHDR {
-            let bitmapInfo = CGBitmapInfo(rawValue: (CGBitmapInfo.floatComponents.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue))
-            guard let actx = CGContext(data: nil,
-                                      width: Int(size.width), height: Int(size.height),
-                                      bitsPerComponent: 32, bytesPerRow: 0, space: space,
-                                      bitmapInfo: bitmapInfo.rawValue) else { return nil }
-            ctx = actx
-        } else {
-            let bitmapInfo = CGBitmapInfo(rawValue: backgroundColor?.opacity == 1 ?
-                                            CGImageAlphaInfo.noneSkipLast.rawValue :
-                                            CGImageAlphaInfo.premultipliedLast.rawValue)
-            guard let actx = CGContext(data: nil,
-                                      width: Int(size.width), height: Int(size.height),
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                      bitmapInfo: bitmapInfo.rawValue) else { return nil }
-            ctx = actx
-        }
-        
         let nt = localTransform.inverted() * transform
+        let transform2 = Transform(translation: -bounds.origin)
+            * Transform(scaleX: size.width * 2 / bounds.width,
+                        y: size.height * 2 / bounds.height)
+        let nt2 = localTransform.inverted() * transform2
         ctx.saveGState()
-        if let backgroundColor = backgroundColor {
-            ctx.setFillColor(backgroundColor.cg)
-            ctx.fill(Rect(origin: Point(), size: size).cg)
-        } else if isDrawFillAntialias ?? true, case .color(let backgroundColor)? = fillType {
-            ctx.setFillColor(backgroundColor.cg)
-            ctx.fill(Rect(origin: Point(), size: size).cg)
-        }
-        ctx.setShouldAntialias(isAntialias)
         ctx.concatenate(nt.cg)
-        render(in: ctx, isDrawFillAntialias: isDrawFillAntialias)
+        render(in: ctx, transform: nt2.cg, isPDF: false)
         ctx.restoreGState()
-        return ctx
     }
-    private func render(in ctx: CGContext, isDrawFillAntialias: Bool? = false) {
+    private func render(in ctx: CGContext, transform: CGAffineTransform, isPDF: Bool) {
         guard !isHidden else { return }
+        var t = transform
         if !isIdentityFromLocal {
             ctx.saveGState()
             ctx.concatenate(localTransform.cg)
+            t = localTransform.cg.concatenating(t)
+        }
+        
+        switch blendType {
+        case .normal: break
+        case .add:
+            ctx.saveGState()
+            ctx.setBlendMode(.plusLighter)
+        case .min:
+            ctx.saveGState()
+            ctx.setBlendMode(.darken)
         }
         
         if let typesetter = path.typesetter, let b = bounds {
-            if !(isDrawFillAntialias ?? false) {
-                switch lineType {
-                case .color(let color):
-                    ctx.saveGState()
-                    ctx.setStrokeColor(color.cg)
-                    ctx.setLineWidth(lineWidth)
-                    ctx.setLineJoin(.round)
-                    typesetter.append(in: ctx)
-                    ctx.strokePath()
-                    ctx.restoreGState()
-                case .gradient, .none: break
-                }
-                switch fillType {
-                case .color(let color):
-                    typesetter.draw(in: b, fillColor: color, in: ctx)
-                default:
-                    typesetter.draw(in: b, fillColor: .content, in: ctx)
-                }
+            switch lineType {
+            case .color(let color):
+                ctx.saveGState()
+                ctx.setStrokeColor(color.cg)
+                ctx.setLineWidth(lineWidth)
+                ctx.setLineJoin(.round)
+                typesetter.append(in: ctx)
+                ctx.strokePath()
+                ctx.restoreGState()
+            case .gradient, .none: break
+            }
+            switch fillType {
+            case .color(let color):
+                typesetter.draw(in: b, fillColor: color, in: ctx)
+            default:
+                typesetter.draw(in: b, fillColor: .content, in: ctx)
             }
         } else if !path.isEmpty && !isClippingChildrenLines {
-            if isDrawFillAntialias ?? true, let fillType {
+            if let fillType {
                 switch fillType {
                 case .color(let color):
                     let cgPath = CGMutablePath()
@@ -1533,16 +1193,8 @@ extension CPUNode {
                         }
                     }
                     ctx.addPath(cgPath)
-                    let cgColor = color.cg
-                    if isCPUFillAntialias {
-                        ctx.setFillColor(cgColor)
-                        ctx.drawPath(using: .fill)
-                    } else {
-                        ctx.setShouldAntialias(false)
-                        ctx.setFillColor(cgColor)
-                        ctx.drawPath(using: .fill)
-                        ctx.setShouldAntialias(true)
-                    }
+                    ctx.setFillColor(color.cg)
+                    ctx.drawPath(using: .fill)
                 case .gradient(let colors):
                     for ts in path.triangleStrips {
                         let rgbas = colors.map { $0.rgba.premultipliedAlpha }
@@ -1561,37 +1213,14 @@ extension CPUNode {
                             }
                         }
                     }
-                case .maxGradient(let colors):
-                    ctx.saveGState()
-                    ctx.setBlendMode(.darken)
-                    
-                    for ts in path.triangleStrips {
-                        let rgbas = colors.map { $0.rgba.premultipliedAlpha }
-                        let minCount = min(ts.points.count, rgbas.count)
-                        if minCount >= 3 {
-                            for i in 2 ..< minCount {
-                                if i % 2 == 0 {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i],
-                                              ts.points[i - 1]),
-                                                           rgbas[i - 2], rgbas[i], rgbas[i - 1])
-                                } else {
-                                    ctx.drawTriangleInData(.init(ts.points[i - 2], ts.points[i - 1],
-                                                                 ts.points[i]),
-                                                           rgbas[i - 2], rgbas[i - 1], rgbas[i])
-                                }
-                            }
-                        }
-                    }
-                    
-                    ctx.restoreGState()
                 case .texture(let texture):
                     if let cgImage = texture.cgImage, let b = bounds {
+                        ctx.interpolationQuality = .high
                         ctx.draw(cgImage, in: b.cg)
                     }
                 }
             }
-            if isDrawLineAntialias ?
-                (isDrawFillAntialias ?? false) : !(isDrawFillAntialias ?? false), let lineType {
+            if let lineType {
                 switch lineType {
                 case .color(let color):
                     ctx.setFillColor(color.cg)
@@ -1642,7 +1271,21 @@ extension CPUNode {
             }
         }
         
-        if isClippingChildrenLines, let b = path.bounds?.cg,
+        if !isPDF && isRenderSmoothChildren {
+            let size = Size(width: ctx.width, height: ctx.height)
+            guard let actx = Self.ctx(size: size * 2,
+                                      colorSpace: ctx.colorSpace) else { return }
+            actx.concatenate(t)
+            actx.setShouldAntialias(false)
+            children.forEach { $0.render(in: actx, transform: t, isPDF: isPDF) }
+            
+            guard let cgImage = actx.makeImage() else { return }
+            ctx.interpolationQuality = .medium
+            ctx.saveGState()
+            ctx.concatenate(t.inverted().scaledBy(x: 2, y: 2))
+            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+            ctx.restoreGState()
+        } else if isClippingChildrenLines, let b = path.bounds?.cg,
             case .color(let color) = fillType {
             ctx.saveGState()
             ctx.beginTransparencyLayer(in: b, auxiliaryInfo: nil)
@@ -1654,16 +1297,61 @@ extension CPUNode {
                     children[i].lineType = .color(nColor)
                 }
             }
-            children.forEach { $0.render(in: ctx, isDrawFillAntialias: isDrawFillAntialias) }
+            children.forEach { $0.render(in: ctx, transform: t, isPDF: isPDF) }
             ctx.endTransparencyLayer()
             ctx.restoreGState()
         } else {
-            children.forEach { $0.render(in: ctx, isDrawFillAntialias: isDrawFillAntialias) }
+            children.forEach { $0.render(in: ctx, transform: t, isPDF: isPDF) }
+        }
+        
+        switch blendType {
+        case .normal: break
+        case .add, .min:
+            ctx.restoreGState()
         }
         
         if !isIdentityFromLocal {
             ctx.restoreGState()
         }
+    }
+}
+
+extension CGContext {
+    func drawTriangleInData(_ triangle: Triangle, _ rgba0: RGBA, _ rgba1: RGBA, _ rgba2: RGBA) {
+        let bounds = triangle.bounds.integral
+        let area = triangle.area
+        guard area > 0, let bitmap = Bitmap<UInt8>(width: Int(bounds.width), height: Int(bounds.height),
+                                                   colorSpace: .sRGB) else { return }
+            
+        saveGState()
+        
+        let path = CGMutablePath()
+        path.addLines(between: [triangle.p0.cg, triangle.p1.cg, triangle.p2.cg])
+        path.closeSubpath()
+        addPath(path)
+        clip()
+        
+        let rArea = Float(1 / area)
+        for y in bitmap.height.range {
+            for x in bitmap.width.range {
+                let p = Point(x, bitmap.height - y - 1) + bounds.origin
+                let areas = triangle.subs(form: p).map { Float($0.area) }
+                let r = (rgba0.r * areas[1] + rgba1.r * areas[2] + rgba2.r * areas[0]) * rArea
+                let g = (rgba0.g * areas[1] + rgba1.g * areas[2] + rgba2.g * areas[0]) * rArea
+                let b = (rgba0.b * areas[1] + rgba1.b * areas[2] + rgba2.b * areas[0]) * rArea
+                let a = (rgba0.a * areas[1] + rgba1.a * areas[2] + rgba2.a * areas[0]) * rArea
+                bitmap[x, y, 0] = UInt8(r.clipped(min: 0, max: 1) * Float(UInt8.max))
+                bitmap[x, y, 1] = UInt8(g.clipped(min: 0, max: 1) * Float(UInt8.max))
+                bitmap[x, y, 2] = UInt8(b.clipped(min: 0, max: 1) * Float(UInt8.max))
+                bitmap[x, y, 3] = UInt8(a.clipped(min: 0, max: 1) * Float(UInt8.max))
+            }
+        }
+            
+        if let cgImage = bitmap.image?.cg {
+            draw(cgImage, in: bounds.cg)
+        }
+        
+        restoreGState()
     }
 }
 
@@ -1688,19 +1376,19 @@ struct Image {
         let dic = [kCGImageSourceShouldCacheImmediately: kCFBooleanTrue]
         guard let s = CGImageSourceCreateWithURL(url as CFURL,
                                                  dic as CFDictionary),
-              let cgImage = CGImageSourceCreateImageAtIndex(s, 0, dic as CFDictionary),
-              let cs = CGColorSpace.sRGBColorSpace else { return nil }
+              let cgImage = CGImageSourceCreateImageAtIndex(s, 0, dic as CFDictionary) else { return nil }
         
-        if cgImage.colorSpace?.name == cs.name
-            && ((cgImage.bitmapInfo.rawValue & CGImageAlphaInfo.premultipliedLast.rawValue) != 0
-                || (cgImage.bitmapInfo.rawValue & CGImageAlphaInfo.noneSkipLast.rawValue) != 0) {
+        let cs = Renderer.imageColorSpace.cg
+        if cgImage.colorSpace?.name == cs?.name
+            && (cgImage.bitmapInfo.alpha == .premultipliedLast
+                 || cgImage.bitmapInfo.alpha == .noneSkipLast) {
             cg = cgImage
         } else {
-            let isNoneAlpha = (cgImage.bitmapInfo.rawValue & CGImageAlphaInfo.noneSkipLast.rawValue) != 0
-            || (cgImage.bitmapInfo.rawValue & CGImageAlphaInfo.noneSkipFirst.rawValue) != 0
-            || (cgImage.bitmapInfo.rawValue & CGImageAlphaInfo.none.rawValue) != 0
-            let bitmapInfo = CGBitmapInfo(rawValue: isNoneAlpha ?
-                                          CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue)
+            let isNoneAlpha = cgImage.bitmapInfo.alpha == .noneSkipLast
+            || cgImage.bitmapInfo.alpha == .noneSkipFirst
+            || cgImage.bitmapInfo.alpha == .none
+            let bitmapInfo = CGBitmapInfo(alpha: isNoneAlpha ?
+                .noneSkipLast : .premultipliedLast)
             guard let data = cgImage.dataProvider,
                   let colorSpace = cgImage.colorSpace,
                   let nCGImage = CGImage(width: cgImage.width,
@@ -1720,7 +1408,7 @@ struct Image {
                                       bitsPerComponent: 8,
                                       bytesPerRow: 4 * cgImage.width,
                                       space: cs,
-                                      bitmapInfo: bitmapInfo.rawValue) else { return nil }
+                                      bitmapInfo: bitmapInfo) else { return nil }
             ctx.draw(nCGImage, in: CGRect(x: 0,
                                           y: 0,
                                           width: nCGImage.width,
@@ -1730,96 +1418,63 @@ struct Image {
         }
     }
     init?(size: Size, color: Color) {
-        let bitmapInfo = color.opacity == 1 ?
-        CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue) :
-        CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
         guard let ctx = CGContext(data: nil,
                                   width: Int(size.width), height: Int(size.height),
                                   bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: color.colorSpace.cg ?? .default,
-                                  bitmapInfo: bitmapInfo.rawValue) else { return nil }
+                                  space: color.colorSpace.cg,
+                                  bitmapInfo: .init(alpha: color.opacity == 1 ?
+                                    .noneSkipLast : .premultipliedLast)) else { return nil }
         ctx.setFillColor(color.cg)
         ctx.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
         guard let nCGImage = ctx.makeImage() else { return nil }
         self.cg = nCGImage
     }
-    func resize(with size: Size) -> Image? {
-        let cgColorSpace: Unmanaged<CGColorSpace>?
-        if let cs = cg.colorSpace {
-            cgColorSpace = Unmanaged.passUnretained(cs)
-        } else {
-            cgColorSpace = nil
-        }
-        var format = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32,
-                                          colorSpace: cgColorSpace,
-                                          bitmapInfo: cg.bitmapInfo,
-                                          version: 0, decode: nil,
-                                          renderingIntent: .defaultIntent)
-        
-        var sourceBuffer = vImage_Buffer()
-        defer {
-            sourceBuffer.data.deallocate()
-        }
-        var error = vImageBuffer_InitWithCGImage(&sourceBuffer,
-                                                 &format, nil, cg,
-                                                 numericCast(kvImageNoFlags))
-        guard error == kvImageNoError else { return nil }
-        
-        let w = Int(size.width), h = Int(size.height)
-        let bytesPerPixel = 4
-        let destBytesPerPixel = w * bytesPerPixel
-        let destData = UnsafeMutablePointer<UInt8>.allocate(capacity: h * destBytesPerPixel)
-        defer {
-            destData.deallocate()
-        }
-        
-        var destBuffer = vImage_Buffer(data: destData,
-                                       height: vImagePixelCount(h),
-                                       width: vImagePixelCount(w),
-                                       rowBytes: destBytesPerPixel)
-        
-        error = vImageScale_ARGB8888(&sourceBuffer, &destBuffer, nil,
-                                     numericCast(kvImageDoNotTile))
-        guard error == kvImageNoError else { return nil }
-        
-        let newCGImage = vImageCreateCGImageFromBuffer(&destBuffer,
-                                                       &format, nil, nil,
-                                                       numericCast(kvImageNoFlags),
-                                                       &error)
-        guard error == kvImageNoError,
-              let nCGImage = newCGImage else { return nil }
-        
-        return Image(cgImage: nCGImage.takeRetainedValue())
+    
+    func resize(with size: Size, interpolation: ImageInterpolation = .lanczos) -> Image? {
+        guard let ctx = CGContext(data: nil,
+                                  width: Int(size.width), height: Int(size.height),
+                                  bitsPerComponent: cg.bitsPerComponent,
+                                  bytesPerRow: cg.bytesPerRow,
+                                  space: cg.colorSpace,
+                                  bitmapInfo: cg.bitmapInfo) else { return nil }
+        ctx.interpolationQuality = interpolation.cg
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        guard let nCGImage = ctx.makeImage() else { return nil }
+        return Image(cgImage: nCGImage)
     }
     
-    func drawn(_ image: Image, in rect: Rect, isHighQuality: Bool = false) -> Image? {
+    func with(_ cs: ColorSpace, isOpaque: Bool) -> Image? {
+        let bitmapInfo = cs.isHDR ?
+        CGBitmapInfo(alpha: .premultipliedLast, component: .float) :
+        CGBitmapInfo(alpha: isOpaque ? .noneSkipLast : .premultipliedLast)
         guard let ctx = CGContext(data: nil,
                                   width: cg.width, height: cg.height,
-                                  bitsPerComponent: cg.bitsPerComponent, bytesPerRow: cg.bytesPerRow,
-                                  space: cg.colorSpace ?? .default,
-                                  bitmapInfo: cg.bitmapInfo.rawValue) else { return nil }
-        if isHighQuality {
-            ctx.interpolationQuality = .high
-        }
+                                  bitsPerComponent: cs.isHDR ? 32 : 8,
+                                  bytesPerRow: 0, space: cs.cg,
+                                  bitmapInfo: bitmapInfo) else { return nil }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-        ctx.draw(image.cg, in: rect.cg)
-        guard let nImage = ctx.makeImage() else { return nil }
-        return Image(cgImage: nImage)
+        return if let ncg = ctx.makeImage() {
+            Image(cgImage: ncg)
+        } else {
+            nil
+        }
     }
     
+    var isOpaque: Bool {
+        cg.bitmapInfo.alpha == .noneSkipFirst || cg.bitmapInfo.alpha == .noneSkipLast
+    }
     var size: Size {
         cg.size
     }
     var texture: Texture? {
         if let data = self.data(.jpeg) {
-            return try? Texture(imageData: data, isOpaque: true)
+            return try? Texture(imageData: data, isOpaque: isOpaque)
         }
         return nil
     }
     
     func render(in ctx: CGContext) {
-        ctx.draw(cg, in: CGRect(x: 0, y: 0,
-                                width: cg.width, height: cg.height))
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
     }
 }
 extension Image {
@@ -1845,22 +1500,8 @@ extension Image {
         }
     }
     
-    func data(_ type: FileType, size: Size, to url: URL) -> Data? {
-        guard let v = size == self.size ?
-                self : resize(with: size) else {
-            return nil
-        }
-        return v.cg.data(type)
-    }
     func data(_ type: FileType) -> Data? {
         cg.data(type)
-    }
-    func write(_ type: FileType, size: Size, to url: URL) throws {
-        guard let v = size == self.size ?
-                self : resize(with: size) else {
-            throw URL.WriteError()
-        }
-        try v.write(type, to: url)
     }
     func write(_ type: FileType, to url: URL) throws {
         try cg.write(type, to: url)
@@ -1882,24 +1523,6 @@ extension Image {
             throw URL.WriteError()
         }
     }
-    func convertRGBA() -> Image? {
-        if cg.alphaInfo == .premultipliedLast {
-            return self
-        }
-        guard let cs = cg.colorSpace,
-              let ctx = CGContext(data: nil,
-                        width: cg.width, height: cg.height,
-                        bitsPerComponent: cg.bitsPerComponent,
-                        bytesPerRow: cg.bytesPerRow, space: cs,
-                        bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue |
-                                  CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-        if let ncg = ctx.makeImage() {
-            return Image(cgImage: ncg)
-        } else {
-            return nil
-        }
-    }
     
     static func metadata(from url: URL) -> [String: Any] {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -1908,8 +1531,7 @@ extension Image {
               }
         return dic
     }
-    func write(_ type: FileType, to url: URL,
-               metadata: [String: Any]) throws {
+    func write(_ type: FileType, to url: URL, metadata: [String: Any]) throws {
         guard let des = CGImageDestinationCreateWithURL(url as CFURL, type.utType.uti.identifier as CFString, 1, nil) else {
             throw URL.WriteError()
         }
@@ -2017,6 +1639,19 @@ final class PDF {
     }
 }
 
+enum ImageInterpolation {
+    case none, biliner, lanczos
+}
+extension ImageInterpolation {
+    var cg: CGInterpolationQuality {
+        switch self {
+        case .none: .none
+        case .biliner: .medium
+        case .lanczos: .high
+        }
+    }
+}
+
 final class Bitmap<Value: FixedWidthInteger & UnsignedInteger> {
     enum ColorSpace {
         case grayscale
@@ -2072,7 +1707,7 @@ final class Bitmap<Value: FixedWidthInteger & UnsignedInteger> {
               let bitmap = Self(width: width, height: height,
                                 colorSpace: colorSpace) else { return nil }
         bitmap.draw(image, in: .init(width: Double(width), height: Double(height)),
-                    isHighQuality: false)
+                    interpolation: .none)
         return bitmap
     }
     
@@ -2097,10 +1732,8 @@ final class Bitmap<Value: FixedWidthInteger & UnsignedInteger> {
             ctx.draw(cgImage, in: rect.cg)
         }
     }
-    func draw(_ image: Image, in rect: Rect, isHighQuality: Bool = true) {
-        if isHighQuality {
-            ctx.interpolationQuality = .high
-        }
+    func draw(_ image: Image, in rect: Rect, interpolation: ImageInterpolation = .lanczos) {
+        ctx.interpolationQuality = interpolation.cg
         ctx.draw(image.cg, in: rect.cg)
     }
     

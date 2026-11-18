@@ -1587,8 +1587,7 @@ final class APasteAction: Action {
                 
                 let contentNodes: [Node] = value.contents.compactMap { content in
                     guard let image = content.image,
-                          let texture = try? Texture(image: image,
-                                                     isOpaque: false, .sRGB) else { return nil }
+                          let texture = try? Texture(image: image) else { return nil }
                     let imageFrame = content.imageFrame
                     let rect: Rect
                     if let imf = imageFrame {
@@ -1979,7 +1978,7 @@ final class APasteAction: Action {
         }
         func updateImage(_ image: Image, imageFrame: Rect? = nil) {
             if phase == .began {
-                if let texture = try? Texture(image: image, isOpaque: false, .sRGB) {
+                if let texture = try? Texture(image: image) {
                     let rect: Rect
                     if let imf = imageFrame {
                         rect = imf

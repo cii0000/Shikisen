@@ -132,6 +132,7 @@
 "Position" = "位置";
 "File Size" = "ファイルサイズ";
 "Rounding error" = "丸め誤差あり";
+"Color Space" = "色空間";
 
 "Interpolation ID" = "補間ID";
 "Interpolation Type" = "補間タイプ";
