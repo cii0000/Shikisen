@@ -161,7 +161,9 @@ final class RunAction: InputKeyEventAction {
                                     var isStop = false
                                     for (j, size) in sizes.enumerated() {
                                         let node = sheet.node(in: bounds)
-                                        let image = node.image(in: bounds, to: Size(square: size), .sRGB)
+                                        let image = node.image(in: bounds,
+                                                               to: Size(square: size), backgroundColor: sheet.backgroundUUColor.value,
+                                                               .sRGB)
                                         let subIOResult = ioResult.sub(name: "\(size).png")
                                         try image?.write(.png, to: subIOResult.url)
                                         try subIOResult.setAttributes()

@@ -302,6 +302,10 @@ extension Polygon {
         return edges
     }
     
+    var outlineLength: Double {
+        edges.sum { $0.length }
+    }
+    
     func sortedTopCounterClockwise() -> Polygon {
         guard let psi = points.enumerated().max(by: { $0.element.y < $1.element.y || ($0.element.y == $1.element.y && $0.element.x < $1.element.x) })?.offset else { return self }
         let nPoly = Polygon(points: psi > 0 ? Array(points[psi...] + points[..<psi]) : points)

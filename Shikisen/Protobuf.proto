@@ -126,10 +126,14 @@ message PBTopolygon {
     PBPolygon polygon = 1;
     repeated PBPolygon holePolygons = 2;
 }
+message PBBloom {
+    PBPolygon polygon = 1;
+}
 message PBPlane {
     PBTopolygon topolygon = 4;
     PBPolygon polygon = 3;
     PBUUColor uuColor = 2;
+    optional PBBloom bloom = 5;
 }
 
 message PBPicture {

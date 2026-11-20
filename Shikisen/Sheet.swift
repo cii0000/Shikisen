@@ -108,6 +108,12 @@ extension Text {
               path: typesetter.path(), fillType: .color(.content))
     }
 }
+extension Content {
+    var cpuNode: CPUNode {
+        guard let image, let imageFrame else { return .init() }
+        return .init(path: Path(imageFrame), fillType: .image(image))
+    }
+}
 extension Border {
     func node(with bounds: Rect) -> Node {
         .init(path: path(with: bounds), lineWidth: 1, lineType: .color(.border))
@@ -1404,11 +1410,15 @@ extension Sheet {
             []
         }
         
+        let bloomNodes = picture.planes.compactMap { $0.bloomCPUNode }
+        
         let lineNodes = picture.lines.map { $0.cpuNode }
         let textNodes = texts.map { $0.cpuNode }
         
+        let contentNodes = contents.map { $0.cpuNode }
+        
         let children = draftPlaneNodes + draftLineNodes
-        + planeNodes + lineNodes + textNodes + captionNodes
+        + planeNodes + lineNodes + bloomNodes + textNodes + contentNodes + captionNodes
         if isBackground {
             return .init(children: children,
                          pose: pose,

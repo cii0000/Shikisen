@@ -668,19 +668,10 @@ nonisolated struct PBTopolygon: Sendable {
   fileprivate var _polygon: PBPolygon? = nil
 }
 
-nonisolated struct PBPlane: Sendable {
+nonisolated struct PBBloom: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
-
-  var topolygon: PBTopolygon {
-    get {_topolygon ?? PBTopolygon()}
-    set {_topolygon = newValue}
-  }
-  /// Returns true if `topolygon` has been explicitly set.
-  var hasTopolygon: Bool {self._topolygon != nil}
-  /// Clears the value of `topolygon`. Subsequent reads from it will return its default value.
-  mutating func clearTopolygon() {self._topolygon = nil}
 
   var polygon: PBPolygon {
     get {_polygon ?? PBPolygon()}
@@ -691,22 +682,59 @@ nonisolated struct PBPlane: Sendable {
   /// Clears the value of `polygon`. Subsequent reads from it will return its default value.
   mutating func clearPolygon() {self._polygon = nil}
 
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _polygon: PBPolygon? = nil
+}
+
+nonisolated struct PBPlane: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var topolygon: PBTopolygon {
+    get {_storage._topolygon ?? PBTopolygon()}
+    set {_uniqueStorage()._topolygon = newValue}
+  }
+  /// Returns true if `topolygon` has been explicitly set.
+  var hasTopolygon: Bool {_storage._topolygon != nil}
+  /// Clears the value of `topolygon`. Subsequent reads from it will return its default value.
+  mutating func clearTopolygon() {_uniqueStorage()._topolygon = nil}
+
+  var polygon: PBPolygon {
+    get {_storage._polygon ?? PBPolygon()}
+    set {_uniqueStorage()._polygon = newValue}
+  }
+  /// Returns true if `polygon` has been explicitly set.
+  var hasPolygon: Bool {_storage._polygon != nil}
+  /// Clears the value of `polygon`. Subsequent reads from it will return its default value.
+  mutating func clearPolygon() {_uniqueStorage()._polygon = nil}
+
   var uuColor: PBUUColor {
-    get {_uuColor ?? PBUUColor()}
-    set {_uuColor = newValue}
+    get {_storage._uuColor ?? PBUUColor()}
+    set {_uniqueStorage()._uuColor = newValue}
   }
   /// Returns true if `uuColor` has been explicitly set.
-  var hasUuColor: Bool {self._uuColor != nil}
+  var hasUuColor: Bool {_storage._uuColor != nil}
   /// Clears the value of `uuColor`. Subsequent reads from it will return its default value.
-  mutating func clearUuColor() {self._uuColor = nil}
+  mutating func clearUuColor() {_uniqueStorage()._uuColor = nil}
+
+  var bloom: PBBloom {
+    get {_storage._bloom ?? PBBloom()}
+    set {_uniqueStorage()._bloom = newValue}
+  }
+  /// Returns true if `bloom` has been explicitly set.
+  var hasBloom: Bool {_storage._bloom != nil}
+  /// Clears the value of `bloom`. Subsequent reads from it will return its default value.
+  mutating func clearBloom() {_uniqueStorage()._bloom = nil}
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
-  fileprivate var _topolygon: PBTopolygon? = nil
-  fileprivate var _polygon: PBPolygon? = nil
-  fileprivate var _uuColor: PBUUColor? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 nonisolated struct PBPicture: Sendable {
@@ -2129,30 +2157,27 @@ nonisolated struct PBInterOptionIndexValue: Sendable {
   fileprivate var _value: PBInterOption? = nil
 }
 
-nonisolated struct PBPlaneIndexValue: @unchecked Sendable {
+nonisolated struct PBPlaneIndexValue: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   var value: PBPlane {
-    get {_storage._value ?? PBPlane()}
-    set {_uniqueStorage()._value = newValue}
+    get {_value ?? PBPlane()}
+    set {_value = newValue}
   }
   /// Returns true if `value` has been explicitly set.
-  var hasValue: Bool {_storage._value != nil}
+  var hasValue: Bool {self._value != nil}
   /// Clears the value of `value`. Subsequent reads from it will return its default value.
-  mutating func clearValue() {_uniqueStorage()._value = nil}
+  mutating func clearValue() {self._value = nil}
 
-  var index: Int64 {
-    get {_storage._index}
-    set {_uniqueStorage()._index = newValue}
-  }
+  var index: Int64 = 0
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _value: PBPlane? = nil
 }
 
 nonisolated struct PBTextIndexValue: Sendable {
@@ -4440,9 +4465,9 @@ nonisolated extension PBTopolygon: SwiftProtobuf.Message, SwiftProtobuf._Message
   }
 }
 
-nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  static let protoMessageName: String = "PBPlane"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{2}uuColor\0\u{1}polygon\0\u{1}topolygon\0")
+nonisolated extension PBBloom: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = "PBBloom"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}polygon\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4450,9 +4475,7 @@ nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       // allocates stack space for every case branch when no optimizations are
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
-      case 2: try { try decoder.decodeSingularMessageField(value: &self._uuColor) }()
-      case 3: try { try decoder.decodeSingularMessageField(value: &self._polygon) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._topolygon) }()
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._polygon) }()
       default: break
       }
     }
@@ -4463,22 +4486,105 @@ nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     // allocates stack space for every if/case branch local when no optimizations
     // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
     // https://github.com/apple/swift-protobuf/issues/1182
-    try { if let v = self._uuColor {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-    } }()
     try { if let v = self._polygon {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-    } }()
-    try { if let v = self._topolygon {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
     } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
-  static func ==(lhs: PBPlane, rhs: PBPlane) -> Bool {
-    if lhs._topolygon != rhs._topolygon {return false}
+  static func ==(lhs: PBBloom, rhs: PBBloom) -> Bool {
     if lhs._polygon != rhs._polygon {return false}
-    if lhs._uuColor != rhs._uuColor {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = "PBPlane"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{2}uuColor\0\u{1}polygon\0\u{1}topolygon\0\u{1}bloom\0")
+
+  fileprivate class _StorageClass {
+    var _topolygon: PBTopolygon? = nil
+    var _polygon: PBPolygon? = nil
+    var _uuColor: PBUUColor? = nil
+    var _bloom: PBBloom? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _topolygon = source._topolygon
+      _polygon = source._polygon
+      _uuColor = source._uuColor
+      _bloom = source._bloom
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._uuColor) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._polygon) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._topolygon) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._bloom) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      try { if let v = _storage._uuColor {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._polygon {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._topolygon {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._bloom {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: PBPlane, rhs: PBPlane) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._topolygon != rhs_storage._topolygon {return false}
+        if _storage._polygon != rhs_storage._polygon {return false}
+        if _storage._uuColor != rhs_storage._uuColor {return false}
+        if _storage._bloom != rhs_storage._bloom {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -6885,74 +6991,36 @@ nonisolated extension PBPlaneIndexValue: SwiftProtobuf.Message, SwiftProtobuf._M
   static let protoMessageName: String = "PBPlaneIndexValue"
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}value\0\u{1}index\0")
 
-  fileprivate class _StorageClass {
-    var _value: PBPlane? = nil
-    var _index: Int64 = 0
-
-      // This property is used as the initial default value for new instances of the type.
-      // The type itself is protecting the reference to its storage via CoW semantics.
-      // This will force a copy to be made of this reference when the first mutation occurs;
-      // hence, it is safe to mark this as `nonisolated(unsafe)`.
-      static nonisolated(unsafe) let defaultInstance = _StorageClass()
-
-    private init() {}
-
-    init(copying source: _StorageClass) {
-      _value = source._value
-      _index = source._index
-    }
-  }
-
-  fileprivate mutating func _uniqueStorage() -> _StorageClass {
-    if !isKnownUniquelyReferenced(&_storage) {
-      _storage = _StorageClass(copying: _storage)
-    }
-    return _storage
-  }
-
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    _ = _uniqueStorage()
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      while let fieldNumber = try decoder.nextFieldNumber() {
-        // The use of inline closures is to circumvent an issue where the compiler
-        // allocates stack space for every case branch when no optimizations are
-        // enabled. https://github.com/apple/swift-protobuf/issues/1034
-        switch fieldNumber {
-        case 1: try { try decoder.decodeSingularMessageField(value: &_storage._value) }()
-        case 2: try { try decoder.decodeSingularInt64Field(value: &_storage._index) }()
-        default: break
-        }
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._value) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.index) }()
+      default: break
       }
     }
   }
 
   func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every if/case branch local when no optimizations
-      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-      // https://github.com/apple/swift-protobuf/issues/1182
-      try { if let v = _storage._value {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
-      } }()
-      if _storage._index != 0 {
-        try visitor.visitSingularInt64Field(value: _storage._index, fieldNumber: 2)
-      }
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._value {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if self.index != 0 {
+      try visitor.visitSingularInt64Field(value: self.index, fieldNumber: 2)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: PBPlaneIndexValue, rhs: PBPlaneIndexValue) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._value != rhs_storage._value {return false}
-        if _storage._index != rhs_storage._index {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
+    if lhs._value != rhs._value {return false}
+    if lhs.index != rhs.index {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

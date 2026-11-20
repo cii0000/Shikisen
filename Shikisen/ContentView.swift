@@ -239,7 +239,7 @@ extension ContentView {
             guard let image = try? await movieImageGenerator.thumbnail(atSec: sec) else { return }
             
             Task { @MainActor in
-                if let texture = try? Texture(image: image, isBGR: true) {
+                if let texture = try? Texture(image: image) {
                     self.node.fillType = .texture(texture)
                 }
             }

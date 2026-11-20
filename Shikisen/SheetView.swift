@@ -141,6 +141,7 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     let binder: Binder
     var keyPath: BinderKeyPath
     let node: Node
+    var bloomNode: Node?
     
     init(binder: Binder, keyPath: BinderKeyPath) {
         self.binder = binder
@@ -148,6 +149,7 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         node = Node(path: binder[keyPath: keyPath].path,
                     fillType: .color(binder[keyPath: keyPath].uuColor.value))
+        bloomNode = binder[keyPath: keyPath].bloomNode
     }
     
     func updateWithModel() {
@@ -168,9 +170,13 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     }
     func updateColor() {
         node.fillType = .color(isSelected && !isHiddenSelected ? .selected + model.uuColor.value :  model.uuColor.value)
+        
+        bloomNode = model.bloomNode
     }
     func updatePath() {
         node.path = model.path
+        
+        bloomNode = model.bloomNode
     }
     var uuColor: UUColor {
         get { model.uuColor }
@@ -203,6 +209,7 @@ final class KeyframeView: BindableView, @unchecked Sendable {
     let planesView: ArrayView<SheetPlaneView>
     let draftLinesView: ArrayView<SheetLineView>
     let draftPlanesView: ArrayView<SheetPlaneView>
+    let bloomsNode = Node()
     
     var isSelected = false
     
@@ -258,9 +265,10 @@ final class KeyframeView: BindableView, @unchecked Sendable {
         planesView.node.isRenderSmoothChildren = true
         
         node = Node(children: [draftPlanesView.node, draftLinesView.node,
-                               planesView.node, linesView.node])
+                               planesView.node, linesView.node, bloomsNode])
         
         updateDraft()
+        updateBlooms()
     }
     
     func updateWithModel() {
@@ -270,6 +278,7 @@ final class KeyframeView: BindableView, @unchecked Sendable {
         draftPlanesView.updateWithModel()
         
         updateDraft()
+        updateBlooms()
     }
     func updateDraft() {
         draftLinesView.elementViews.forEach {
@@ -280,6 +289,9 @@ final class KeyframeView: BindableView, @unchecked Sendable {
                 $0.node.fillType = .color($0.model.uuColor.value.with(opacity: $0.model.uuColor.value.opacity * 0.075))
             }
         }
+    }
+    func updateBlooms() {
+        bloomsNode.children = planesView.elementViews.compactMap { $0.bloomNode }
     }
 }
 
@@ -1674,6 +1686,7 @@ final class SheetView: View, @unchecked Sendable {
         planesView.updateWithModel()
         draftLinesView.updateWithModel()
         draftPlanesView.updateWithModel()
+        keyframeView.updateBlooms()
         scoreView.updateWithModel()
         contentsView.updateWithModel()
         textsView.updateWithModel()
@@ -3651,12 +3664,14 @@ final class SheetView: View, @unchecked Sendable {
                         rect += animationView.convert(b, to: node)
                     }
                 }
+                keyframeView.updateBlooms()
                 return (rect, [])
             } else {
                 for piv in pivs {
                     unupdateModel.picture.planes[piv.index] = piv.value
                     planesView.elementViews[piv.index].updateWithModel()
                 }
+                keyframeView.updateBlooms()
             }
         case .removePlanes(let planeIs):
             if isMakeRect {
@@ -4472,24 +4487,29 @@ final class SheetView: View, @unchecked Sendable {
     
     private func appendNode(_ planes: [Plane]) {
         planesView.append(planes)
+        keyframeView.updateBlooms()
     }
     private func removeLastsPlaneNode(count: Int) {
         planesView.removeLasts(count: count)
+        keyframeView.updateBlooms()
     }
     private func insertNode(_ livs: [IndexValue<Line>]) {
         linesView.insert(livs)
     }
     private func insertNode(_ pivs: [IndexValue<Plane>]) {
         planesView.insert(pivs)
+        keyframeView.updateBlooms()
     }
     private func removePlanesNode(at planeIs: [Int]) {
         planesView.remove(at: planeIs)
+        keyframeView.updateBlooms()
     }
     private func setNode(_ lines: [Line]) {
         linesView.model = lines
     }
     private func setNode(_ planes: [Plane]) {
         planesView.model = planes
+        keyframeView.updateBlooms()
     }
     private func setDraftNode(_ lines: [Line]) {
         draftLinesView.model = lines
@@ -4633,6 +4653,7 @@ final class SheetView: View, @unchecked Sendable {
             colorValue.planeIs.forEach {
                 planesView.elementViews[$0].uuColor = colorValue.uuColor
             }
+            keyframeView.updateBlooms()
         } else if !colorValue.keysPlaneIs.isEmpty {
             if colorValue.animationColors.count == colorValue.keysPlaneIs.count {
                 for (ki, v) in colorValue.keysPlaneIs.enumerated() {
@@ -4642,12 +4663,14 @@ final class SheetView: View, @unchecked Sendable {
                         animationView.elementViews[v.index].planesView.elementViews[i]
                             .uuColor = uuColor
                     }
+                    animationView.elementViews[v.index].updateBlooms()
                 }
             } else {
                 for v in colorValue.keysPlaneIs {
                     for i in v.value {
                         animationView.elementViews[v.index].planesView.elementViews[i].uuColor = colorValue.uuColor
                     }
+                    animationView.elementViews[v.index].updateBlooms()
                 }
             }
         }

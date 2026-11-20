@@ -1185,7 +1185,7 @@ final class IOAction: Action {
                 } else {
                     if let node = renderings[0].renderableMainSheetNode(),
                        let image = node.image(in: renderings[0].bounds, to: size,
-                                                                   colorSpace) {
+                                              colorSpace) {
                         images.append((image, Keyframe.defaultDurBeat))
                         
                         progressHandler(Double(ri + 1) / Double(renderings.count))
@@ -1393,9 +1393,9 @@ final class IOAction: Action {
                     let image: Image?
                     if isChanged || oldImage == nil {
                         let node = CPUNode(children: children + [.init(children: captionNodes)], pose: .init(position: track.sheetOrigin),
-                                           path: Path(track.sheetBounds),
-                                           fillType: .color(track.backgroundColor))
-                        image = node.image(in: track.renderBounds, to: size, colorSpace)
+                                           path: Path(track.sheetBounds))
+                        image = node.image(in: track.renderBounds, to: size,
+                                           backgroundColor: track.backgroundColor, colorSpace)
                         oldImage = image
                     } else {
                         image = oldImage

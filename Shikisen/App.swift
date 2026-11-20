@@ -3707,6 +3707,28 @@ extension CGColorSpace {
     }
 }
 extension ColorSpace {
+    init?(_ cg: CGColorSpace) {
+        guard let name = cg.name else { return nil }
+        if name == CGColorSpace.sRGBColorSpace?.name {
+            self = .sRGB
+        } else if name == CGColorSpace.sRGBLinearColorSpace?.name {
+            self = .sRGBLinear
+        } else if name == CGColorSpace.sRGBHDRColorSpace?.name {
+            self = .sRGBHDR
+        } else if name == CGColorSpace.sRGBHDRLinearColorSpace?.name {
+            self = .sRGBHDRLinear
+        } else if name == CGColorSpace.p3ColorSpace?.name {
+            self = .p3
+        } else if name == CGColorSpace.p3LinearColorSpace?.name {
+            self = .p3Linear
+        } else if name == CGColorSpace.p3HDRColorSpace?.name {
+            self = .p3HDR
+        } else if name == CGColorSpace.p3HDRLinearColorSpace?.name {
+            self = .p3HDRLinear
+        } else {
+            return nil
+        }
+    }
     var cg: CGColorSpace? {
         switch self {
         case .sRGB: .sRGBColorSpace
@@ -4165,13 +4187,13 @@ struct Cursor {
     init(lightNode: Node, darkNode: Node, hotSpot: Point) {
         let lightSize = lightNode.bounds?.size ?? Size()
         let lightNSImage = NSImage(size: lightSize.cg) { ctx in
-            lightNode.cpu.renderInBounds(in: ctx, to: lightSize, .sRGB)
+            lightNode.cpu.renderInBounds(to: lightSize, in: ctx)
         }
         lightNS = NSCursor(image: lightNSImage, hotSpot: hotSpot.cg)
         
         let darkSize = darkNode.bounds?.size ?? Size()
         let darkNSImage = NSImage(size: darkSize.cg) { ctx in
-            darkNode.cpu.renderInBounds(in: ctx, to: darkSize, .sRGB)
+            darkNode.cpu.renderInBounds(to: darkSize, in: ctx)
         }
         darkNS = NSCursor(image: darkNSImage, hotSpot: hotSpot.cg)
         

@@ -133,6 +133,7 @@
 "File Size" = "ファイルサイズ";
 "Rounding error" = "丸め誤差あり";
 "Color Space" = "色空間";
+"Bloom" = "発光";
 
 "Interpolation ID" = "補間ID";
 "Interpolation Type" = "補間タイプ";

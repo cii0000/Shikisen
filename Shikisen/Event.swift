@@ -431,6 +431,7 @@ extension Gesture {
     
     static let addTime = Self(modifier: [.command], .no1)
     static let addScore = Self(modifier: [.command], .no2)
+    static let addBloom = Self(modifier: [.command], .no3)
     
     static let changeABC = Self(.abc)
     static let changeAIU = Self(.aiu)

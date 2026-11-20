@@ -696,7 +696,8 @@ extension Typesetter {
         guard !isEmpty, let firstLine = typelines.first else { return nil }
         let size = bounds.size * scale
         let bitmapInfo = CGBitmapInfo(alpha: backgroundColor.opacity == 1 ?
-            .noneSkipFirst : .premultipliedFirst, byteOrder: .order32Little)
+            .noneSkipFirst : .premultipliedFirst,
+                                      byteOrder: .order32Little)
         guard let ctx = CGContext(data: nil,
                                   width: Int(size.width),
                                   height: Int(size.height),
@@ -712,9 +713,7 @@ extension Typesetter {
         draw(in: bounds, fillColor: fillColor, in: ctx)
         
         guard let cgImage = ctx.makeImage() else { return nil }
-        return try? Texture(cgImage: cgImage, isMipmapped: false,
-                            isOpaque: backgroundColor.opacity == 1,
-                            fillColor.colorSpace, isBGR: false)
+        return try? Texture(cgImage: cgImage)
     }
     func draw(in bounds: Rect, fillColor: Color, in ctx: CGContext) {
         ctx.setFillColor(fillColor.cg)

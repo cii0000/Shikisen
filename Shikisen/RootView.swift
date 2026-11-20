@@ -2238,35 +2238,6 @@ final class RootView: View, @unchecked Sendable {
     }
     private(set) var sheetViewValues = [IntPoint: SheetViewValue]()
     
-    @discardableResult
-    func readThumbnailNode(at sid: UUID) -> Node? {
-        guard let shp = sheetPosition(at: sid) else { return nil }
-        if let tv = thumbnailNodeValues[shp]?.node { return tv }
-        let ssFrame = sheetFrame(with: shp)
-        return Node(pose: Pose(position: ssFrame.origin),
-                    path: Path(Rect(size: ssFrame.size)),
-                    fillType: readFillType(at: sid) ?? .color(.disabled))
-    }
-    func readThumbnail(at sid: UUID) -> Texture? {
-        if let shp = sheetPosition(at: sid) {
-            if let fillType = thumbnailNode(at: shp)?.fillType,
-               case .texture(let thumbnailTexture) = fillType {
-                
-                if Int(thumbnailTexture.size.width) != thumbnailType.rawValue {
-                    guard let data = readThumbnailData(at: sid),
-                          let nThumbnailTexture = try? Texture(imageData: data, isOpaque: true) else { return nil }
-                    return nThumbnailTexture
-                }
-                return thumbnailTexture
-            }
-        }
-        
-        guard let data = readThumbnailData(at: sid),
-              let thumbnailTexture = try? Texture(imageData: data, isOpaque: true) else {
-            return model.thumbnailRecord(at: sid, with: thumbnailType)?.decodedValue?.texture
-        }
-        return thumbnailTexture
-    }
     func readFillType(at sid: UUID) -> Node.FillType? {
         if let shp = sheetPosition(at: sid) {
             if let fillType = thumbnailNode(at: shp)?.fillType {
@@ -2274,17 +2245,17 @@ final class RootView: View, @unchecked Sendable {
             }
         }
         
-        guard let data = readThumbnailData(at: sid),
-              let thumbnailTexture = try? Texture(imageData: data, isOpaque: true) else {
-            guard let thumbnailTexture = model.thumbnailRecord(at: sid, with: thumbnailType)?.decodedValue?.texture else {
-                return nil
-            }
-            return .texture(thumbnailTexture)
+        return if let data = model.thumbnailRecord(at: sid,
+                                                   with: thumbnailType)?.decodedData,
+           let texture = try? Texture(imageData: data) {
+            .texture(texture)
+        } else if let thumbnail = model.thumbnailRecord(at: sid,
+                                                        with: thumbnailType)?.decodedValue,
+                  let texture = try? Texture(image: thumbnail) {
+            .texture(texture)
+        } else {
+            nil
         }
-        return .texture(thumbnailTexture)
-    }
-    func readThumbnailData(at sid: UUID) -> Data? {
-        model.thumbnailRecord(at: sid, with: thumbnailType)?.decodedData
     }
     func readSheet(at sid: UUID) -> Sheet? {
         if let shp = sheetPosition(at: sid), let sheet = sheetView(at: shp)?.model {
@@ -2401,7 +2372,7 @@ final class RootView: View, @unchecked Sendable {
         guard let sid = sheetID(at: shp), let block = baseThumbnailBlocks[sid] else {
             return .color(.disabled)
         }
-        guard let texture = try? Texture(block: block, isOpaque: true) else {
+        guard let texture = try? Texture(block: block) else {
             return .color(.disabled)
         }
         return .texture(texture)
@@ -2716,7 +2687,7 @@ final class RootView: View, @unchecked Sendable {
             let block = try Texture.block(from: thumbnailRecord, isMipmapped: true)
             try Task.checkCancellation()
             Task { @MainActor in
-                guard let texture = try? Texture(block: block, isOpaque: true) else { return }
+                guard let texture = try? Texture(block: block) else { return }
                 thumbnailNode.fillType = .texture(texture)
             }
         }
