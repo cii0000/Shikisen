@@ -246,6 +246,7 @@ final class RootAction: Action {
         case .adjustBrightness: AdjustBrightnessAction(self)
         case .adjustTint: AdjustTintAction(self)
         case .adjustOpacity: AdjustOpacityAction(self)
+        case .adjustBloom: AdjustBloomAction(self)
         case .selectVersion: SelectVersionAction(self)
         case .move: MoveAction(self)
         case .moveZ: MoveZAction(self)
@@ -339,7 +340,6 @@ final class RootAction: Action {
         case .changeToHorizontalText: ChangeToHorizontalTextAction(self)
         case .addTime: AddTimeAction(self)
         case .addScore: AddScoreAction(self)
-        case .addBloom: AddBloomAction(self)
         case .lookUp, .keyLookUp: LookUpAction(self)
         case .runOrClose: RunAction(self)
         case .keyPlay: PlayAction(self)
@@ -2053,62 +2053,3 @@ final class AddScoreAction: InputKeyEventAction {
         }
     }
 }
-
-final class AddBloomAction: InputKeyEventAction {
-    let rootAction: RootAction, rootView: RootView
-    let isEditingSheet: Bool
-    
-    init(_ rootAction: RootAction) {
-        self.rootAction = rootAction
-        rootView = rootAction.rootView
-        isEditingSheet = rootView.isEditingSheet
-    }
-    
-    func flow(with event: InputKeyEvent) {
-        guard isEditingSheet else {
-            rootAction.keepOut(with: event)
-            return
-        }
-        
-        let p = rootView.convertScreenToWorld(event.screenPoint)
-        switch event.phase {
-        case .began:
-            rootView.cursor = .arrow
-            rootAction.closeLookingUpAndStop(at: p)
-            
-            if let sheetView = rootView.sheetView(at: p) {
-                let sheetP = sheetView.convertFromWorld(p)
-                if let pi = sheetView.planeTuple(at: sheetP)?.pi,
-                   sheetView.keyframeView.selectedLineIs.count == 1 {
-                    
-                    let lineI = sheetView.keyframeView.selectedLineIs[0]
-                    var ps = sheetView.model.picture.lines[lineI].controls.map { $0.point }
-                    ps[.last] = ps.first!
-                    let polygon = Polygon(points: ps)
-                        .noIntersectedPolygons().max { $0.outlineLength < $1.outlineLength }!
-                        .sortedTopCounterClockwise()
-                    let bloom = Bloom(polygon: polygon)
-                    var plane = sheetView.model.picture.planes[pi]
-                    plane.bloom = bloom
-                    if plane != sheetView.model.picture.planes[pi] {
-                        sheetView.newUndoGroup()
-                        sheetView.unselect()
-                        sheetView.removeLines(at: [lineI])
-                        sheetView.replace(IndexValue(plane, at: pi))
-                    }
-                } else {
-                    rootView.cursor = .ban(string: "Error".localized)
-                    Feedback.beep()
-                }
-            } else {
-                rootView.cursor = .ban(string: "Error".localized)
-                Feedback.beep()
-            }
-        case .changed:
-            break
-        case .ended:
-            rootView.cursor = rootView.defaultCursor
-        }
-    }
-}
-

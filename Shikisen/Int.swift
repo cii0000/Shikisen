@@ -79,7 +79,7 @@ extension Int {
     }
     
     func nextPow2() -> Self {
-        .init(.exp2(.log2(Double(self)).rounded(.up)))
+        self <= 1 ? 1 : (1 << (bitWidth - (self - 1).leadingZeroBitCount))
     }
     
     func mod(_ other: Self) -> Self {

@@ -375,7 +375,7 @@ final class LookUpAction: InputKeyEventAction {
                   let (pi, plane) = sheetView.planeTuple(at: sheetView.convertFromWorld(p)) {
             let rgba = plane.uuColor.value.rgba
             let csStr = plane.uuColor.value.colorSpace == .default ? "" : "\n\t\("Color Space".localized): \(plane.uuColor.value.colorSpace)"
-            let bloomStr = plane.bloom != nil ? " " + "Bloom".localized : ""
+            let bloomStr = plane.uuColor.value.bloom != nil ? " " + "Bloom".localized : ""
             rootView.show("Color".localized + "\n\t\("Area".localized):  \(plane.topolygon.area.string(digitsCount: 4))\n\tsRGB: \(rgba.r) \(rgba.g) \(rgba.b)" + bloomStr + "\n\t\("Index".localized): \(pi)" + csStr, at: p)
         } else if let sheetView = rootView.sheetView(at: p) {
             let b = rootView.sheetFrame(with: rootView.sheetPosition(at: p)).bounds

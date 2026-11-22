@@ -34,6 +34,7 @@ struct Color {
     private mutating func updateRGBA() {
         rgba = lcha.safetyRGBAAndChroma(with: colorSpace).rgba
     }
+    var bloom: Bloom?
     
     init() {
         lcha = LCHA()
@@ -42,7 +43,7 @@ struct Color {
     }
     init?(lightness: Double, chroma: Double, hue: Double,
           opacity: Double = 1,
-          _ colorSpace: ColorSpace = .default) {
+          _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         
         let lcha = LCHA(lightness, chroma, hue, opacity)
         guard let rgba = RGBA(lcha, colorSpace).clipped(from: colorSpace) else {
@@ -51,28 +52,31 @@ struct Color {
         self.lcha = lcha
         self.rgba = rgba
         self.colorSpace = colorSpace
+        self.bloom = bloom
     }
     init(lightness: Double, a: Double, b: Double, opacity: Double = 1,
-         _ colorSpace: ColorSpace = .default) {
+         _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         
         let tint = Point(a, b).polar
         let lcha = LCHA(lightness, tint.r, tint.theta, opacity)
         self.lcha = lcha
         self.rgba = lcha.safetyRGBAAndChroma(with: colorSpace).rgba
         self.colorSpace = colorSpace
+        self.bloom = bloom
     }
     init(lightness: Double, nearestChroma: Double, hue: Double,
          opacity: Double = 1,
-         _ colorSpace: ColorSpace = .default) {
+         _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         
         let lcha = LCHA(lightness, nearestChroma, hue, opacity)
         self.lcha = lcha
         self.rgba = lcha.safetyRGBAAndChroma(with: colorSpace).rgba
         self.colorSpace = colorSpace
+        self.bloom = bloom
     }
     init(lightness: Double, unclipChroma: Double, hue: Double,
          opacity: Double = 1,
-         _ colorSpace: ColorSpace = .default) {
+         _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         
         var lcha = LCHA(lightness, unclipChroma, hue, opacity)
         let (rgba, chroma) = lcha.safetyRGBAAndChroma(with: colorSpace)
@@ -80,36 +84,38 @@ struct Color {
         self.lcha = lcha
         self.rgba = rgba
         self.colorSpace = colorSpace
+        self.bloom = bloom
     }
     init(lightness: Double, opacity: Double = 1,
-         _ colorSpace: ColorSpace = .default) {
+         _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         
         self.init(lightness: lightness, unclipChroma: 0, hue: 0,
-                  opacity: opacity, colorSpace)
+                  opacity: opacity, colorSpace, bloom: bloom)
     }
     init(white: Double, opacity: Double = 1,
-         _ colorSpace: ColorSpace = .default) {
+         _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         
         let lightness = Double.linear(Color.minLightness, Color.whiteLightness,
                                       t: white)
         self.init(lightness: lightness,
                   unclipChroma: 0, hue: 0,
-                  opacity: opacity, colorSpace)
+                  opacity: opacity, colorSpace, bloom: bloom)
     }
     init(red r: Double, green g: Double, blue b: Double, opacity: Double = 1,
-         _ colorSpace: ColorSpace = .default) {
+         _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         self.init(red: Float(r), green: Float(g), blue: Float(b),
-                  opacity: opacity, colorSpace)
+                  opacity: opacity, colorSpace, bloom: bloom)
     }
     init(red r: Float, green g: Float, blue b: Float, opacity: Double = 1,
-         _ colorSpace: ColorSpace = .default) {
+         _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         
-        self.init(RGBA(r, g, b, Float(opacity)), colorSpace)
+        self.init(RGBA(r, g, b, Float(opacity)), colorSpace, bloom: bloom)
     }
-    init(_ rgba: RGBA, _ colorSpace: ColorSpace = .default) {
+    init(_ rgba: RGBA, _ colorSpace: ColorSpace = .default, bloom: Bloom? = nil) {
         self.lcha = LCHA(rgba, colorSpace)
         self.rgba = rgba
         self.colorSpace = colorSpace
+        self.bloom = bloom
     }
 }
 extension Color: Protobuf {
@@ -117,12 +123,16 @@ extension Color: Protobuf {
         lcha = try .init(pb.lcha)
         rgba = try .init(pb.rgba)
         colorSpace = try .init(pb.colorSpace)
+        bloom = pb.hasBloom ? try? .init(pb.bloom) : nil
     }
     var pb: PBColor {
         .with {
             $0.lcha = lcha.pb
             $0.rgba = rgba.pb
             $0.colorSpace = colorSpace.pb
+            if let bloom {
+                $0.bloom = bloom.pb
+            }
         }
     }
 }
@@ -232,31 +242,33 @@ extension Color {
     static func randomLightness(_ range: ClosedRange<Double>,
                                 interval: Double = 0.0,
                                 opacity: Double = 1.0,
-                                _ colorSpace: ColorSpace = .default) -> Color {
+                                _ colorSpace: ColorSpace = .default,
+                                bloom: Bloom? = nil) -> Color {
         let l = interval == 0 ?
             Double.random(in: range) :
             Double(Int.random(in: 0 ... Int(1 / interval))) * interval
         return Color(lightness: l, unclipChroma: 0, hue: 0,
-                     opacity: opacity, colorSpace)
+                     opacity: opacity, colorSpace, bloom: bloom)
     }
     static func randomLightnessAndHue(_ range: ClosedRange<Double>,
                                       unclipChroma: Double = Color.maxChroma,
                                       interval: Double = 0.0,
                                       opacity: Double = 1.0,
-                                      _ colorSpace: ColorSpace = .default) -> Color {
+                                      _ colorSpace: ColorSpace = .default,
+                                      bloom: Bloom? = nil) -> Color {
         let l = interval == 0 ?
             Double.random(in: range) :
             Double(Int.random(in: 0 ... Int(1 / interval))) * interval
         let hue = Double.random(in: -.pi ..< .pi)
         return Color(lightness: l, unclipChroma: unclipChroma, hue: hue,
-                     opacity: opacity, colorSpace)
+                     opacity: opacity, colorSpace, bloom: bloom)
     }
     func randomLightness(length: Double = 5) -> Color {
         let minL = max(Color.minLightness, lightness - length)
         let maxL = min(Color.whiteLightness, lightness + length)
         let l = Double.random(in: minL ... maxL)
         return Color(lightness: l, unclipChroma: chroma, hue: hue,
-                     opacity: opacity, colorSpace)
+                     opacity: opacity, colorSpace, bloom: bloom)
     }
     
     func with(lightness: Double) -> Self {
@@ -301,7 +313,7 @@ extension Color {
                 (src.rgb * src.a + dst.rgb * dst.a * (1 - src.a)) / outA
             out = RGBA(outRGB.x, outRGB.y, outRGB.z, outA)
         }
-        return Color(out, colorSpace)
+        return Color(out, colorSpace, bloom: bloom)
     }
     func minLightnessBlend(_ other: Self) -> Self {
         var n = self + other
@@ -309,7 +321,7 @@ extension Color {
         return n
     }
     func rgbaBlend(_ other: Self) -> Self {
-        .init(.linear(rgba, other.rgba, t: 0.5), colorSpace)
+        .init(.linear(rgba, other.rgba, t: 0.5), colorSpace, bloom: bloom)
     }
 }
 extension Color {
@@ -322,34 +334,41 @@ extension Color {
         let tint = Point(na, nb).polar
         let nChroma = tint.r, nHue = tint.theta
         let opacity = (lhs.opacity + rhs.opacity) / 2
+        let bloom = lhs.bloom.mid(rhs.bloom)
         return Color(lightness: nLightness, unclipChroma: nChroma, hue: nHue,
-                     opacity: opacity, lhs.colorSpace)
+                     opacity: opacity, lhs.colorSpace, bloom: bloom)
     }
 }
 extension Color: Equatable {
     static func == (lhs: Color, rhs: Color) -> Bool {
         lhs.lcha == rhs.lcha
-            && lhs.colorSpace == rhs.colorSpace
+        && lhs.colorSpace == rhs.colorSpace
+        && lhs.bloom == rhs.bloom
     }
 }
 extension Color: Hashable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(lcha)
         hasher.combine(colorSpace)
+        hasher.combine(bloom)
     }
 }
 extension Color: Interpolatable {
     static func rgbLinear(_ f0: Color, _ f1: Color, t: Double) -> Color {
-        .init(RGBA.linear(f0.rgba, f1.rgba, t: t), f0.colorSpace)
+        .init(RGBA.linear(f0.rgba, f1.rgba, t: t), f0.colorSpace,
+              bloom: Bloom?.linear(f0.bloom, f1.bloom, t: t))
     }
     static func rgbFirstSpline(_ f1: Color, _ f2: Color, _ f3: Color, t: Double) -> Color {
-        .init(RGBA.firstSpline(f1.rgba, f2.rgba, f3.rgba, t: t), f1.colorSpace)
+        .init(RGBA.firstSpline(f1.rgba, f2.rgba, f3.rgba, t: t), f1.colorSpace,
+              bloom: Bloom?.firstSpline(f1.bloom, f2.bloom, f3.bloom, t: t))
     }
     static func rgbSpline(_ f0: Color, _ f1: Color, _ f2: Color, _ f3: Color, t: Double) -> Color {
-        .init(RGBA.spline(f0.rgba, f1.rgba, f2.rgba, f3.rgba, t: t), f1.colorSpace)
+        .init(RGBA.spline(f0.rgba, f1.rgba, f2.rgba, f3.rgba, t: t), f1.colorSpace,
+              bloom: Bloom?.spline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, t: t))
     }
     static func rgbLastSpline(_ f0: Color, _ f1: Color, _ f2: Color, t: Double) -> Color {
-        .init(RGBA.lastSpline(f0.rgba, f1.rgba, f2.rgba, t: t), f1.colorSpace)
+        .init(RGBA.lastSpline(f0.rgba, f1.rgba, f2.rgba, t: t), f1.colorSpace,
+              bloom: Bloom?.lastSpline(f0.bloom, f1.bloom, f2.bloom, t: t))
     }
     
     static func linear(_ f0: Color, _ f1: Color, t: Double) -> Color {
@@ -357,8 +376,9 @@ extension Color: Interpolatable {
         let a = Double.linear(f0.a, f1.a, t: t)
         let b = Double.linear(f0.b, f1.b, t: t)
         let opacity = Double.linear(f0.opacity, f1.opacity, t: t)
+        let bloom = Bloom?.linear(f0.bloom, f1.bloom, t: t)
         return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f0.colorSpace)
+                     f0.colorSpace, bloom: bloom)
     }
     static func firstSpline(_ f1: Color, _ f2: Color, _ f3: Color,
                             t: Double) -> Color {
@@ -368,8 +388,9 @@ extension Color: Interpolatable {
         let b = Double.firstSpline(f1.b, f2.b, f3.b, t: t)
         let opacity = Double.firstSpline(f1.opacity,
                                          f2.opacity, f3.opacity, t: t)
+        let bloom = Bloom?.firstSpline(f1.bloom, f2.bloom, f3.bloom, t: t)
         return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace)
+                     f1.colorSpace, bloom: bloom)
     }
     static func spline(_ f0: Color, _ f1: Color, _ f2: Color, _ f3: Color,
                        t: Double) -> Color {
@@ -379,8 +400,9 @@ extension Color: Interpolatable {
         let b = Double.spline(f0.b, f1.b, f2.b, f3.b, t: t)
         let opacity = Double.spline(f0.opacity, f1.opacity,
                                     f2.opacity, f3.opacity, t: t)
+        let bloom = Bloom?.spline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, t: t)
         return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace)
+                     f1.colorSpace, bloom: bloom)
     }
     static func lastSpline(_ f0: Color, _ f1: Color, _ f2: Color,
                            t: Double) -> Color {
@@ -390,8 +412,9 @@ extension Color: Interpolatable {
         let b = Double.lastSpline(f0.b, f1.b, f2.b, t: t)
         let opacity = Double.lastSpline(f0.opacity, f1.opacity,
                                         f2.opacity, t: t)
+        let bloom = Bloom?.lastSpline(f0.bloom, f1.bloom, f2.bloom, t: t)
         return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace)
+                     f1.colorSpace, bloom: bloom)
     }
 }
 extension Color: MonoInterpolatable {
@@ -403,8 +426,9 @@ extension Color: MonoInterpolatable {
         let b = Double.firstMonospline(f1.b, f2.b, f3.b, with: ms)
         let opacity = Double.firstMonospline(f1.opacity,
                                          f2.opacity, f3.opacity, with: ms)
+        let bloom = Bloom?.firstMonospline(f1.bloom, f2.bloom, f3.bloom, with: ms)
         return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace)
+                     f1.colorSpace, bloom: bloom)
     }
     static func monospline(_ f0: Color, _ f1: Color, _ f2: Color, _ f3: Color,
                            with ms: Monospline) -> Color {
@@ -414,8 +438,9 @@ extension Color: MonoInterpolatable {
         let b = Double.monospline(f0.b, f1.b, f2.b, f3.b, with: ms)
         let opacity = Double.monospline(f0.opacity, f1.opacity,
                                     f2.opacity, f3.opacity, with: ms)
+        let bloom = Bloom?.monospline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, with: ms)
         return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace)
+                     f1.colorSpace, bloom: bloom)
     }
     static func lastMonospline(_ f0: Color, _ f1: Color, _ f2: Color,
                            with ms: Monospline) -> Color {
@@ -425,8 +450,53 @@ extension Color: MonoInterpolatable {
         let b = Double.lastMonospline(f0.b, f1.b, f2.b, with: ms)
         let opacity = Double.lastMonospline(f0.opacity, f1.opacity,
                                         f2.opacity, with: ms)
+        let bloom = Bloom?.lastMonospline(f0.bloom, f1.bloom, f2.bloom, with: ms)
         return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace)
+                     f1.colorSpace, bloom: bloom)
+    }
+}
+
+struct Bloom: Hashable {
+    static let maxRadius = 200.0
+    
+    var radius = 0.0
+}
+extension Bloom: Protobuf {
+    init(_ pb: PBBloom) throws {
+        radius = (try? pb.radius.notNaN())?.clipped(min: 0, max: Self.maxRadius) ?? 0
+    }
+    var pb: PBBloom {
+        .with {
+            $0.radius = radius
+        }
+    }
+}
+extension Bloom: Interpolatable {
+    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(radius: .linear(f0.radius, f1.radius, t: t))
+    }
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
+        .init(radius: .firstSpline(f1.radius, f2.radius, f3.radius, t: t))
+    }
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
+        .init(radius: .spline(f0.radius, f1.radius, f2.radius, f3.radius, t: t))
+    }
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, t: Double) -> Self {
+        .init(radius: .lastSpline(f0.radius, f1.radius, f2.radius, t: t))
+    }
+}
+extension Bloom: MonoInterpolatable {
+    static func firstMonospline(_ f1: Self,
+                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
+        .init(radius: .firstMonospline(f1.radius, f2.radius, f3.radius, with: ms))
+    }
+    static func monospline(_ f0: Self, _ f1: Self,
+                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
+        .init(radius: .monospline(f0.radius, f1.radius, f2.radius, f3.radius, with: ms))
+    }
+    static func lastMonospline(_ f0: Self, _ f1: Self,
+                               _ f2: Self, with ms: Monospline) -> Self {
+        .init(radius: .lastMonospline(f0.radius, f1.radius, f2.radius, with: ms))
     }
 }
 
@@ -617,6 +687,18 @@ extension RGBA: Interpolatable {
         let b = Float.lastSpline(f0.b, f1.b, f2.b, t: t)
         let a = Float.lastSpline(f0.a, f1.a, f2.a, t: t)
         return RGBA(r, g, b, a)
+    }
+}
+extension RGBA {
+    init(rainbowT: Double) {
+        self = LinearInterpolation(keys: [.init(RGBA(0.05, 0, 0.1, 1), t: 0),
+                                          .init(RGBA(0, 0, 0.8, 1), t: 0.15),
+                                          .init(RGBA(0, 0.6, 0.8, 1), t: 0.3),
+                                          .init(RGBA(0, 0.9, 0.2, 1), t: 0.45),
+                                          .init(RGBA(1, 0.95, 0, 1), t: 0.65),
+                                          .init(RGBA(0.9, 0.2, 0, 1), t: 0.85),
+                                          .init(RGBA(0.4, 0, 0, 1), t: 1)])
+        .value(atT: rainbowT)
     }
 }
 

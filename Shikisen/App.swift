@@ -3600,45 +3600,6 @@ actor ActorProgress {
     }
 }
 
-extension CGImage {
-    var size: Size {
-        Size(width: width, height: height)
-    }
-    func data(_ fileType: Image.FileType) -> Data? {
-        guard let mData = CFDataCreateMutable(nil, 0) else {
-            return nil
-        }
-        let cfFileType = fileType.utType.uti.identifier as CFString
-        guard let idn = CGImageDestinationCreateWithData(mData, cfFileType, 1, nil) else {
-            return nil
-        }
-        if fileType == .jpeg {
-            CGImageDestinationAddImage(idn, self, [kCGImageDestinationLossyCompressionQuality: 0.5] as CFDictionary)
-        } else {
-            CGImageDestinationAddImage(idn, self, nil)
-        }
-        if !CGImageDestinationFinalize(idn) {
-            return nil
-        } else {
-            return mData as Data
-        }
-    }
-    func write(_ fileType: Image.FileType, to url: URL) throws {
-        let cfURL = url as CFURL, cfFileType = fileType.utType.uti.identifier as CFString
-        guard let idn = CGImageDestinationCreateWithURL(cfURL, cfFileType, 1, nil) else {
-            throw URL.WriteError()
-        }
-        if fileType == .jpeg {
-            CGImageDestinationAddImage(idn, self, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
-        } else {
-            CGImageDestinationAddImage(idn, self, nil)
-        }
-        if !CGImageDestinationFinalize(idn) {
-            throw URL.WriteError()
-        }
-    }
-}
-
 extension Color {
     init(_ cgColor: CGColor) {
         guard cgColor.numberOfComponents == 4,
@@ -3673,6 +3634,12 @@ extension CGColor {
                      colorSpace: CGColorSpace? = nil) -> CGColor {
         let cs = colorSpace ?? CGColorSpaceCreateDeviceRGB()
         let cps = [CGFloat(rgb.r), CGFloat(rgb.g), CGFloat(rgb.b), CGFloat(a)]
+        return CGColor(colorSpace: cs, components: cps)
+            ?? CGColor(red: cps[0], green: cps[1], blue: cps[2], alpha: cps[3])
+    }
+    static func with(rgba: RGBA, colorSpace: CGColorSpace? = nil) -> CGColor {
+        let cs = colorSpace ?? CGColorSpaceCreateDeviceRGB()
+        let cps = [CGFloat(rgba.r), CGFloat(rgba.g), CGFloat(rgba.b), CGFloat(rgba.a)]
         return CGColor(colorSpace: cs, components: cps)
             ?? CGColor(red: cps[0], green: cps[1], blue: cps[2], alpha: cps[3])
     }

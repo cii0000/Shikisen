@@ -351,6 +351,10 @@ extension Double {
         return f0 * (1 - t) + f1 * t
     }
     
+    static func exp1to0(_ x: Self, k: Double) -> Double {
+        .exp((-k * x) - .exp(-k)) / (1 - .exp(-k))
+    }
+    
     var squared: Double { self * self }
     var biquadratic: Double {
         let n = squared

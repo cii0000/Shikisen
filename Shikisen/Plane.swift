@@ -34,46 +34,8 @@ extension UU: Protobuf where Value == Color {
     }
 }
 
-struct Bloom: Hashable {
-    var polygon = Polygon()
-}
-extension Bloom {
-    init(points: [Point]) {
-        polygon = Polygon(points: points)
-    }
-}
-extension Bloom: Protobuf {
-    init(_ pb: PBBloom) throws {
-        polygon = try .init(pb.polygon)
-    }
-    var pb: PBBloom {
-        .with {
-            $0.polygon = polygon.pb
-        }
-    }
-}
-extension Bloom: AppliableTransform {
-    static func * (lhs: Self, rhs: Transform) -> Self {
-        .init(polygon: lhs.polygon * rhs)
-    }
-}
-extension Bloom: Interpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(polygon: .linear(f0.polygon, f1.polygon, t: t))
-    }
-    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(polygon: .firstSpline(f1.polygon, f2.polygon, f3.polygon, t: t))
-    }
-    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(polygon: .spline(f0.polygon, f1.polygon, f2.polygon, f3.polygon, t: t))
-    }
-    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, t: Double) -> Self {
-        .init(polygon: .lastSpline(f0.polygon, f1.polygon, f2.polygon, t: t))
-    }
-}
-
 struct Plane: Hashable {
-    var topolygon = Topolygon(), uuColor = UU(Color()), bloom: Bloom?
+    var topolygon = Topolygon(), uuColor = UU(Color())
 }
 extension Plane: Protobuf {
     init(_ pb: PBPlane) throws {
@@ -85,7 +47,6 @@ extension Plane: Protobuf {
         }
         
         uuColor = (try? UUColor(pb.uuColor)) ?? UU(Color())
-        bloom = pb.hasBloom ? try? .init(pb.bloom) : nil
     }
     var pb: PBPlane {
         .with {
@@ -95,24 +56,19 @@ extension Plane: Protobuf {
                 $0.topolygon = topolygon.pb
             }
             $0.uuColor = uuColor.pb
-            if let bloom {
-                $0.bloom = bloom.pb
-            }
         }
     }
 }
 extension Plane: AppliableTransform {
     static func * (lhs: Plane, rhs: Transform) -> Plane {
-        Plane(topolygon: lhs.topolygon * rhs, uuColor: lhs.uuColor,
-              bloom: lhs.bloom != nil ? lhs.bloom! * rhs : nil)
+        Plane(topolygon: lhs.topolygon * rhs, uuColor: lhs.uuColor)
     }
 }
 extension Plane {
     static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
         .init(topolygon: .init(polygon: .linear(f0.topolygon.polygon, f1.topolygon.polygon, t: t),
                                holePolygons: .linear(f0.topolygon.holePolygons, f1.topolygon.holePolygons, t: t)),
-              uuColor: .linear(f0.uuColor, f1.uuColor, t: t),
-              bloom: Bloom?.linear(f0.bloom, f1.bloom, t: t))
+              uuColor: .linear(f0.uuColor, f1.uuColor, t: t))
     }
 }
 extension Plane {
@@ -130,33 +86,16 @@ extension Plane {
     }
     
     var bloomNode: Node? {
-        guard let bloom else { return nil }
-        let path = path
-        guard let b = path.bounds, let bb = bloom.polygon.bounds else { return nil }
-        
-        let r = (min(bb.width - b.width, bb.height - b.height) / 2)
-            .clipped(min: 0, max: 10000)
-        let nb = b.outset(by: r)
-        guard let image = CPUNode(path: path, fillType: .color(uuColor.value))
-            .image(in: nb, to: nb.size, isLinearFloat: true, backgroundColor: .empty, .sRGB),
-              let blurImage = image.blur(r: r),
-              let texture = try? Texture(image: blurImage) else { return nil }
-        
-        return Node(path: Path(nb), fillType: .texture(texture), blendType: .add)
+        guard let bloom = uuColor.value.bloom,
+              let (image, b) = bloom.image(path: path, color: uuColor.value, .sRGBLinear),
+              let texture = try? Texture(image: image) else { return nil }
+        return .init(path: Path(b), fillType: .texture(texture), blendType: .add)
     }
     var bloomCPUNode: CPUNode? {
-        guard let bloom else { return nil }
-        let path = path
-        guard let b = path.bounds, let bb = bloom.polygon.bounds else { return nil }
-        
-        let r = (min(bb.width - b.width, bb.height - b.height) / 2)
-            .clipped(min: 0, max: 10000)
-        let nb = b.outset(by: r)
-        guard let image = CPUNode(path: path, fillType: .color(uuColor.value))
-            .image(in: nb, to: nb.size, isLinearFloat: true, backgroundColor: .empty, .sRGB),
-              let blurImgae = image.blur(r: r) else { return nil }
-        
-        return .init(path: Path(nb), fillType: .image(blurImgae), blendType: .add)
+        guard let bloom = uuColor.value.bloom,
+              let (image, b) = bloom.image(path: path, color: uuColor.value,
+                                           .sRGBLinear) else { return nil }
+        return .init(path: Path(b), fillType: .image(image), blendType: .add)
     }
 }
 extension Array where Element == Plane {

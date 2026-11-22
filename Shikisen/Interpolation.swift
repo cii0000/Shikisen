@@ -237,6 +237,33 @@ extension Interpolatable {
     }
 }
 
+struct LinearInterpolation<Value: Interpolatable> {
+    struct Key {
+        var t: Double, value: Value
+        
+        init(_ value: Value, t: Double) {
+            self.value = value
+            self.t = t
+        }
+    }
+    
+    var keys = [Key]()
+    
+    func value(atT t: Double) -> Value {
+        precondition(!keys.isEmpty)
+        if t <= keys.first!.t { return keys.first!.value }
+        if t >= keys.last!.t { return keys.last!.value }
+        for i in 0 ..< keys.count - 1 {
+            let key = keys[i], nextKey = keys[i + 1]
+            if t >= key.t && t <= nextKey.t && nextKey.t > key.t {
+                let localT = (t - key.t) / (nextKey.t - key.t)
+                return Value.linear(key.value, nextKey.value, t: localT)
+            }
+        }
+        return keys.last!.value
+    }
+}
+
 extension Array: Interpolatable where Element: Interpolatable {
     static func linear(_ f0: [Element], _ f1: [Element],
                        t: Double) -> [Element] {

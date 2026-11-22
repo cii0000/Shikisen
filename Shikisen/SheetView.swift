@@ -50,7 +50,7 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     }
     var isHiddenSelected = false {
         didSet {
-            guard isHiddenSelected != oldValue else { return }
+            guard isSelected, isHiddenSelected != oldValue else { return }
             updateColor()
         }
     }
@@ -164,19 +164,22 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     }
     var isHiddenSelected = false {
         didSet {
-            guard isHiddenSelected != oldValue else { return }
+            guard isSelected, isHiddenSelected != oldValue else { return }
             updateColor()
         }
     }
     func updateColor() {
         node.fillType = .color(isSelected && !isHiddenSelected ? .selected + model.uuColor.value :  model.uuColor.value)
-        
-        bloomNode = model.bloomNode
+        if !isSelected {
+            bloomNode = model.bloomNode
+        }
     }
     func updatePath() {
         node.path = model.path
         
-        bloomNode = model.bloomNode
+        if !isSelected {
+            bloomNode = model.bloomNode
+        }
     }
     var uuColor: UUColor {
         get { model.uuColor }
@@ -4712,6 +4715,7 @@ final class SheetView: View, @unchecked Sendable {
             for pi in colorValue.planeIs {
                 planesView.elementViews[pi].updateColor()
             }
+            keyframeView.updateBlooms()
         } else if !colorValue.keysPlaneIs.isEmpty {
             var keyframes = model.animation.keyframes
             if colorValue.animationColors.count == colorValue.keysPlaneIs.count {
@@ -4735,6 +4739,7 @@ final class SheetView: View, @unchecked Sendable {
                     animationView.elementViews[v.index].planesView.elementViews[i].updateColor()
                 }
             }
+            keyframeView.updateBlooms()
         }
         
         if !colorValue.lineIs.isEmpty {
@@ -4746,6 +4751,7 @@ final class SheetView: View, @unchecked Sendable {
             for li in colorValue.lineIs {
                 linesView.elementViews[li].updateColor()
             }
+            keyframeView.updateBlooms()
         } else if !colorValue.keysLineIs.isEmpty {
             var keyframes = model.animation.keyframes
             if colorValue.animationColors.count == colorValue.keysLineIs.count {
@@ -4769,6 +4775,7 @@ final class SheetView: View, @unchecked Sendable {
                     animationView.elementViews[v.index].linesView.elementViews[i].updateColor()
                 }
             }
+            keyframeView.updateBlooms()
         }
         
         if colorValue.isBackground {

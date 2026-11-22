@@ -59,6 +59,20 @@ final class AdjustOpacityAction: DragEventAction {
         action.updateNode()
     }
 }
+final class AdjustBloomAction: DragEventAction {
+    let action: ChangeColorAction
+    
+    init(_ rootAction: RootAction) {
+        action = ChangeColorAction(rootAction)
+    }
+    
+    func flow(with event: DragEvent) {
+        action.changeBloom(with: event)
+    }
+    func updateNode() {
+        action.updateNode()
+    }
+}
 final class ChangeColorAction: Action {
     let rootAction: RootAction, rootView: RootView
     let isEditingSheet: Bool
@@ -1609,6 +1623,70 @@ final class ChangeColorAction: Action {
             }
             
             editingLightness = opacity
+        case .ended:
+            capture()
+            rootView.showSelected()
+            colorOwners.forEach { $0.showSelected() }
+            colorOwners = []
+            isEditingLightness = false
+            lightnessNode.removeFromParent()
+            tintBorderNode.removeFromParent()
+            tintNode.removeFromParent()
+            
+            rootView.cursor = rootView.defaultCursor
+        }
+    }
+    
+    func changeBloom(with event: DragEvent) {
+        guard isEditingSheet else {
+            rootAction.keepOut(with: event)
+            return
+        }
+        
+        let sp = event.screenPoint
+        let p = rootView.convertScreenToWorld(sp)
+        switch event.phase {
+        case .began:
+            rootView.cursor = .arrow
+            rootAction.closeLookingUpAndStop(at: p)
+            
+            isEditableOpacity = true
+            updateNode()
+            updateOwners(with: event)
+            fsp = sp
+            lightnessNode.lineType = .gradient(opacityGradientWith(color: beganMainUUColor.value))
+            lightnessNode.path = Path([Pathline(opacityPointsWith())])
+            oldEditingLightness = (beganMainUUColor.value.bloom?.radius ?? 0)
+                .clipped(min: 0, max: Bloom.maxRadius, newMin: 0, newMax: 1)
+                .squareRoot()
+            editingLightness = oldEditingLightness
+            beganLightnessPosition = p
+            editingMainUUColor = beganMainUUColor
+            isEditingLightness = true
+        case .changed:
+            let lightnessP = lightnessNode.convertFromWorld(p)
+            let t = (lightnessP.y / maxLightnessHeight).clipped(min: 0, max: 1)
+            let radius = Double.linear(0, Bloom.maxRadius, t: t * t)
+            
+            var uuColor = beganMainUUColor
+            uuColor.value.bloom = radius == 0 ? nil : Bloom(radius: radius)
+            
+            editingMainUUColor = uuColor
+            
+            let dRadius = radius - (beganMainUUColor.value.bloom?.radius ?? 0)
+            colorOwners.forEach {
+                if $0.oldUUColor == beganMainUUColor {
+                    $0.uuColor = uuColor
+                } else {
+                    var nUUColor = $0.oldUUColor
+                    let nRadius = ($0.oldUUColor.value.bloom?.radius ?? 0) + dRadius
+                        .clipped(min: 0, max: Bloom.maxRadius)
+                    nUUColor.value.bloom = nRadius == 0 ? nil : .init(radius: nRadius)
+                    $0.uuColor = nUUColor
+                }
+            }
+            
+            editingLightness = t
         case .ended:
             capture()
             rootView.showSelected()

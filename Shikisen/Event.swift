@@ -367,6 +367,7 @@ extension Gesture {
     static let adjustBrightness = Self(modifier: [.option], .drag)
     static let adjustTint = Self(modifier: [.shift, .option], .drag)
     static let adjustOpacity = Self(modifier: [.command, .option], .drag)
+    static let adjustBloom = Self(modifier: [.control, .command, .option], .drag)
     
     static let move = Self(modifier: [.control], .drag)
     static let warp = Self(modifier: [.shift, .control], .drag)
@@ -431,7 +432,6 @@ extension Gesture {
     
     static let addTime = Self(modifier: [.command], .no1)
     static let addScore = Self(modifier: [.command], .no2)
-    static let addBloom = Self(modifier: [.command], .no3)
     
     static let changeABC = Self(.abc)
     static let changeAIU = Self(.aiu)

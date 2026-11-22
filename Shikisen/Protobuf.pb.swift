@@ -457,6 +457,18 @@ nonisolated struct PBRGBA: Sendable {
   init() {}
 }
 
+nonisolated struct PBBloom: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var radius: Double = 0
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
 nonisolated struct PBColor: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -482,12 +494,22 @@ nonisolated struct PBColor: Sendable {
 
   var colorSpace: PBColorSpace = .sRgb
 
+  var bloom: PBBloom {
+    get {_bloom ?? PBBloom()}
+    set {_bloom = newValue}
+  }
+  /// Returns true if `bloom` has been explicitly set.
+  var hasBloom: Bool {self._bloom != nil}
+  /// Clears the value of `bloom`. Subsequent reads from it will return its default value.
+  mutating func clearBloom() {self._bloom = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
   fileprivate var _lcha: PBLCHA? = nil
   fileprivate var _rgba: PBRGBA? = nil
+  fileprivate var _bloom: PBBloom? = nil
 }
 
 nonisolated struct PBUUID: Sendable {
@@ -668,27 +690,6 @@ nonisolated struct PBTopolygon: Sendable {
   fileprivate var _polygon: PBPolygon? = nil
 }
 
-nonisolated struct PBBloom: Sendable {
-  // SwiftProtobuf.Message conformance is added in an extension below. See the
-  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
-  // methods supported on all messages.
-
-  var polygon: PBPolygon {
-    get {_polygon ?? PBPolygon()}
-    set {_polygon = newValue}
-  }
-  /// Returns true if `polygon` has been explicitly set.
-  var hasPolygon: Bool {self._polygon != nil}
-  /// Clears the value of `polygon`. Subsequent reads from it will return its default value.
-  mutating func clearPolygon() {self._polygon = nil}
-
-  var unknownFields = SwiftProtobuf.UnknownStorage()
-
-  init() {}
-
-  fileprivate var _polygon: PBPolygon? = nil
-}
-
 nonisolated struct PBPlane: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -720,15 +721,6 @@ nonisolated struct PBPlane: @unchecked Sendable {
   var hasUuColor: Bool {_storage._uuColor != nil}
   /// Clears the value of `uuColor`. Subsequent reads from it will return its default value.
   mutating func clearUuColor() {_uniqueStorage()._uuColor = nil}
-
-  var bloom: PBBloom {
-    get {_storage._bloom ?? PBBloom()}
-    set {_uniqueStorage()._bloom = newValue}
-  }
-  /// Returns true if `bloom` has been explicitly set.
-  var hasBloom: Bool {_storage._bloom != nil}
-  /// Clears the value of `bloom`. Subsequent reads from it will return its default value.
-  mutating func clearBloom() {_uniqueStorage()._bloom = nil}
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4103,9 +4095,39 @@ nonisolated extension PBRGBA: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
   }
 }
 
+nonisolated extension PBBloom: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = "PBBloom"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}radius\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularDoubleField(value: &self.radius) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.radius.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.radius, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: PBBloom, rhs: PBBloom) -> Bool {
+    if lhs.radius != rhs.radius {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension PBColor: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBColor"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}lcha\0\u{1}rgba\0\u{1}colorSpace\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}lcha\0\u{1}rgba\0\u{1}colorSpace\0\u{1}bloom\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4116,6 +4138,7 @@ nonisolated extension PBColor: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       case 1: try { try decoder.decodeSingularMessageField(value: &self._lcha) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._rgba) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.colorSpace) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._bloom) }()
       default: break
       }
     }
@@ -4135,6 +4158,9 @@ nonisolated extension PBColor: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if self.colorSpace != .sRgb {
       try visitor.visitSingularEnumField(value: self.colorSpace, fieldNumber: 3)
     }
+    try { if let v = self._bloom {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4142,6 +4168,7 @@ nonisolated extension PBColor: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if lhs._lcha != rhs._lcha {return false}
     if lhs._rgba != rhs._rgba {return false}
     if lhs.colorSpace != rhs.colorSpace {return false}
+    if lhs._bloom != rhs._bloom {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4465,49 +4492,14 @@ nonisolated extension PBTopolygon: SwiftProtobuf.Message, SwiftProtobuf._Message
   }
 }
 
-nonisolated extension PBBloom: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  static let protoMessageName: String = "PBBloom"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}polygon\0")
-
-  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularMessageField(value: &self._polygon) }()
-      default: break
-      }
-    }
-  }
-
-  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    try { if let v = self._polygon {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
-    } }()
-    try unknownFields.traverse(visitor: &visitor)
-  }
-
-  static func ==(lhs: PBBloom, rhs: PBBloom) -> Bool {
-    if lhs._polygon != rhs._polygon {return false}
-    if lhs.unknownFields != rhs.unknownFields {return false}
-    return true
-  }
-}
-
 nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBPlane"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{2}uuColor\0\u{1}polygon\0\u{1}topolygon\0\u{1}bloom\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{2}uuColor\0\u{1}polygon\0\u{1}topolygon\0")
 
   fileprivate class _StorageClass {
     var _topolygon: PBTopolygon? = nil
     var _polygon: PBPolygon? = nil
     var _uuColor: PBUUColor? = nil
-    var _bloom: PBBloom? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -4521,7 +4513,6 @@ nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       _topolygon = source._topolygon
       _polygon = source._polygon
       _uuColor = source._uuColor
-      _bloom = source._bloom
     }
   }
 
@@ -4543,7 +4534,6 @@ nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         case 2: try { try decoder.decodeSingularMessageField(value: &_storage._uuColor) }()
         case 3: try { try decoder.decodeSingularMessageField(value: &_storage._polygon) }()
         case 4: try { try decoder.decodeSingularMessageField(value: &_storage._topolygon) }()
-        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._bloom) }()
         default: break
         }
       }
@@ -4565,9 +4555,6 @@ nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       try { if let v = _storage._topolygon {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
       } }()
-      try { if let v = _storage._bloom {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4580,7 +4567,6 @@ nonisolated extension PBPlane: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         if _storage._topolygon != rhs_storage._topolygon {return false}
         if _storage._polygon != rhs_storage._polygon {return false}
         if _storage._uuColor != rhs_storage._uuColor {return false}
-        if _storage._bloom != rhs_storage._bloom {return false}
         return true
       }
       if !storagesAreEqual {return false}

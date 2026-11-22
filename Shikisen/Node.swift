@@ -405,6 +405,7 @@ final class Node: @unchecked Sendable {
         }
     }
     
+    var isBloomParentChain = false
     var isRenderSmoothChildren = false
     var isClippingChildrenLines = false
     var isEnabledCloneChildren = true
@@ -1243,5 +1244,126 @@ extension Node: Equatable {
 extension Node: Hashable {
     func hash(into hasher: inout Hasher) {
         hasher.combine(ObjectIdentifier(self))
+    }
+}
+
+struct CPUNode {
+    var children = [Self]()
+    var isHidden = false
+    var pose = Pose() {
+        didSet {
+            localTransform = pose.transform
+            isIdentityFromLocal = localTransform.isIdentity
+        }
+    }
+    private(set) var localTransform = Transform.identity
+    private(set) var isIdentityFromLocal = true
+    
+    enum FillType: Equatable {
+        case color(Color)
+        case gradient([Color])
+        case image(Image)
+    }
+    
+    var path = Path()
+    var lineWidth = 0.0
+    var lineType: Node.LineType?
+    var fillType: FillType?
+    var isRenderSmoothChildren = false
+    var isClippingChildrenLines = false
+    var blendType: Node.BlendType
+    
+    init(children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
+         path: Path = Path(),
+         lineWidth: Double = 0.0, lineType: Node.LineType? = nil, fillType: FillType? = nil,
+         isRenderSmoothChildren: Bool = false, isClippingChildrenLines: Bool = false,
+         blendType: Node.BlendType = .normal) {
+        
+        self.children = children
+        self.isHidden = isHidden
+        self.pose = pose
+        let localTransform = pose.transform
+        self.localTransform = localTransform
+        self.isIdentityFromLocal = localTransform.isIdentity
+        self.path = path
+        self.lineWidth = lineWidth
+        self.lineType = lineType
+        self.fillType = fillType
+        self.isRenderSmoothChildren = isRenderSmoothChildren
+        self.isClippingChildrenLines = isClippingChildrenLines
+        self.blendType = blendType
+    }
+    init(children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
+         localTransform: Transform = .identity, isIdentityFromLocal: Bool = true,
+         path: Path = Path(),
+         lineWidth: Double = 0.0, lineType: Node.LineType? = nil, fillType: FillType? = nil,
+         isRenderSmoothChildren: Bool = false,isClippingChildrenLines: Bool = false,
+         blendType: Node.BlendType = .normal) {
+        
+        self.children = children
+        self.isHidden = isHidden
+        self.pose = pose
+        self.localTransform = localTransform
+        self.isIdentityFromLocal = isIdentityFromLocal
+        self.path = path
+        self.lineWidth = lineWidth
+        self.lineType = lineType
+        self.fillType = fillType
+        self.isRenderSmoothChildren = isRenderSmoothChildren
+        self.isClippingChildrenLines = isClippingChildrenLines
+        self.blendType = blendType
+    }
+}
+extension CPUNode.FillType {
+    var gpu: Node.FillType? {
+        switch self {
+        case .color(let color): .color(color)
+        case .gradient(let array): .gradient(array)
+        case .image(let image):
+            if let texture = try? Texture(image: image) {
+                .texture(texture)
+            } else {
+                nil
+            }
+        }
+    }
+}
+extension Node.FillType {
+    var cpu: CPUNode.FillType? {
+        switch self {
+        case .color(let color): .color(color)
+        case .gradient(let array): .gradient(array)
+        case .texture(let texture):
+            if let image = texture.image {
+                .image(image)
+            } else {
+                nil
+            }
+        }
+    }
+}
+extension Node {
+    var cpu: CPUNode {
+        .init(children: children.map { $0.cpu }, isHidden: isHidden, pose: pose,
+              localTransform: localTransform, isIdentityFromLocal: isIdentityFromLocal,
+              path: path, lineWidth: lineWidth, lineType: lineType, fillType: fillType?.cpu,
+              isRenderSmoothChildren: isRenderSmoothChildren,
+              isClippingChildrenLines: isClippingChildrenLines,
+              blendType: blendType)
+    }
+}
+extension CPUNode {
+    var gpu: Node {
+        .init(children: children.map { $0.gpu }, isHidden: isHidden,
+              isRenderSmoothChildren: isRenderSmoothChildren,
+              isClippingChildrenLines: isClippingChildrenLines,
+              pose: pose, path: path,
+              lineWidth: lineWidth, lineType: lineType,
+              fillType: fillType?.gpu, blendType: blendType)
+    }
+}
+extension CPUNode {
+    var bounds: Rect? {
+        path.bounds
     }
 }
