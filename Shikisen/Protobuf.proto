@@ -82,6 +82,7 @@ message PBRGBA {
 }
 message PBBloom {
     double radius = 1;
+    double interference = 2;
 }
 message PBColor {
     PBLCHA lcha = 1;

@@ -460,14 +460,22 @@ struct Bloom: Hashable {
     static let maxRadius = 200.0
     
     var radius = 0.0
+    var interference = 1.0
+}
+extension Bloom {
+    var isEmpty: Bool {
+        radius == 0
+    }
 }
 extension Bloom: Protobuf {
     init(_ pb: PBBloom) throws {
         radius = (try? pb.radius.notNaN())?.clipped(min: 0, max: Self.maxRadius) ?? 0
+        interference = (try? pb.interference.notNaN())?.clipped(min: 0, max: 1) ?? 1
     }
     var pb: PBBloom {
         .with {
             $0.radius = radius
+            $0.interference = interference
         }
     }
 }
@@ -691,13 +699,13 @@ extension RGBA: Interpolatable {
 }
 extension RGBA {
     init(rainbowT: Double) {
-        self = LinearInterpolation(keys: [.init(RGBA(0.05, 0, 0.1, 1), t: 0),
-                                          .init(RGBA(0, 0, 0.8, 1), t: 0.15),
-                                          .init(RGBA(0, 0.6, 0.8, 1), t: 0.3),
-                                          .init(RGBA(0, 0.9, 0.2, 1), t: 0.45),
-                                          .init(RGBA(1, 0.95, 0, 1), t: 0.65),
-                                          .init(RGBA(0.9, 0.2, 0, 1), t: 0.85),
-                                          .init(RGBA(0.4, 0, 0, 1), t: 1)])
+        self = LinearInterpolation(keys: [.init(RGBA(0.05, 0.00, 0.20, 1), t: 0.00),
+                                          .init(RGBA(0.00, 0.00, 0.80, 1), t: 0.20),
+                                          .init(RGBA(0.00, 0.60, 0.80, 1), t: 0.30),
+                                          .init(RGBA(0.00, 0.90, 0.20, 1), t: 0.40),
+                                          .init(RGBA(1.00, 0.95, 0.00, 1), t: 0.60),
+                                          .init(RGBA(0.95, 0.20, 0.00, 1), t: 0.85),
+                                          .init(RGBA(0.40, 0.00, 0.00, 1), t: 1.00)])
         .value(atT: rainbowT)
     }
 }

@@ -90,7 +90,7 @@ extension DispatchSource {
 
 extension Task where Success == Void, Failure == any Error {
     static func timer(interval: Duration, isEnabledNow: Bool = false,
-                      operation: sending @escaping @isolated(any) (Duration) async -> Success) -> Self {
+                      operation: sending @escaping @isolated(any) (Duration) async throws -> Success) -> Self {
         precondition(interval > .zero)
         return Self(priority: .high) {
             let clock = ContinuousClock()
@@ -102,7 +102,7 @@ extension Task where Success == Void, Failure == any Error {
                     try await clock.sleep(until: nextTime)
                 }
                 guard !Task<Never, Never>.isCancelled else { break }
-                await operation(allDur)
+                try await operation(allDur)
                 guard !Task<Never, Never>.isCancelled else { break }
                 allDur += interval
                 nextTime = startTime + allDur

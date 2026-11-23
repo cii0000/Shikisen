@@ -2598,43 +2598,6 @@ final class SubMTKView: MTKView, MTKViewDelegate, @preconcurrency NSServicesMenu
         rootAction.textAction.moveDown()
     }
 }
-extension SubMTKView {
-    override func draw(_ dirtyRect: NSRect) {
-        autoreleasepool { self.render() }
-    }
-    func render() {
-        guard let commandBuffer
-                = Renderer.shared.commandQueue.makeCommandBuffer() else { return }
-        
-        rootView.node.updateAllDatas()
-        
-        guard let renderPassDescriptor = currentRenderPassDescriptor,
-              let drawable = currentDrawable else {
-            commandBuffer.commit()
-            return
-        }
-        renderPassDescriptor.colorAttachments[0].texture = multisampleColorTexture
-        renderPassDescriptor.colorAttachments[0].resolveTexture = drawable.texture
-        renderPassDescriptor.stencilAttachment.texture = depthStencilTexture
-        
-        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDescriptor) {
-            let ctx = Context(encoder, renderstate)
-            let wtvTransform = rootView.worldToViewportTransform
-            let wtsScale = rootView.worldToScreenScale
-            rootView.node.draw(with: wtvTransform, scale: wtsScale, in: ctx)
-            
-            if !hudView.node.children.isEmpty {
-                hudView.node.draw(with: rootView.screenToViewportTransform, scale: 1, in: ctx)
-            }
-            
-            ctx.encoder.endEncoding()
-        }
-        
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
-    }
-}
-extension SubMTKView: @preconcurrency NodeOwner {}
 
 extension Node {
     @MainActor func moveCursor(to sp: Point) {

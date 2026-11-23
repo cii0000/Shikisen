@@ -1410,7 +1410,8 @@ extension Sheet {
             []
         }
         
-        let bloomNodes = picture.planes.compactMap { $0.bloomCPUNode }
+        let bloomNodes = picture.lines.compactMap { $0.bloomCPUNode }
+        + picture.planes.compactMap { $0.bloomCPUNode }
         
         let lineNodes = picture.lines.map { $0.cpuNode }
         let textNodes = texts.map { $0.cpuNode }
@@ -1693,7 +1694,7 @@ extension PlaneValue: Protobuf {
     }
 }
 
-struct ColorValue: Hashable {
+struct ColorValue: Sendable, Hashable {
     var uuColor: UUColor
     var planeIs = [Int](), lineIs = [Int](), isBackground = false
     var keysPlaneIs = [IndexValue<[Int]>]()

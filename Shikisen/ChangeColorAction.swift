@@ -82,6 +82,9 @@ final class ChangeColorAction: Action {
         rootView = rootAction.rootView
         isEditingSheet = rootView.isEditingSheet
     }
+    deinit {
+        bloomTimer?.cancel()
+    }
     
     var colorOwners = [SheetColorOwner]()
     var fsp = Point()
@@ -1383,7 +1386,6 @@ final class ChangeColorAction: Action {
             capture()
             rootView.showSelected()
             colorOwners.forEach { $0.showSelected() }
-            colorOwners = []
             isEditingLightness = false
             lightnessNode.removeFromParent()
             tintBorderNode.removeFromParent()
@@ -1391,6 +1393,8 @@ final class ChangeColorAction: Action {
             
             rootView.cursor = rootView.defaultCursor
         }
+        
+        updateBloom(event)
     }
     
     let tintR = 100.0, maxTint = 128.0, tintPadding = 5.0
@@ -1546,7 +1550,6 @@ final class ChangeColorAction: Action {
             capture()
             rootView.showSelected()
             colorOwners.forEach { $0.showSelected() }
-            colorOwners = []
             isEditingTint = false
             lightnessNode.removeFromParent()
             tintNode.removeFromParent()
@@ -1554,6 +1557,8 @@ final class ChangeColorAction: Action {
             
             rootView.cursor = rootView.defaultCursor
         }
+        
+        updateBloom(event)
     }
     
     func changeOpacity(with event: DragEvent) {
@@ -1627,7 +1632,6 @@ final class ChangeColorAction: Action {
             capture()
             rootView.showSelected()
             colorOwners.forEach { $0.showSelected() }
-            colorOwners = []
             isEditingLightness = false
             lightnessNode.removeFromParent()
             tintBorderNode.removeFromParent()
@@ -1635,6 +1639,8 @@ final class ChangeColorAction: Action {
             
             rootView.cursor = rootView.defaultCursor
         }
+        
+        updateBloom(event)
     }
     
     func changeBloom(with event: DragEvent) {
@@ -1661,19 +1667,28 @@ final class ChangeColorAction: Action {
                 .squareRoot()
             editingLightness = oldEditingLightness
             beganLightnessPosition = p
+            - (beganMainUUColor.value.bloom?.interference == 1 ?
+                .init() :
+                Point((beganMainUUColor.value.bloom?.interference ?? 1)
+                    .clipped(min: 1, max: 0,
+                             newMin: 10, newMax: 40) * rootView.screenToWorldScale, 0))
             editingMainUUColor = beganMainUUColor
             isEditingLightness = true
         case .changed:
             let lightnessP = lightnessNode.convertFromWorld(p)
+            let xt = lightnessP.x.clipped(min: 10, max: 40, newMin: 1, newMax: 0)
             let t = (lightnessP.y / maxLightnessHeight).clipped(min: 0, max: 1)
             let radius = Double.linear(0, Bloom.maxRadius, t: t * t)
+            let interference = xt
             
             var uuColor = beganMainUUColor
-            uuColor.value.bloom = radius == 0 ? nil : Bloom(radius: radius)
+            uuColor.value.bloom = radius == 0 && interference == 1 ?
+            nil : Bloom(radius: radius, interference: interference)
             
             editingMainUUColor = uuColor
             
             let dRadius = radius - (beganMainUUColor.value.bloom?.radius ?? 0)
+            let dInterference = interference - (beganMainUUColor.value.bloom?.interference ?? 1)
             colorOwners.forEach {
                 if $0.oldUUColor == beganMainUUColor {
                     $0.uuColor = uuColor
@@ -1681,23 +1696,50 @@ final class ChangeColorAction: Action {
                     var nUUColor = $0.oldUUColor
                     let nRadius = ($0.oldUUColor.value.bloom?.radius ?? 0) + dRadius
                         .clipped(min: 0, max: Bloom.maxRadius)
-                    nUUColor.value.bloom = nRadius == 0 ? nil : .init(radius: nRadius)
+                    let nInterference = ($0.oldUUColor.value.bloom?.interference ?? 1) + dInterference
+                        .clipped(min: 0, max: 1)
+                    nUUColor.value.bloom = nRadius == 0 && nInterference == 1 ? nil : .init(radius: nRadius, interference: nInterference)
                     $0.uuColor = nUUColor
                 }
             }
+            
+            colorPointNode.fillType = .color(interference == 1 ? .content : .background)
             
             editingLightness = t
         case .ended:
             capture()
             rootView.showSelected()
             colorOwners.forEach { $0.showSelected() }
-            colorOwners = []
             isEditingLightness = false
             lightnessNode.removeFromParent()
             tintBorderNode.removeFromParent()
             tintNode.removeFromParent()
             
             rootView.cursor = rootView.defaultCursor
+        }
+        
+        updateBloom(event)
+    }
+    
+    private var bloomTimer: Task<(), any Error>?
+    func updateBloom(_ event: DragEvent) {
+        switch event.phase {
+        case .began:
+            bloomTimer = Task.timer(interval: .seconds(1 / 60.0)) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    for colorOnwer in self.colorOwners {
+                        if Task.isCancelled { return }
+                        colorOnwer.update(isUpdateBloom: true,
+                                          isUpdateBoolmCurrentOnly: true)
+                    }
+                }
+            }
+        case .changed: break
+        case .ended:
+            bloomTimer?.cancel()
+            colorOwners.forEach { $0.update(isUpdateBloom: true,
+                                            isUpdateBoolmCurrentOnly: false) }
         }
     }
 }

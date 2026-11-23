@@ -464,6 +464,8 @@ nonisolated struct PBBloom: Sendable {
 
   var radius: Double = 0
 
+  var interference: Double = 0
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
@@ -4097,7 +4099,7 @@ nonisolated extension PBRGBA: SwiftProtobuf.Message, SwiftProtobuf._MessageImple
 
 nonisolated extension PBBloom: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBBloom"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}radius\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}radius\0\u{1}interference\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4106,6 +4108,7 @@ nonisolated extension PBBloom: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularDoubleField(value: &self.radius) }()
+      case 2: try { try decoder.decodeSingularDoubleField(value: &self.interference) }()
       default: break
       }
     }
@@ -4115,11 +4118,15 @@ nonisolated extension PBBloom: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     if self.radius.bitPattern != 0 {
       try visitor.visitSingularDoubleField(value: self.radius, fieldNumber: 1)
     }
+    if self.interference.bitPattern != 0 {
+      try visitor.visitSingularDoubleField(value: self.interference, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: PBBloom, rhs: PBBloom) -> Bool {
     if lhs.radius != rhs.radius {return false}
+    if lhs.interference != rhs.interference {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -84,19 +84,6 @@ extension Plane {
     var pointCentroid: Point? {
         topolygon.pointCentroid
     }
-    
-    var bloomNode: Node? {
-        guard let bloom = uuColor.value.bloom,
-              let (image, b) = bloom.image(path: path, color: uuColor.value, .sRGBLinear),
-              let texture = try? Texture(image: image) else { return nil }
-        return .init(path: Path(b), fillType: .texture(texture), blendType: .add)
-    }
-    var bloomCPUNode: CPUNode? {
-        guard let bloom = uuColor.value.bloom,
-              let (image, b) = bloom.image(path: path, color: uuColor.value,
-                                           .sRGBLinear) else { return nil }
-        return .init(path: Path(b), fillType: .image(image), blendType: .add)
-    }
 }
 extension Array where Element == Plane {
     var bounds: Rect? {
