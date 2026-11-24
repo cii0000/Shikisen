@@ -1281,9 +1281,9 @@ extension MTLTexture {
             throw Texture.TextureError()
         }
         
-        let bitmapInfo = pixelFormat == .bgra8Unorm && pixelFormat == .bgra8Unorm_srgb ?
-        CGBitmapInfo(alpha: .premultipliedFirst, byteOrder: .order32Little) :
-        CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Little)
+        let bitmapInfo = pixelFormat == .bgra8Unorm || pixelFormat == .bgra8Unorm_srgb ?
+        CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Little) :
+        CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Big)
         guard let cgImage = CGImage(width: nw, height: nh,
                                     bitsPerComponent: 8, bitsPerPixel: 8 * 4,
                                     bytesPerRow: bytesPerRow,
@@ -1442,12 +1442,13 @@ struct Image {
 }
 extension Image {
     enum FileType: FileTypeProtocol, CaseIterable {
-        case png, jpeg, tiff, gif, pngs
+        case png, jpeg, tiff, heic, gif, pngs
         var name: String {
             switch self {
             case .png: "PNG"
             case .jpeg: "JPEG"
             case .tiff: "TIFF"
+            case .heic: "HEIC"
             case .gif: "GIF"
             case .pngs: "PNGs".localized
             }
@@ -1457,6 +1458,7 @@ extension Image {
             case .png: UTType(.png)
             case .jpeg: UTType(.jpeg)
             case .tiff: UTType(.tiff)
+            case .heic: UTType(.heic)
             case .gif: UTType(.gif)
             case .pngs: UTType(exportedAs: "\(System.id).shikisenpngs")
             }
@@ -1549,16 +1551,16 @@ extension Image: Protobuf {
     }
 }
 extension Image {
-    init?(pixels: [Float], width: Int, height: Int, space: ColorSpace) {
+    init?(pixels: [Float], width: Int, height: Int, space: ColorSpace, isOpaque: Bool) {
         guard let cgSpace = space.cg,
               let cg = CGImage.with(pixels: pixels, width: width, height: height,
-                                    space: cgSpace) else { return nil }
+                                    space: cgSpace, isOpaque: isOpaque) else { return nil }
         self.cg = cg
     }
 }
 extension CGImage {
     static func with(pixels: [Float], width: Int, height: Int,
-                     space: CGColorSpace) -> CGImage? {
+                     space: CGColorSpace, isOpaque: Bool) -> CGImage? {
         let count = space.numberOfComponents == 3 ? 4 : 1
         precondition(width * height * count == pixels.count)
         let data = pixels.withUnsafeBufferPointer { Data(buffer: $0) }
@@ -1567,7 +1569,8 @@ extension CGImage {
                      bitsPerComponent: 32, bitsPerPixel: 32 * count,
                      bytesPerRow: width * count * MemoryLayout<Float>.size,
                      space: space,
-                     bitmapInfo: .init(alpha: count == 1 ? .none : .premultipliedLast,
+                     bitmapInfo: .init(alpha: count == 1 ?
+                        .none : (isOpaque ? .noneSkipLast : .premultipliedLast),
                                        component: .float,
                                        byteOrder: .order32Little),
                      provider: provider,
@@ -1700,9 +1703,10 @@ extension Bloom {
             let nb = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
                                            newMax: rRGBA.b) * rgba.b
             let na = Float(a) * rgba.a
-            let nRGBA = RGBA.linear(.init(rgba.r, rgba.g, rgba.b, na),
-                                    .init(nr, ng, nb, na), t: interference)
-            colors.append(.with(rgba: nRGBA, colorSpace: .sRGBLinearColorSpace))
+            let nRGBA = RGBA.linear(.init(rgba.r, rgba.g, rgba.b, 1),
+                                    .init(nr, ng, nb, 1), t: interference)
+            let nnRGBA = RGBA(nRGBA.r * na, nRGBA.g * na, nRGBA.b * na, 1)
+            colors.append(.with(rgba: nnRGBA, colorSpace: .sRGBLinearColorSpace))
             locations.append(radius / maxRadius)
         }
         guard let gradient = CGGradient(colorsSpace: nil, colors: colors as CFArray,
@@ -1729,7 +1733,8 @@ extension Bloom {
             let radius = max(Double(ir), 0)
             let t = radius / maxRadius
             let a = Double.exp1to0(t, k: 5) * intensity
-            let nRGBA = RGBA(rgba.r, rgba.g, rgba.b, 0.01 * Float(a))
+            let na = 0.01 * Float(a) * rgba.a
+            let nRGBA = RGBA(rgba.r * na, rgba.g * na, rgba.b * na, 1)
             rColors.append(.with(rgba: nRGBA, colorSpace: .sRGBLinearColorSpace))
             rLocations.append(radius / maxRadius)
         }
@@ -1751,7 +1756,7 @@ extension Bloom {
                                     kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
                 let nOutput = output.map { $0.clipped(min: 0, max: 1) }
                 guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
-                                        space: colorSpace) else { return nil }
+                                        space: colorSpace, isOpaque: true) else { return nil }
                 return (image, b.outset(by: radius))
             } catch {
                 return nil
@@ -1795,8 +1800,8 @@ final class GraphFFTConvolve {
         let inputFFT = graph.realToHermiteanFFT(inputTensor, axes: [1, 2],
                                                 descriptor: forwardFFTDesc, name: nil)
         
-        let paddedKernel4 = {
-            var result = [Float](repeating: 0, count: 4 * fftWH)
+        let paddedKernel3 = {
+            var result = [Float](repeating: 0, count: 3 * fftWH)
             for y in 0 ..< kernelH {
                 for x in 0 ..< kernelW {
                     let dst = y * fftW + x
@@ -1804,16 +1809,15 @@ final class GraphFFTConvolve {
                     result[dst] = kernel4[src]
                     result[dst + fftWH] = kernel4[src + 1]
                     result[dst + 2 * fftWH] = kernel4[src + 2]
-                    result[dst + 3 * fftWH] = kernel4[src + 3]
                 }
             }
             return result
         } ()
-        guard let kernelBuffer = device.makeBuffer(paddedKernel4) else { throw FFTError() }
-        let shape4 = [4, fftH, fftW].map { NSNumber(value: $0) }
+        guard let kernelBuffer = device.makeBuffer(paddedKernel3) else { throw FFTError() }
+        let shape3 = [3, fftH, fftW].map { NSNumber(value: $0) }
         let kernelData = MPSGraphTensorData(kernelBuffer.mtl,
-                                            shape: shape4, dataType: .float32)
-        let kernelTensor = graph.placeholder(shape: shape4, dataType: .float32, name: nil)
+                                            shape: shape3, dataType: .float32)
+        let kernelTensor = graph.placeholder(shape: shape3, dataType: .float32, name: nil)
         let kernelFFT = graph.realToHermiteanFFT(kernelTensor, axes: [1, 2],
                                                  descriptor: forwardFFTDesc, name: nil)
         
@@ -1823,7 +1827,7 @@ final class GraphFFTConvolve {
         let result = graph.run(feeds: [inputTensor: inputData, kernelTensor: kernelData],
                                targetTensors: [outputTensor], targetOperations: nil)
         guard let ndarray = result[outputTensor]?.mpsndarray() else { throw FFTError() }
-        var fftOutput = [Float](repeating: 0, count: fftWH * 4)
+        var fftOutput = [Float](repeating: 0, count: fftWH * 3)
         fftOutput.withUnsafeMutableBytes { ndarray.readBytes($0.baseAddress!,
                                                              strideBytes: nil) }
         var output = [Float](repeating: 0, count: outputWH * 4)
@@ -1834,7 +1838,7 @@ final class GraphFFTConvolve {
                 output[dst] = fftOutput[src]
                 output[dst + 1] = fftOutput[src + fftWH]
                 output[dst + 2] = fftOutput[src + fftWH * 2]
-                output[dst + 3] = fftOutput[src + fftWH * 3]
+                output[dst + 3] = 1
             }
         }
         return (output, outputW, outputH)

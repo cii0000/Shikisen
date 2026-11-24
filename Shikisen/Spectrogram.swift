@@ -72,7 +72,7 @@ extension vDSP {
         case .normal:
             let nx = .init(repeating: 0, count: h.count) + x
             let fftCount = (nx.count + h.count - 1).nextPow2()
-            let fft = try! Fft(count: fftCount), ifft = try! Ifft(count: fftCount)
+            let fft = try! Shikisen.FFT(count: fftCount), ifft = try! IFFT(count: fftCount)
             let nnx = nx + .init(repeating: 0, count: fftCount - nx.count)
             let nh = h + .init(repeating: 0, count: fftCount - h.count)
             let xCompBox: CompBox = fft.mathTransform(nnx)
@@ -99,7 +99,7 @@ extension vDSP {
             return y
 //        case .overlap:
 //            let fftCount = vDSP.nextPow2(h.count)
-//            let fft = try! Fft(count: fftCount), ifft = try! Ifft(count: fftCount)
+//            let fft = try! FFT(count: fftCount), ifft = try! Ifft(count: fftCount)
 //            let h = h + .init(repeating: 0, count: fftCount - h.count)
 //            let fftH: CompBox = fft.transform(h)
         }
@@ -109,7 +109,7 @@ extension vDSP {
         case .normal:
             let nx = .init(repeating: 0, count: h.count) + x
             let fftCount = (nx.count + h.count - 1).nextPow2()
-            let fft = try! FloatFft(count: fftCount), ifft = try! FloatIfft(count: fftCount)
+            let fft = try! FloatFFT(count: fftCount), ifft = try! FloatIFFT(count: fftCount)
             let nnx = nx + .init(repeating: 0, count: fftCount - nx.count)
             let nh = h + .init(repeating: 0, count: fftCount - h.count)
             let xCompBox: FloatCompBox = fft.mathTransform(nnx)
@@ -136,7 +136,7 @@ extension vDSP {
             return y
 //        case .overlap:
 //            let fftCount = vDSP.nextPow2(h.count)
-//            let fft = try! Fft(count: fftCount), ifft = try! Ifft(count: fftCount)
+//            let fft = try! FFT(count: fftCount), ifft = try! Ifft(count: fftCount)
 //            let h = h + .init(repeating: 0, count: fftCount - h.count)
 //            let fftH: CompBox = fft.transform(h)
         }
@@ -242,20 +242,20 @@ struct FloatCompBox {
     }
 }
 
-struct FftFrame {
+struct FFTFrame {
     var dc = 0.0
     var amps = [Double]()
     var phases = [Double]()
 }
-struct FloatFftFrame {
+struct FloatFFTFrame {
     var dc: Float = 0.0
     var amps = [Float]()
     var phases = [Float]()
 }
 
 typealias VDFT = vDSP.DiscreteFourierTransform
-typealias FftComp = Complex<Double>
-struct Fft {
+typealias FFTComp = Complex<Double>
+struct FFT {
     private let vdft: VDFT<Double>, count: Int, rdCount: Double, ims: [Double]
     
     init(count: Int) throws {
@@ -269,7 +269,7 @@ struct Fft {
         self.rdCount = 1 / Double(count)
     }
     
-    func mathTransform(_ x: [Double]) -> [FftComp] {
+    func mathTransform(_ x: [Double]) -> [FFTComp] {
         let v = vdft.transform(real: x, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
@@ -277,7 +277,7 @@ struct Fft {
         let v = vdft.transform(real: x, imaginary: ims)
         return .init(res: v.real, ims: v.imaginary)
     }
-    func transform(_ x: [Double]) -> [FftComp] {
+    func transform(_ x: [Double]) -> [FFTComp] {
         var v = vdft.transform(real: x, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -296,22 +296,22 @@ struct Fft {
         return .init(res: v.real, ims: v.imaginary)
     }
     
-    func mathTransform(res: [Double], ims: [Double]) -> [FftComp] {
+    func mathTransform(res: [Double], ims: [Double]) -> [FFTComp] {
         let v = vdft.transform(real: res, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(res: [Double], ims: [Double]) -> [FftComp] {
+    func transform(res: [Double], ims: [Double]) -> [FFTComp] {
         var v = vdft.transform(real: res, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
     
-    func mathTransform(_ x: [FftComp]) -> [FftComp] {
+    func mathTransform(_ x: [FFTComp]) -> [FFTComp] {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(_ x: [FftComp]) -> [FftComp] {
+    func transform(_ x: [FFTComp]) -> [FFTComp] {
         var v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -319,29 +319,29 @@ struct Fft {
     }
     
     func dcAndAmps(_ x: [Double]) -> (dc: Double, amps: [Double]) {
-        let vs: [FftComp] = transform(x), ni = x.count / 2
+        let vs: [FFTComp] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
-    func dcAndAmps(_ x: [FftComp]) -> (dc: Double, amps: [Double]) {
-        let vs: [FftComp] = transform(x), ni = x.count / 2
+    func dcAndAmps(_ x: [FFTComp]) -> (dc: Double, amps: [Double]) {
+        let vs: [FFTComp] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
     
-    func frame(_ x: [Double]) -> FftFrame {
-        let vs: [FftComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [Double]) -> FFTFrame {
+        let vs: [FFTComp] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
     }
-    func frame(_ x: [FftComp]) -> FftFrame {
-        let vs: [FftComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [FFTComp]) -> FFTFrame {
+        let vs: [FFTComp] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
     }
 }
-typealias FloatFftComp = Complex<Float>
-struct FloatFft {
+typealias FloatFFTComp = Complex<Float>
+struct FloatFFT {
     private let vdft: VDFT<Float>, count: Int, rdCount: Float, ims: [Float]
     
     init(count: Int) throws {
@@ -355,7 +355,7 @@ struct FloatFft {
         self.rdCount = 1 / .init(count)
     }
     
-    func mathTransform(_ x: [Float]) -> [FloatFftComp] {
+    func mathTransform(_ x: [Float]) -> [FloatFFTComp] {
         let v = vdft.transform(real: x, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
@@ -363,7 +363,7 @@ struct FloatFft {
         let v = vdft.transform(real: x, imaginary: ims)
         return .init(res: v.real, ims: v.imaginary)
     }
-    func transform(_ x: [Float]) -> [FloatFftComp] {
+    func transform(_ x: [Float]) -> [FloatFFTComp] {
         var v = vdft.transform(real: x, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -382,22 +382,22 @@ struct FloatFft {
         return .init(res: v.real, ims: v.imaginary)
     }
     
-    func mathTransform(res: [Float], ims: [Float]) -> [FloatFftComp] {
+    func mathTransform(res: [Float], ims: [Float]) -> [FloatFFTComp] {
         let v = vdft.transform(real: res, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(res: [Float], ims: [Float]) -> [FloatFftComp] {
+    func transform(res: [Float], ims: [Float]) -> [FloatFFTComp] {
         var v = vdft.transform(real: res, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
     
-    func mathTransform(_ x: [FloatFftComp]) -> [FloatFftComp] {
+    func mathTransform(_ x: [FloatFFTComp]) -> [FloatFFTComp] {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(_ x: [FloatFftComp]) -> [FloatFftComp] {
+    func transform(_ x: [FloatFFTComp]) -> [FloatFFTComp] {
         var v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -405,29 +405,29 @@ struct FloatFft {
     }
     
     func dcAndAmps(_ x: [Float]) -> (dc: Float, amps: [Float]) {
-        let vs: [FloatFftComp] = transform(x), ni = x.count / 2
+        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
-    func dcAndAmps(_ x: [FloatFftComp]) -> (dc: Float, amps: [Float]) {
-        let vs: [FloatFftComp] = transform(x), ni = x.count / 2
+    func dcAndAmps(_ x: [FloatFFTComp]) -> (dc: Float, amps: [Float]) {
+        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
     
-    func frame(_ x: [Float]) -> FloatFftFrame {
-        let vs: [FloatFftComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [Float]) -> FloatFFTFrame {
+        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
     }
-    func frame(_ x: [FloatFftComp]) -> FloatFftFrame {
-        let vs: [FloatFftComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [FloatFFTComp]) -> FloatFFTFrame {
+        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
     }
 }
 
-struct Ifft {
+struct IFFT {
     private let vdft: VDFT<Double>, count: Int
     
     init(count: Int) throws {
@@ -455,7 +455,7 @@ struct Ifft {
         }
         return resAndImsTransform(res: res, ims: ims)
     }
-    func compsTransform(_ frame: FftFrame) -> (res: [Double], ims: [Double]) {
+    func compsTransform(_ frame: FFTFrame) -> (res: [Double], ims: [Double]) {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return (v.res, v.ims)
     }
@@ -463,7 +463,7 @@ struct Ifft {
         let v = vdft.transform(real: res, imaginary: ims)
         return (v.real, v.imaginary)
     }
-    func resAndImsTransform(_ x: [FftComp]) -> (res: [Double], ims: [Double]) {
+    func resAndImsTransform(_ x: [FFTComp]) -> (res: [Double], ims: [Double]) {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return (v.real, v.imaginary)
     }
@@ -472,19 +472,19 @@ struct Ifft {
         return (v.real, v.imaginary)
     }
     
-    func compsTransform(dc: Double, amps: [Double], phases: [Double]) -> [FftComp] {
+    func compsTransform(dc: Double, amps: [Double], phases: [Double]) -> [FFTComp] {
         let v = resAndImsTransform(dc: dc, amps: amps, phases: phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ frame: FftFrame) -> [FftComp] {
+    func compsTransform(_ frame: FFTFrame) -> [FFTComp] {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(res: [Double], ims: [Double]) -> [FftComp] {
+    func compsTransform(res: [Double], ims: [Double]) -> [FFTComp] {
         let v = resAndImsTransform(res: res, ims: ims)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ x: [FftComp]) -> [FftComp] {
+    func compsTransform(_ x: [FFTComp]) -> [FFTComp] {
         let v = resAndImsTransform(x)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
@@ -492,7 +492,7 @@ struct Ifft {
     func resTransform(dc: Double, amps: [Double], phases: [Double]) -> [Double] {
         resAndImsTransform(dc: dc, amps: amps, phases: phases).res
     }
-    func resTransform(_ frame: FftFrame) -> [Double] {
+    func resTransform(_ frame: FFTFrame) -> [Double] {
         resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases).res
     }
     func mathResTransform(_ x: CompBox) -> [Double] {
@@ -502,11 +502,11 @@ struct Ifft {
     func resTransform(res: [Double], ims: [Double]) -> [Double] {
         resAndImsTransform(res: res, ims: ims).res
     }
-    func resTransform(_ x: [FftComp]) -> [Double] {
+    func resTransform(_ x: [FFTComp]) -> [Double] {
         resAndImsTransform(x).res
     }
 }
-struct FloatIfft {
+struct FloatIFFT {
     private let vdft: VDFT<Float>, count: Int
     
     init(count: Int) throws {
@@ -534,7 +534,7 @@ struct FloatIfft {
         }
         return resAndImsTransform(res: res, ims: ims)
     }
-    func compsTransform(_ frame: FloatFftFrame) -> (res: [Float], ims: [Float]) {
+    func compsTransform(_ frame: FloatFFTFrame) -> (res: [Float], ims: [Float]) {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return (v.res, v.ims)
     }
@@ -542,7 +542,7 @@ struct FloatIfft {
         let v = vdft.transform(real: res, imaginary: ims)
         return (v.real, v.imaginary)
     }
-    func resAndImsTransform(_ x: [FloatFftComp]) -> (res: [Float], ims: [Float]) {
+    func resAndImsTransform(_ x: [FloatFFTComp]) -> (res: [Float], ims: [Float]) {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return (v.real, v.imaginary)
     }
@@ -551,19 +551,19 @@ struct FloatIfft {
         return (v.real, v.imaginary)
     }
     
-    func compsTransform(dc: Float, amps: [Float], phases: [Float]) -> [FloatFftComp] {
+    func compsTransform(dc: Float, amps: [Float], phases: [Float]) -> [FloatFFTComp] {
         let v = resAndImsTransform(dc: dc, amps: amps, phases: phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ frame: FloatFftFrame) -> [FloatFftComp] {
+    func compsTransform(_ frame: FloatFFTFrame) -> [FloatFFTComp] {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(res: [Float], ims: [Float]) -> [FloatFftComp] {
+    func compsTransform(res: [Float], ims: [Float]) -> [FloatFFTComp] {
         let v = resAndImsTransform(res: res, ims: ims)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ x: [FloatFftComp]) -> [FloatFftComp] {
+    func compsTransform(_ x: [FloatFFTComp]) -> [FloatFFTComp] {
         let v = resAndImsTransform(x)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
@@ -571,7 +571,7 @@ struct FloatIfft {
     func resTransform(dc: Float, amps: [Float], phases: [Float]) -> [Float] {
         resAndImsTransform(dc: dc, amps: amps, phases: phases).res
     }
-    func resTransform(_ frame: FloatFftFrame) -> [Float] {
+    func resTransform(_ frame: FloatFFTFrame) -> [Float] {
         resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases).res
     }
     func mathResTransform(_ x: FloatCompBox) -> [Float] {
@@ -581,7 +581,7 @@ struct FloatIfft {
     func resTransform(res: [Float], ims: [Float]) -> [Float] {
         resAndImsTransform(res: res, ims: ims).res
     }
-    func resTransform(_ x: [FloatFftComp]) -> [Float] {
+    func resTransform(_ x: [FloatFFTComp]) -> [Float] {
         resAndImsTransform(x).res
     }
 }
@@ -735,7 +735,7 @@ struct Spectrogram {
         let sampleRate = buffer.sampleRate
         let frameCount = min(buffer.sampleCount, Int(maxSecLength * oBuffer.sampleRate))
         guard channelCount >= 1, fftCount > 0, frameCount >= fftCount,
-              let fft = try? Fft(count: fftCount) else { return }
+              let fft = try? FFT(count: fftCount) else { return }
         
         let overlapCount = Int(Double(fftCount) * (1 - windowOverlap))
         var windowSamples: [Double] = vDSP.window(.hanningDenormalized, count: fftCount)
@@ -744,8 +744,8 @@ struct Spectrogram {
             vDSP.multiply(racf, windowSamples, result: &windowSamples)
         }
         
-        let hFftCount = fftCount / 2
-        let volmCount = hFftCount
+        let hFFTCount = fftCount / 2
+        let volmCount = hFFTCount
         
         let startFrameI = secRange != nil ?
         Int(secRange!.start * sampleRate).clipped(min: 0, max: frameCount) : 0
@@ -768,7 +768,7 @@ struct Spectrogram {
             chSecVolms = channelCount.range.map { chI in
                 let samples = buffer.doubleSamples(atChannel: chI)
                 return secs.map { (i, sec) in
-                    let wave: [Double] = ((i - hFftCount) ..< (i - hFftCount + fftCount)).map { j in
+                    let wave: [Double] = ((i - hFFTCount) ..< (i - hFFTCount + fftCount)).map { j in
                         j >= 0 && j < frameCount ? samples[j] : 0
                     }
                     
@@ -791,7 +791,7 @@ struct Spectrogram {
             chSecVolms = channelCount.range.map { chI in
                 let samples = buffer.doubleSamples(atChannel: chI)
                 return secs.map { (i, sec) in
-                    let wave: [Double] = ((i - hFftCount) ..< (i - hFftCount + fftCount)).map { j in
+                    let wave: [Double] = ((i - hFFTCount) ..< (i - hFFTCount + fftCount)).map { j in
                         j >= 0 && j < frameCount ? samples[j] : 0
                     }
                     
@@ -806,8 +806,8 @@ struct Spectrogram {
             }
             
             let fftCount2 = Int(.exp2(.log2(Double(fftCount * 4))).rounded(.up))
-            let hFftCount2 = fftCount2 / 2
-            if let fft2 = try? Fft(count: fftCount2) {
+            let hFFTCount2 = fftCount2 / 2
+            if let fft2 = try? FFT(count: fftCount2) {
                 let overlapCount2 = Int(Double(fftCount2) * (1 - windowOverlap))
                 var windowSamples2: [Double] = vDSP.window(.hanningDenormalized, count: fftCount2)
                 if !isNormalized {
@@ -833,7 +833,7 @@ struct Spectrogram {
                 channelCount.range.forEach { chI in
                     let samples = buffer.doubleSamples(atChannel: chI)
                     let tss2 = secs2.map { (i, sec) in
-                        let wave2: [Double] = ((i - hFftCount2) ..< (i - hFftCount2 + fftCount2)).map { j in
+                        let wave2: [Double] = ((i - hFFTCount2) ..< (i - hFFTCount2 + fftCount2)).map { j in
                             j >= 0 && j < frameCount ? samples[j] : 0
                         }
                         

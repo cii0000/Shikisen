@@ -1015,7 +1015,8 @@ final class IOAction: Action {
                 try ioResult.remove()
                 
                 if let node = renderings[0].renderableMainSheetNode() {
-                    if let image = node.image(in: renderings[0].bounds, to: size, colorSpace) {
+                    if let image = node.image(in: renderings[0].bounds,
+                                              to: size, colorSpace) {
                         try image.write(.png, to: ioResult.url)
                         try ioResult.setAttributes()
                     }

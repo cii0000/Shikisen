@@ -1165,18 +1165,18 @@ extension vDSP {
     }
     static func apply(_ samples: [Double], spectrogram: [[Double]],
                       windowOverlap: Double = 0.75) -> [Double] {
-        let halfFftCount = spectrogram[0].count
-        let fftCount = halfFftCount * 2
-        let fft = try! Fft(count: fftCount)
-        let ifft = try! Ifft(count: fftCount)
+        let halfFFTCount = spectrogram[0].count
+        let fftCount = halfFFTCount * 2
+        let fft = try! Shikisen.FFT(count: fftCount)
+        let ifft = try! IFFT(count: fftCount)
         let windowSamples: [Double] = vDSP.window(.hanningDenormalized, count: fftCount)
         
         let overlapSamplesCount = overlapSamplesCount(fftCount: fftCount, windowOverlap: windowOverlap)
         let sampleCount = samples.count - fftCount
         
-        var frames = [FftFrame](capacity: sampleCount / overlapSamplesCount)
-        for i in stride(from: halfFftCount, to: sampleCount + halfFftCount, by: overlapSamplesCount) {
-            let ni = i - halfFftCount
+        var frames = [FFTFrame](capacity: sampleCount / overlapSamplesCount)
+        for i in stride(from: halfFFTCount, to: sampleCount + halfFFTCount, by: overlapSamplesCount) {
+            let ni = i - halfFFTCount
             let frameSamples = (ni ..< ni + fftCount).map {
                 $0 >= 0 && $0 < samples.count ? samples[$0] : 0
             }
@@ -1190,11 +1190,11 @@ extension vDSP {
         }
         
         var nSamples = [Double](repeating: 0, count: samples.count)
-        for (j, i) in stride(from: halfFftCount, to: sampleCount + halfFftCount, by: overlapSamplesCount).enumerated() {
+        for (j, i) in stride(from: halfFFTCount, to: sampleCount + halfFFTCount, by: overlapSamplesCount).enumerated() {
             let frame = frames[j]
             var frameSamples = ifft.resTransform(frame)
             frameSamples = vDSP.multiply(windowSamples, frameSamples)
-            let ni = i - halfFftCount
+            let ni = i - halfFFTCount
             for k in ni ..< ni + fftCount {
                 if k >= 0 && k < samples.count {
                     nSamples[k] += frameSamples[k - ni]
