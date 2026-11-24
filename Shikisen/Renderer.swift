@@ -1616,32 +1616,37 @@ extension CGImage {
 
 extension Plane {
     var bloomNode: Node? {
-        guard let bloom = uuColor.value.bloom,
-              let (image, b) = bloom.image(path: path, fillColor: uuColor.value, .sRGBLinear),
+        guard uuColor.value.bloom.isDrawable,
+              let (image, b) = uuColor.value.bloom.image(path: path,
+                                                         fillColor: uuColor.value,
+                                                         .sRGBLinear),
               let texture = try? Texture(image: image) else { return nil }
         return .init(path: Path(b), fillType: .texture(texture), blendType: .add)
     }
     var bloomCPUNode: CPUNode? {
-        guard let bloom = uuColor.value.bloom,
-              let (image, b) = bloom.image(path: path, fillColor: uuColor.value,
-                                           .sRGBLinear) else { return nil }
+        guard uuColor.value.bloom.isDrawable,
+              let (image, b) = uuColor.value.bloom.image(path: path,
+                                                         fillColor: uuColor.value,
+                                                         .sRGBLinear) else { return nil }
         return .init(path: Path(b), fillType: .image(image), blendType: .add)
     }
 }
 extension Line {
     var bloomNode: Node? {
-        guard let bloom = uuColor.value.bloom,
-              let (image, b) = bloom.image(path: .init(self),
-                                           lineWidth: size, lineColor: uuColor.value,
-                                           .sRGBLinear),
+        guard uuColor.value.bloom.isDrawable,
+              let (image, b) = uuColor.value.bloom.image(path: .init(self),
+                                                         lineWidth: size,
+                                                         lineColor: uuColor.value,
+                                                         .sRGBLinear),
               let texture = try? Texture(image: image) else { return nil }
         return .init(path: Path(b), fillType: .texture(texture), blendType: .add)
     }
     var bloomCPUNode: CPUNode? {
-        guard let bloom = uuColor.value.bloom,
-              let (image, b) = bloom.image(path: .init(self),
-                                           lineWidth: size, lineColor: uuColor.value,
-                                           .sRGBLinear) else { return nil }
+        guard uuColor.value.bloom.isDrawable,
+              let (image, b) = uuColor.value.bloom.image(path: .init(self),
+                                                         lineWidth: size,
+                                                         lineColor: uuColor.value,
+                                                         .sRGBLinear) else { return nil }
         return .init(path: Path(b), fillType: .image(image), blendType: .add)
     }
 }
@@ -1661,7 +1666,7 @@ extension Bloom {
                startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
                intensity: Double = 0.005, renderScale: Double = 4,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
-        guard radius > 0, let b = node.bounds?.integral else { return nil }
+        guard isDrawable, let b = node.bounds?.integral else { return nil }
         let inputW = Int(b.width * renderScale), inputH = Int(b.height * renderScale)
         guard let inputBitmap = Bitmap<Float>(width: inputW, height: inputH,
                                               colorSpace: .grayscale,
@@ -1671,7 +1676,6 @@ extension Bloom {
         node.render(in: b, to: b.size * renderScale, in: inputBitmap)
         let input = inputBitmap.pixels
         
-        let clock = SuspendingClock.now
         let maxRadius = radius * renderScale
         let kernelW = Int(maxRadius.rounded(.up)) * 2 + 1
         let kernelH = kernelW
@@ -1737,74 +1741,42 @@ extension Bloom {
                                             startCenter: centerP.cg, startRadius: 0,
                                             endCenter: centerP.cg, endRadius: maxRadius,
                                             options: [])
-        
         let kernel4 = kernelBitmap.pixels
+        
         return autoreleasepool {
-            let conv = GraphFFTConvolve(inputW: inputW, inputH: inputH,
-                                        kernelW: kernelW, kernelH: kernelH)
-            guard let inputData = conv.inputData(input: input),
-                  let kernelData = conv.kernelData(kernel4: kernel4),
-                  let result = conv.convolve(inputData: inputData, kernelData: kernelData),
-                  let image = Image(pixels: result.output.map { $0.clipped(min: 0, max: 1) },
-                                    width: result.outputW, height: result.outputH,
-                                    space: colorSpace) else { return nil }
-            print(clock.duration(to: .now))
-            return (image, b.outset(by: radius))
+            do {
+                let conv = GraphFFTConvolve()
+                let (output, outputW, outputH)
+                = try conv.convolve(input: input, inputW: inputW, inputH: inputH,
+                                    kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
+                let nOutput = output.map { $0.clipped(min: 0, max: 1) }
+                guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
+                                        space: colorSpace) else { return nil }
+                return (image, b.outset(by: radius))
+            } catch {
+                return nil
+            }
         }
     }
 }
 
 final class GraphFFTConvolve {
-    let graph = MPSGraph()
-    let inputW, inputH, kernelW, kernelH: Int
-    let outputW, outputH, fftW, fftH, fftWH, outputWH: Int
-    let shape1, shape4: [NSNumber]
-    let inputTensor, kernelTensor, outputTensor: MPSGraphTensor
-    
-    struct InputData {
-        var data: MPSGraphTensorData
-    }
-    struct KernelData {
-        var data: MPSGraphTensorData
-    }
-    struct Result {
-        var output: [Float], outputW: Int, outputH: Int
-    }
-    
-    init(inputW: Int, inputH: Int, kernelW: Int, kernelH: Int) {
-        self.inputW = inputW
-        self.inputH = inputH
-        self.kernelW = kernelW
-        self.kernelH = kernelH
-        outputW = inputW + kernelW - 1
-        outputH = inputH + kernelH - 1
-        fftW = outputW.nextPow2()
-        fftH = outputH.nextPow2()
-        fftWH = fftW * fftH
-        outputWH = outputW * outputH
-        shape1 = [1, fftH, fftW].map { NSNumber(value: $0) }
-        shape4 = [4, fftH, fftW].map { NSNumber(value: $0) }
-        inputTensor = graph.placeholder(shape: shape1, dataType: .float32, name: nil)
-        kernelTensor = graph.placeholder(shape: shape4, dataType: .float32, name: nil)
-        
+    struct FFTError: LocalizedError {}
+    func convolve(input: [Float], inputW: Int, inputH: Int,
+                  kernel4: [Float], kernelW: Int, kernelH: Int) throws -> (output: [Float],
+                                                                           outputW: Int,
+                                                                           outputH: Int) {
+        let graph = MPSGraph(), device = Renderer.shared.device
         let forwardFFTDesc = MPSGraphFFTDescriptor()
         forwardFFTDesc.inverse = false
         forwardFFTDesc.scalingMode = .none
-        let inputFFT = graph.realToHermiteanFFT(inputTensor, axes: [1, 2],
-                                                descriptor: forwardFFTDesc, name: nil)
-        let kernelFFT = graph.realToHermiteanFFT(kernelTensor, axes: [1, 2],
-                                                 descriptor: forwardFFTDesc, name: nil)
-        let multipliedFFT = graph.multiplication(inputFFT, kernelFFT, name: nil)
-        
         let inverseFFTDesc = MPSGraphFFTDescriptor()
         inverseFFTDesc.inverse = true
         inverseFFTDesc.scalingMode = .size
-        outputTensor = graph.HermiteanToRealFFT(multipliedFFT, axes: [1, 2],
-                                                descriptor: inverseFFTDesc, name: nil)
-    }
-    
-    func inputData(input: [Float]) -> InputData? {
-        precondition(input.count == inputW * inputH)
+        
+        let outputW = inputW + kernelW - 1, outputH = inputH + kernelH - 1
+        let fftW = outputW.nextPow2(), fftH = outputH.nextPow2()
+        let fftWH = fftW * fftH, outputWH = outputW * outputH
         
         let paddedInput = {
             var result = [Float](repeating: 0, count: fftWH)
@@ -1815,12 +1787,13 @@ final class GraphFFTConvolve {
             }
             return result
         } ()
-        guard let inputBuffer = Renderer.shared.device.makeBuffer(paddedInput)
-        else { return nil }
-        return .init(data: .init(inputBuffer.mtl, shape: shape1, dataType: .float32))
-    }
-    func kernelData(kernel4: [Float]) -> KernelData? {
-        precondition(kernel4.count == kernelW * kernelH * 4)
+        let shape1 = [1, fftH, fftW].map { NSNumber(value: $0) }
+        guard let inputBuffer = device.makeBuffer(paddedInput) else { throw FFTError() }
+        let inputData = MPSGraphTensorData(inputBuffer.mtl,
+                                           shape: shape1, dataType: .float32)
+        let inputTensor = graph.placeholder(shape: shape1, dataType: .float32, name: nil)
+        let inputFFT = graph.realToHermiteanFFT(inputTensor, axes: [1, 2],
+                                                descriptor: forwardFFTDesc, name: nil)
         
         let paddedKernel4 = {
             var result = [Float](repeating: 0, count: 4 * fftWH)
@@ -1836,17 +1809,20 @@ final class GraphFFTConvolve {
             }
             return result
         } ()
-        guard let kernelBuffer = Renderer.shared.device.makeBuffer(paddedKernel4)
-        else { return nil }
-        return .init(data: .init(kernelBuffer.mtl, shape: shape4, dataType: .float32))
-    }
-    
-    func convolve(inputData: InputData,
-                  kernelData: KernelData) -> Result? {
-        let result = graph.run(feeds: [inputTensor: inputData.data,
-                                      kernelTensor: kernelData.data],
+        guard let kernelBuffer = device.makeBuffer(paddedKernel4) else { throw FFTError() }
+        let shape4 = [4, fftH, fftW].map { NSNumber(value: $0) }
+        let kernelData = MPSGraphTensorData(kernelBuffer.mtl,
+                                            shape: shape4, dataType: .float32)
+        let kernelTensor = graph.placeholder(shape: shape4, dataType: .float32, name: nil)
+        let kernelFFT = graph.realToHermiteanFFT(kernelTensor, axes: [1, 2],
+                                                 descriptor: forwardFFTDesc, name: nil)
+        
+        let multipliedFFT = graph.multiplication(inputFFT, kernelFFT, name: nil)
+        let outputTensor = graph.HermiteanToRealFFT(multipliedFFT, axes: [1, 2],
+                                                    descriptor: inverseFFTDesc, name: nil)
+        let result = graph.run(feeds: [inputTensor: inputData, kernelTensor: kernelData],
                                targetTensors: [outputTensor], targetOperations: nil)
-        guard let ndarray = result[outputTensor]?.mpsndarray() else { return nil }
+        guard let ndarray = result[outputTensor]?.mpsndarray() else { throw FFTError() }
         var fftOutput = [Float](repeating: 0, count: fftWH * 4)
         fftOutput.withUnsafeMutableBytes { ndarray.readBytes($0.baseAddress!,
                                                              strideBytes: nil) }
@@ -1861,7 +1837,7 @@ final class GraphFFTConvolve {
                 output[dst + 3] = fftOutput[src + fftWH * 3]
             }
         }
-        return .init(output: output, outputW: outputW, outputH: outputH)
+        return (output, outputW, outputH)
     }
 }
 

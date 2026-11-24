@@ -248,6 +248,10 @@ final class ChangeColorAction: Action {
         let p = rootView.convertScreenToWorld(event.screenPoint)
         
         if let (uuColor, owners) = rootView.madeColorOwnersWithSelection(at: p) {
+            owners.forEach {
+                $0.isUpdateBloom = false
+                $0.isUpdateBoolmCurrentOnly = true
+            }
             self.beganMainUUColor = uuColor
             beganBackgroundUUColor = rootView.sheetView(at: p)?.backgroundUUColor
             ?? Sheet.defalutBackgroundUUColor
@@ -1662,14 +1666,14 @@ final class ChangeColorAction: Action {
             fsp = sp
             lightnessNode.lineType = .gradient(opacityGradientWith(color: beganMainUUColor.value))
             lightnessNode.path = Path([Pathline(opacityPointsWith())])
-            oldEditingLightness = (beganMainUUColor.value.bloom?.radius ?? 0)
+            oldEditingLightness = beganMainUUColor.value.bloom.radius
                 .clipped(min: 0, max: Bloom.maxRadius, newMin: 0, newMax: 1)
                 .squareRoot()
             editingLightness = oldEditingLightness
             beganLightnessPosition = p
-            - (beganMainUUColor.value.bloom?.interference == 1 ?
+            - (beganMainUUColor.value.bloom.interference == 1 ?
                 .init() :
-                Point((beganMainUUColor.value.bloom?.interference ?? 1)
+                Point(beganMainUUColor.value.bloom.interference
                     .clipped(min: 1, max: 0,
                              newMin: 10, newMax: 40) * rootView.screenToWorldScale, 0))
             editingMainUUColor = beganMainUUColor
@@ -1682,23 +1686,22 @@ final class ChangeColorAction: Action {
             let interference = xt
             
             var uuColor = beganMainUUColor
-            uuColor.value.bloom = radius == 0 && interference == 1 ?
-            nil : Bloom(radius: radius, interference: interference)
+            uuColor.value.bloom = .init(radius: radius, interference: interference)
             
             editingMainUUColor = uuColor
             
-            let dRadius = radius - (beganMainUUColor.value.bloom?.radius ?? 0)
-            let dInterference = interference - (beganMainUUColor.value.bloom?.interference ?? 1)
+            let dRadius = radius - beganMainUUColor.value.bloom.radius
+            let dInterference = interference - beganMainUUColor.value.bloom.interference
             colorOwners.forEach {
                 if $0.oldUUColor == beganMainUUColor {
                     $0.uuColor = uuColor
                 } else {
                     var nUUColor = $0.oldUUColor
-                    let nRadius = ($0.oldUUColor.value.bloom?.radius ?? 0) + dRadius
+                    let nRadius = $0.oldUUColor.value.bloom.radius + dRadius
                         .clipped(min: 0, max: Bloom.maxRadius)
-                    let nInterference = ($0.oldUUColor.value.bloom?.interference ?? 1) + dInterference
+                    let nInterference = $0.oldUUColor.value.bloom.interference + dInterference
                         .clipped(min: 0, max: 1)
-                    nUUColor.value.bloom = nRadius == 0 && nInterference == 1 ? nil : .init(radius: nRadius, interference: nInterference)
+                    nUUColor.value.bloom = .init(radius: nRadius, interference: nInterference)
                     $0.uuColor = nUUColor
                 }
             }
@@ -1725,21 +1728,27 @@ final class ChangeColorAction: Action {
     func updateBloom(_ event: DragEvent) {
         switch event.phase {
         case .began:
-            bloomTimer = Task.timer(interval: .seconds(1 / 60.0)) { [weak self] _ in
+            bloomTimer = Task.timer(interval: .seconds(1 / 30.0)) { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
                     for colorOnwer in self.colorOwners {
                         if Task.isCancelled { return }
-                        colorOnwer.update(isUpdateBloom: true,
-                                          isUpdateBoolmCurrentOnly: true)
+                        colorOnwer.isUpdateBloom = true
+                        colorOnwer.isUpdateBoolmCurrentOnly = true
+                        colorOnwer.update()
+                        colorOnwer.isUpdateBloom = false
+                        colorOnwer.isUpdateBoolmCurrentOnly = false
                     }
                 }
             }
         case .changed: break
         case .ended:
             bloomTimer?.cancel()
-            colorOwners.forEach { $0.update(isUpdateBloom: true,
-                                            isUpdateBoolmCurrentOnly: false) }
+            colorOwners.forEach {
+                $0.isUpdateBloom = true
+                $0.isUpdateBoolmCurrentOnly = false
+                $0.update()
+            }
         }
     }
 }

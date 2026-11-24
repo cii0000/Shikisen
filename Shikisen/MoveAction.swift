@@ -2597,6 +2597,8 @@ final class MoveSheetAction: DragEventAction {
                         oldStr = str
                     }
                 }
+                
+                sheetView.animationView.keyframeView.updateBlooms()
             }
         case .ended:
             node.removeFromParent()

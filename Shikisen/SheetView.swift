@@ -26,6 +26,7 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     let node: Node, pointNode = Node(isHidden: true, isEnabledCloneChildren: false)
     fileprivate var captureColor: Color?
     var bloomNode: Node?
+    var needsUpdateBloom = false
     let id = UUID()
     
     init(binder: Binder, keyPath: BinderKeyPath) {
@@ -42,13 +43,13 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     
     func updateWithModel() {
         updateColor()
-        updatePath(isUpdateBloom: false)
+        updatePath()
         node.lineWidth = model.size
     }
     var isSelected = false {
         didSet {
             guard isSelected != oldValue else { return }
-            updateColor()
+            updateColor(isUpdateBloom: false)
         }
     }
     var isHiddenSelected = false {
@@ -93,8 +94,8 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
             pointNode.children.forEach { $0.fillType = .color(pointColor) }
         }
         
-        if isUpdateBloom, !isSelected {
-            bloomNode = model.bloomNode
+        if isUpdateBloom {
+            needsUpdateBloom = true
         }
     }
     func updatePath(isUpdateBloom: Bool = true) {
@@ -102,18 +103,25 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         pointNode.children = pointNodes()
         
-        if isUpdateBloom, !isSelected {
-            bloomNode = model.bloomNode
+        if isUpdateBloom && model.uuColor.value.bloom.isDrawable {
+            needsUpdateBloom = true
         }
     }
     var uuColor: UUColor {
         get { model.uuColor }
         set {
+            let isUpdateBloom = newValue.value.isChangedDrawableBloom(model.uuColor.value)
             unupdateModel.uuColor = newValue
-            updateColor()
+            updateColor(isUpdateBloom: isUpdateBloom)
         }
     }
     
+    func updateBloom() {
+        if needsUpdateBloom {
+            bloomNode = model.bloomNode
+            needsUpdateBloom = false
+        }
+    }
     func resetBloomNode() {
         bloomNode?.removeFromParent()
         bloomNode = nil
@@ -159,6 +167,7 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     var keyPath: BinderKeyPath
     let node: Node
     var bloomNode: Node?
+    var needsUpdateBloom = false
     let id = UUID()
     
     init(binder: Binder, keyPath: BinderKeyPath) {
@@ -172,12 +181,12 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     
     func updateWithModel() {
         updateColor()
-        updatePath(isUpdateBloom: false)
+        updatePath()
     }
     var isSelected = false {
         didSet {
             guard isSelected != oldValue else { return }
-            updateColor()
+            updateColor(isUpdateBloom: false)
         }
     }
     var isHiddenSelected = false {
@@ -189,22 +198,30 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     func updateColor(isUpdateBloom: Bool = true) {
         node.fillType = .color(isSelected && !isHiddenSelected ? .selected + model.uuColor.value : model.uuColor.value)
         
-        if isUpdateBloom && !isSelected {
-            bloomNode = model.bloomNode
+        if isUpdateBloom {
+            needsUpdateBloom = true
         }
     }
     func updatePath(isUpdateBloom: Bool = true) {
         node.path = model.path
         
-        if isUpdateBloom, !isSelected {
-            bloomNode = model.bloomNode
+        if isUpdateBloom && model.uuColor.value.bloom.isDrawable {
+            needsUpdateBloom = true
         }
     }
     var uuColor: UUColor {
         get { model.uuColor }
         set {
+            let isUpdateBloom = newValue.value.isChangedDrawableBloom(model.uuColor.value)
             unupdateModel.uuColor = newValue
-            updateColor()
+            updateColor(isUpdateBloom: isUpdateBloom)
+        }
+    }
+    
+    func updateBloom() {
+        if needsUpdateBloom {
+            bloomNode = model.bloomNode
+            needsUpdateBloom = false
         }
     }
     func resetBloomNode() {
@@ -319,8 +336,14 @@ final class KeyframeView: BindableView, @unchecked Sendable {
     }
     func updateBlooms() {
         bloomsNode.children =
-        linesView.elementViews.compactMap { $0.bloomNode }
-        + planesView.elementViews.compactMap { $0.bloomNode }
+        linesView.elementViews.compactMap {
+            $0.updateBloom()
+            return $0.bloomNode
+        }
+        + planesView.elementViews.compactMap {
+            $0.updateBloom()
+            return $0.bloomNode
+        }
     }
 }
 
@@ -4678,234 +4701,53 @@ final class SheetView: View, @unchecked Sendable {
         return rect
     }
     
-    func changeColorsNode(_ colorValue: ColorValue,
+    func changeColorsNode(_ cv: ColorValue,
                           isUpdateBloom: Bool = true,
                           isUpdateBloomCurrentOnly: Bool = false) {
-        var isUpdatedBloom = false
-        if !colorValue.planeIs.isEmpty {
-            for pi in colorValue.planeIs {
-                if isUpdateBloom && unupdateModel.picture.planes[pi].uuColor.value
-                    .bloom != colorValue.uuColor.value.bloom {
-                    isUpdatedBloom = true
-                }
-                unupdateModel.picture.planes[pi].uuColor = colorValue.uuColor
+        if !cv.planeIs.isEmpty {
+            for pi in cv.planeIs {
+                planesView.elementViews[pi].uuColor = cv.uuColor
             }
-            for pi in colorValue.planeIs {
-                planesView.elementViews[pi].updateColor(isUpdateBloom: false)
-            }
-        } else if !colorValue.keysPlaneIs.isEmpty {
-            let isAnimation = colorValue.animationColors.count == colorValue.keysPlaneIs.count
-            for (ki, v) in colorValue.keysPlaneIs.enumerated() {
+        } else if !cv.keysPlaneIs.isEmpty {
+            let isAnimation = cv.animationColors.count == cv.keysPlaneIs.count
+            for (ki, v) in cv.keysPlaneIs.enumerated() {
                 let uuColor = isAnimation ?
-                colorValue.uuColor :
-                UUColor(colorValue.animationColors[ki], id: colorValue.uuColor.id)
-                for i in v.value {
-                    if isUpdateBloom && unupdateModel.animation.keyframes[v.index]
-                        .picture.planes[i].uuColor.value.bloom != uuColor.value.bloom {
-                        isUpdatedBloom = true
-                    }
-                    unupdateModel.animation.keyframes[v.index]
-                        .picture.planes[i].uuColor = uuColor
-                }
-            }
-            for v in colorValue.keysPlaneIs {
+                UUColor(cv.animationColors[ki], id: cv.uuColor.id) :
+                cv.uuColor
                 for i in v.value {
                     animationView.elementViews[v.index]
-                        .planesView.elementViews[i].updateColor(isUpdateBloom: false)
+                        .planesView.elementViews[i].uuColor = uuColor
                 }
             }
         }
         
-        if !colorValue.lineIs.isEmpty {
-            for li in colorValue.lineIs {
-                if isUpdateBloom && unupdateModel.picture.lines[li].uuColor.value
-                    .bloom != colorValue.uuColor.value.bloom {
-                    isUpdatedBloom = true
-                }
-                unupdateModel.picture.lines[li].uuColor = colorValue.uuColor
+        if !cv.lineIs.isEmpty {
+            for li in cv.lineIs {
+                linesView.elementViews[li].uuColor = cv.uuColor
             }
-            for li in colorValue.lineIs {
-                linesView.elementViews[li].updateColor(isUpdateBloom: false)
-            }
-        } else if !colorValue.keysLineIs.isEmpty {
-            let isAnimation = colorValue.animationColors.count == colorValue.keysLineIs.count
-            for (ki, v) in colorValue.keysLineIs.enumerated() {
+        } else if !cv.keysLineIs.isEmpty {
+            let isAnimation = cv.animationColors.count == cv.keysLineIs.count
+            for (ki, v) in cv.keysLineIs.enumerated() {
                 let uuColor = isAnimation ?
-                colorValue.uuColor :
-                UUColor(colorValue.animationColors[ki], id: colorValue.uuColor.id)
-                for i in v.value {
-                    if isUpdateBloom && unupdateModel.animation.keyframes[v.index]
-                        .picture.lines[i].uuColor.value.bloom != uuColor.value.bloom {
-                        isUpdatedBloom = true
-                    }
-                    unupdateModel.animation.keyframes[v.index]
-                        .picture.lines[i].uuColor = uuColor
-                }
-            }
-            for v in colorValue.keysLineIs {
+                UUColor(cv.animationColors[ki], id: cv.uuColor.id) :
+                cv.uuColor
                 for i in v.value {
                     animationView.elementViews[v.index]
-                        .linesView.elementViews[i].updateColor(isUpdateBloom: false)
+                        .linesView.elementViews[i].uuColor = uuColor
                 }
             }
         }
         
-        if colorValue.isBackground {
-            backgroundUUColor = colorValue.uuColor
+        if cv.isBackground {
+            backgroundUUColor = cv.uuColor
         }
         
-        if isUpdateBloom && isUpdatedBloom {
-            if let updater = bloomUpdater(from: colorValue,
-                                          isCurrentOnly: isUpdateBloomCurrentOnly) {
-                Task.detached(priority: .high) {
-                    let result = SheetView.bloomResult(from: updater)
-                    Task { @MainActor in
-                        self.updateBloom(with: result)
-                    }
-                }
+        if isUpdateBloom {
+            if isUpdateBloomCurrentOnly {
+                animationView.keyframeView.updateBlooms()
             } else {
-                resetBloomNode(from: colorValue)
+                animationView.elementViews.forEach { $0.updateBlooms() }
             }
-        }
-    }
-    
-    struct BloomUpdater {
-        struct KeyframeItem {
-            var lineVs = [(id: UUID, line: Line)]()
-            var planeVs = [(id: UUID, plane: Plane)]()
-            var id: UUID
-        }
-        
-        var bloom: Bloom
-        var keyframeItems: [KeyframeItem]
-    }
-    struct BloomResult {
-        struct KeyframeItem {
-            var lineVs = [(id: UUID, b: Rect, image: Image)]()
-            var planeVs = [(id: UUID, b: Rect, image: Image)]()
-            var id: UUID
-        }
-        
-        var keyframeItems: [KeyframeItem]
-    }
-    func resetBloomNode(from colorValue: ColorValue) {
-        if !colorValue.planeIs.isEmpty {
-            for pi in colorValue.planeIs {
-                planesView.elementViews[pi].resetBloomNode()
-            }
-        } else if !colorValue.keysPlaneIs.isEmpty {
-            for v in colorValue.keysPlaneIs {
-                for i in v.value {
-                    animationView.elementViews[v.index]
-                        .planesView.elementViews[i].resetBloomNode()
-                }
-            }
-        }
-        
-        if !colorValue.lineIs.isEmpty {
-            for pi in colorValue.lineIs {
-                linesView.elementViews[pi].resetBloomNode()
-            }
-        } else if !colorValue.keysLineIs.isEmpty {
-            for v in colorValue.keysLineIs {
-                for i in v.value {
-                    animationView.elementViews[v.index]
-                        .linesView.elementViews[i].resetBloomNode()
-                }
-            }
-        }
-    }
-    func bloomUpdater(from cv: ColorValue, isCurrentOnly: Bool = false) -> BloomUpdater? {
-        guard let bloom = cv.uuColor.value.bloom, !bloom.isEmpty else { return nil }
-        
-        let kid = animationView.keyframeView.id
-        let ki = model.animation.index, keyframeView = animationView.keyframeView
-        if isCurrentOnly {
-            let lvs = (!cv.lineIs.isEmpty ? cv.lineIs :
-                        (!cv.keysLineIs.isEmpty ?
-                         cv.keysLineIs.first(where: { $0.index == ki })!.value : []))
-                .map { (keyframeView.linesView.elementViews[$0].id,
-                        keyframeView.linesView.elementViews[$0].model) }
-            let pvs = (!cv.planeIs.isEmpty ? cv.planeIs :
-                        (!cv.keysPlaneIs.isEmpty ?
-                         cv.keysPlaneIs.first(where: { $0.index == ki })!.value : []))
-                .map { (keyframeView.planesView.elementViews[$0].id,
-                        keyframeView.planesView.elementViews[$0].model) }
-            return .init(bloom: bloom,
-                         keyframeItems: [.init(lineVs: lvs, planeVs: pvs, id: kid)])
-        } else {
-            var kis = animationView.elementViews
-                .map { BloomUpdater.KeyframeItem(id: $0.id) }
-            if !cv.lineIs.isEmpty {
-                kis[ki].lineVs = cv.lineIs
-                    .map { (keyframeView.linesView.elementViews[$0].id,
-                            keyframeView.linesView.elementViews[$0].model) }
-            } else if !cv.keysLineIs.isEmpty {
-                for kv in cv.keysLineIs {
-                    let keyframeView = animationView.elementViews[kv.index]
-                    kis[kv.index].lineVs = kv.value
-                        .map { (keyframeView.linesView.elementViews[$0].id,
-                                keyframeView.linesView.elementViews[$0].model) }
-                }
-            }
-            if !cv.planeIs.isEmpty {
-                kis[ki].planeVs = cv.planeIs
-                    .map { (keyframeView.planesView.elementViews[$0].id,
-                            keyframeView.planesView.elementViews[$0].model) }
-            } else if !cv.keysPlaneIs.isEmpty {
-                for kv in cv.keysPlaneIs {
-                    kis[kv.index].planeVs = kv.value
-                        .map { (keyframeView.planesView.elementViews[$0].id,
-                                keyframeView.planesView.elementViews[$0].model) }
-                }
-            }
-            kis = kis.filter { !$0.lineVs.isEmpty || !$0.planeVs.isEmpty }
-            return .init(bloom: bloom, keyframeItems: kis)
-        }
-    }
-    static func bloomResult(from updater: BloomUpdater) -> BloomResult {
-        let bloom = updater.bloom
-        return .init(keyframeItems: updater.keyframeItems.map { item in
-            var nItem = BloomResult.KeyframeItem(id: item.id)
-            for pv in item.planeVs {
-                guard let (image, b) = bloom.image(path: pv.plane.path,
-                                                   fillColor: pv.plane.uuColor.value,
-                                                   .sRGBLinear) else { continue }
-                nItem.planeVs.append((pv.id, b, image))
-            }
-            for lv in item.lineVs {
-                guard let (image, b) = bloom.image(path: .init(lv.line),
-                                                   lineWidth: lv.line.size,
-                                                   lineColor: lv.line.uuColor.value,
-                                                   .sRGBLinear) else { continue }
-                nItem.lineVs.append((lv.id, b, image))
-            }
-            return nItem
-        })
-    }
-    func updateBloom(with result: BloomResult) {
-        let kis = animationView.elementViews.enumerated()
-            .reduce(into: [UUID: Int]()) { $0[$1.element.id] = $1.offset }
-        for item in result.keyframeItems {
-            guard let ki = kis[item.id] else { continue }
-            let keyframeView = animationView.elementViews[ki]
-            let pis = keyframeView.planesView.elementViews.enumerated()
-                .reduce(into: [UUID: Int]()) { $0[$1.element.id] = $1.offset }
-            for pv in item.planeVs {
-                guard let pi = pis[pv.id],
-                        let texture = try? Texture(image: pv.image) else { continue }
-                keyframeView.planesView.elementViews[pi].bloomNode
-                = Node(path: Path(pv.b), fillType: .texture(texture), blendType: .add)
-            }
-            let lis = keyframeView.linesView.elementViews.enumerated()
-                .reduce(into: [UUID: Int]()) { $0[$1.element.id] = $1.offset }
-            for lv in item.lineVs {
-                guard let li = lis[lv.id],
-                        let texture = try? Texture(image: lv.image) else { continue }
-                keyframeView.planesView.elementViews[li].bloomNode
-                = Node(path: Path(lv.b), fillType: .texture(texture), blendType: .add)
-            }
-            keyframeView.updateBlooms()
         }
     }
     
@@ -5893,7 +5735,8 @@ final class SheetColorOwner {
             update()
         }
     }
-    func update(isUpdateBloom: Bool = false, isUpdateBoolmCurrentOnly: Bool = true) {
+    var isUpdateBloom = true, isUpdateBoolmCurrentOnly = false
+    func update() {
         sheetView.changeColorsNode(colorValue,
                                    isUpdateBloom: isUpdateBloom,
                                    isUpdateBloomCurrentOnly: isUpdateBoolmCurrentOnly)
