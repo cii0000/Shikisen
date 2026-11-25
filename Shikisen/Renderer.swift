@@ -1772,43 +1772,20 @@ extension Bloom {
                                             options: [])
         let kernel4 = kernelBitmap.pixels
         
-        let conv = GraphFFTConvolve()
-        guard let (output, outputW, outputH)
-                = try? conv.convolve(input: input, inputW: inputW, inputH: inputH,
-                                     kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
-        else { return nil }
-        let nOutput = output.map { $0.clipped(min: 0, max: 1) }
-        guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
-                                space: colorSpace, isOpaque: true) else { return nil }
-//                    ?.with(colorSpace, is16: true, isOpaque: true)
-//                return (image, b.outset(by: radius))
-        guard let inputImage = inputBitmap.image?.with(nil, isOpaque: true),
-              let bitmap = Bitmap<UInt16>(width: outputW, height: outputH,
-                                          colorSpace: .sRGBLinear,
-                                          isOpaque: true) else { return nil }
-        bitmap.draw(image, in: .init(x: 0, y: 0, width: outputW, height: outputH))
-        let rScale = (Sheet.defaultBounds.width - 1) / Sheet.defaultBounds.width
-        let bScale = (Sheet.defaultBounds.width + 1) / Sheet.defaultBounds.width
-        let inputRect = Rect(x: 0, y: 0, width: inputW, height: inputH)
-        let dp = (Sheet.defaultBounds.centerPoint - b.origin) * renderScale
-        let dpt = Transform(translation: -dp), rdpt = Transform(translation: dp + centerP)
-        let redRect = (inputRect * dpt.scaled(by: rScale) * rdpt).cg
-        bitmap.ctx.saveGState()
-        bitmap.ctx.clip(to: redRect, mask: inputImage.cg)
-        bitmap.ctx.setBlendMode(.plusLighter)
-        bitmap.ctx.setFillColor(.with(rgba: .init(1, 0, 0),
-                                      colorSpace: .sRGBLinearColorSpace))
-        bitmap.ctx.fill(redRect)
-        bitmap.ctx.restoreGState()
-        let blueRect = (inputRect * dpt.scaled(by: bScale) * rdpt).cg
-        bitmap.ctx.clip(to: blueRect, mask: inputImage.cg)
-        bitmap.ctx.setBlendMode(.plusLighter)
-        bitmap.ctx.setFillColor(.with(rgba: .init(0, 0, 1),
-                                      colorSpace: .sRGBLinearColorSpace))
-        bitmap.ctx.fill(blueRect)
-        guard let nImage = bitmap.image else { return nil }
-        
-        return (nImage, b.outset(by: radius))
+        return autoreleasepool {
+            do {
+                let conv = GraphFFTConvolve()
+                let (output, outputW, outputH)
+                = try conv.convolve(input: input, inputW: inputW, inputH: inputH,
+                                    kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
+                let nOutput = output.map { $0.clipped(min: 0, max: 1) }
+                guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
+                                        space: colorSpace, isOpaque: true) else { return nil }
+                return (image, b.outset(by: radius))
+            } catch {
+                return nil
+            }
+        }
     }
 }
 
