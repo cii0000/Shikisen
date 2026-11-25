@@ -41,6 +41,8 @@ final class Node: @unchecked Sendable {
     var children: [Node] {
         get { backingChildren }
         set {
+            guard !newValue.isEmpty || !backingChildren.isEmpty else { return }
+            
             let oldChildren = backingChildren
             oldChildren.forEach { child in
                 if !newValue.contains(where: { $0 === child }) {
@@ -1272,13 +1274,16 @@ struct CPUNode {
     var isRenderSmoothChildren = false
     var isClippingChildrenLines = false
     var blendType: Node.BlendType
+    var name = ""
     
-    init(children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
+    init(name: String = "",
+         children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
          path: Path = Path(),
          lineWidth: Double = 0.0, lineType: Node.LineType? = nil, fillType: FillType? = nil,
          isRenderSmoothChildren: Bool = false, isClippingChildrenLines: Bool = false,
          blendType: Node.BlendType = .normal) {
         
+        self.name = name
         self.children = children
         self.isHidden = isHidden
         self.pose = pose
@@ -1293,13 +1298,15 @@ struct CPUNode {
         self.isClippingChildrenLines = isClippingChildrenLines
         self.blendType = blendType
     }
-    init(children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
+    init(name: String = "",
+         children: [Self] = [Self](), isHidden: Bool = false, pose: Pose = Pose(),
          localTransform: Transform = .identity, isIdentityFromLocal: Bool = true,
          path: Path = Path(),
          lineWidth: Double = 0.0, lineType: Node.LineType? = nil, fillType: FillType? = nil,
          isRenderSmoothChildren: Bool = false,isClippingChildrenLines: Bool = false,
          blendType: Node.BlendType = .normal) {
         
+        self.name = name
         self.children = children
         self.isHidden = isHidden
         self.pose = pose
@@ -1344,7 +1351,7 @@ extension Node.FillType {
 }
 extension Node {
     var cpu: CPUNode {
-        .init(children: children.map { $0.cpu }, isHidden: isHidden, pose: pose,
+        .init(name: name, children: children.map { $0.cpu }, isHidden: isHidden, pose: pose,
               localTransform: localTransform, isIdentityFromLocal: isIdentityFromLocal,
               path: path, lineWidth: lineWidth, lineType: lineType, fillType: fillType?.cpu,
               isRenderSmoothChildren: isRenderSmoothChildren,
@@ -1354,7 +1361,7 @@ extension Node {
 }
 extension CPUNode {
     var gpu: Node {
-        .init(children: children.map { $0.gpu }, isHidden: isHidden,
+        .init(name: name, children: children.map { $0.gpu }, isHidden: isHidden,
               isRenderSmoothChildren: isRenderSmoothChildren,
               isClippingChildrenLines: isClippingChildrenLines,
               pose: pose, path: path,

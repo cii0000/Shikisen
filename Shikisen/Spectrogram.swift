@@ -928,7 +928,8 @@ struct Spectrogram {
         return (Double(redColor.rgba.r), Double(greenColor.rgba.g))
     } ()
     
-    static func mainVolm(fromVolum volm: Double, splitVolm: Double = 0.5, midVolm: Double = 0.9) -> Double {
+    static func mainVolm(fromVolum volm: Double, splitVolm: Double = 0.4,
+                         midVolm: Double = 0.95) -> Double {
         volm < splitVolm ?
         volm.clipped(min: 0, max: splitVolm, newMin: 0, newMax: midVolm) :
         volm.clipped(min: splitVolm, max: 1, newMin: midVolm, newMax: 1)
@@ -936,15 +937,14 @@ struct Spectrogram {
     
     func image(b: Double = 0, width: Int = 1024, at xi: Int = 0) -> Image? {
         let h = stereoCount
-        guard let bitmap = Bitmap<UInt8>(width: width, height: h, colorSpace: .sRGB) else { return nil }
-        func rgamma(_ x: Double) -> Double {
-            x <= 0.0031308 ? 12.92 * x : 1.055 * (x ** (1 / 2.4)) - 0.055
-        }
+        guard let bitmap = Bitmap<UInt16>(width: width, height: h,
+                                          .sRGBLinear) else { return nil }
         
+        let maxV = Double(UInt16.max)
         for x in 0 ..< width {
             for y in 0 ..< h {
                 let stereo = frames[x + xi].stereos[h - 1 - y]
-                let alpha = rgamma(Self.mainVolm(fromVolum: stereo.volm))
+                let alpha = Self.mainVolm(fromVolum: stereo.volm)
                 guard !alpha.isNaN else {
                     bitmap[x, y, 0] = 1
                     bitmap[x, y, 1] = 0
@@ -952,10 +952,17 @@ struct Spectrogram {
                     bitmap[x, y, 3] = 1
                     continue
                 }
-                bitmap[x, y, 0] = stereo.pan > 0 ? UInt8(rgamma(stereo.volm * stereo.pan * Self.redRatio) * Double(UInt8.max)) : 0
-                bitmap[x, y, 1] = stereo.pan < 0 ? UInt8(rgamma(stereo.volm * -stereo.pan * Self.greenRatio) * Double(UInt8.max)) : 0
-                bitmap[x, y, 2] = UInt8(b * alpha * Double(UInt8.max))
-                bitmap[x, y, 3] = UInt8(alpha * Double(UInt8.max))
+                if stereo.pan > 0 {
+                    bitmap[x, y, 0]
+                    = .init(stereo.volm * stereo.pan * Self.redRatio * alpha * maxV)
+                    bitmap[x, y, 1] = 0
+                } else {
+                    bitmap[x, y, 0] = 0
+                    bitmap[x, y, 1]
+                    = .init(stereo.volm * -stereo.pan * Self.greenRatio * alpha * maxV)
+                }
+                bitmap[x, y, 2] = .init(b * alpha * maxV)
+                bitmap[x, y, 3] = .init(alpha * maxV)
             }
         }
         

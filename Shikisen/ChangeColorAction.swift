@@ -248,13 +248,24 @@ final class ChangeColorAction: Action {
         let p = rootView.convertScreenToWorld(event.screenPoint)
         
         if let (uuColor, owners) = rootView.madeColorOwnersWithSelection(at: p) {
-            owners.forEach {
-                $0.isUpdateBloom = false
-                $0.isUpdateBoolmCurrentOnly = true
+            var owners = owners
+            if uuColor.value == .empty && uuColor.id == .two {
+                if let sheetView = rootView.sheetView(at: p) {
+                    owners = [sheetView.sheetColorOwner(at: sheetView.convertFromWorld(p),
+                                                        isEnabledLinePlane: true,
+                                                        removingUUColor: Line.defaultUUColor,
+                                                        scale: rootView.screenToWorldScale).value]
+                } else {
+                    owners = []
+                }
             }
             self.beganMainUUColor = uuColor
             beganBackgroundUUColor = rootView.sheetView(at: p)?.backgroundUUColor
             ?? Sheet.defalutBackgroundUUColor
+            owners.forEach {
+                $0.isUpdateBloom = false
+                $0.isUpdateBoolmCurrentOnly = true
+            }
             self.colorOwners = owners
             rootView.hideSelected()
             colorOwners.forEach { $0.hideSelected() }
@@ -1364,10 +1375,11 @@ final class ChangeColorAction: Action {
                               t: t)
             
             var uuColor = beganMainUUColor
-            uuColor.value.lightness = lightness
             if beganMainUUColor.value == .empty && beganMainUUColor.id == .two {
                 uuColor.value.opacity = 1
+                uuColor.value.lightness = Color.whiteLightness / 2
             }
+            uuColor.value.lightness = lightness
             if isEditableOpacity {
                 uuColor.value.opacity = opacity(atX: lightnessP.x)
             }
@@ -1526,11 +1538,12 @@ final class ChangeColorAction: Action {
             let r = fTintP.distance(tintP)
             let theta = fTintP.angle(tintP)
             var uuColor = beganMainUUColor
-            uuColor.value.chroma = max((r - tintPadding) * maxTint / tintR, 0)
-            uuColor.value.hue = theta
             if beganMainUUColor.value == .empty && beganMainUUColor.id == .two {
                 uuColor.value.opacity = 1
+                uuColor.value.lightness = Color.whiteLightness / 2
             }
+            uuColor.value.chroma = max((r - tintPadding) * maxTint / tintR, 0)
+            uuColor.value.hue = theta
             editingMainUUColor = uuColor
             
             let da = uuColor.value.a - beganMainUUColor.value.a
@@ -1686,6 +1699,10 @@ final class ChangeColorAction: Action {
             let interference = xt
             
             var uuColor = beganMainUUColor
+            if beganMainUUColor.value == .empty && beganMainUUColor.id == .two {
+                uuColor.value.opacity = 1
+                uuColor.value.lightness = Color.whiteLightness / 2
+            }
             uuColor.value.bloom = .init(radius: radius, interference: interference)
             
             editingMainUUColor = uuColor

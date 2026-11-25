@@ -1168,7 +1168,7 @@ final class IOAction: Action {
                 if let sheet = rendering.mainItem.decodedSheet() {
                     var sec = Rational(0)
                     for (ki, _) in sheet.animation.keyframes.enumerated() {
-                        let node = sheet.node(isBorder: false, atSec: sec,
+                        let node = sheet.node(atSec: sec,
                                               isEnabledCaption: false,
                                               pose: .init(position: rendering.mainItem.frame.origin),
                                               in: rendering.bounds)
@@ -1344,7 +1344,10 @@ final class IOAction: Action {
             do {
                 let frameCount = Int(allDurSec * Rational(frameRate).rounded(.up))
                 var oldImage: Image?, oldCaptionNodes = [CPUNode](), oldCaptions = [Caption]()
-                var oldTrackI: Int?, oldSheetNodes = [(oki: Int?, oldNode: CPUNode?)]()
+                var oldTrackI: Int?,
+                    oldSheetNodes = [(oki: Int?, oldNode: CPUNode?,
+                                      oldBloomNode: CPUNode?,
+                                      bloomNodeItems: [Sheet.BloomNodeItem])]()
                 for fi in frameCount.range {
                     let trackI = tracks.firstIndex { $0.frameRange(frameRate: frameRate).contains(fi) } ?? tracks.count - 1
                     if trackI != oldTrackI {
@@ -1353,7 +1356,8 @@ final class IOAction: Action {
                         oldCaptionNodes = []
                         oldCaptions = []
                         oldImage = nil
-                        oldSheetNodes = tracks[trackI].sheets.map { _ in (nil, nil) }
+                        oldSheetNodes = tracks[trackI].sheets.map { _ in (nil, nil,
+                                                                          nil, []) }
                     }
                     let track = tracks[trackI]
                     
@@ -1362,19 +1366,40 @@ final class IOAction: Action {
                     var children = [CPUNode]()
                     for si in track.sheets.count.range {
                         let (sheet, sheetBounds) = track.sheets[si]
-                        let (oki, oldNode) = oldSheetNodes[si]
+                        let (oki, oldNode, _, _) = oldSheetNodes[si]
                         let ki = sheet.animation.indexInBeatRange(atFrame: fi,
                                                                   startSec: track.secRange.start,
                                                                   frameRate: frameRate)
                         if oki != ki {
                             let node = sheet.node(atKeyframe: ki,
-                                                  isBackground: false,
+                                                  isBackground: false, isBloom: false,
                                                   in: sheetBounds)
                             children.append(node)
-                            oldSheetNodes[si] = (ki, node)
+                            oldSheetNodes[si] = (ki, node, nil,
+                                                 sheet.bloomNodeItem(atKeyframe: ki))
                             isChanged = true
                         } else if let oldNode {
                             children.append(oldNode)
+                        }
+                    }
+                    for (si, v) in oldSheetNodes.enumerated() {
+                        if isChanged {
+                            let bloomNodes = v.bloomNodeItems.compactMap { item in
+                                let topMaskNode = si + 1 < oldSheetNodes.count ?
+                                Sheet.bloomMaskNode(fromBloom: item.node.path,
+                                                    from: oldSheetNodes[(si + 1)...].compactMap { $0.oldNode })
+                                : nil
+                                return item.bloom.node(node: item.node,
+                                                       maskNode: topMaskNode,
+                                                       color: item.color,
+                                                       isUInt16: false,
+                                                       .sRGBLinear)
+                            }
+                            let node = CPUNode(children: bloomNodes)
+                            children.append(node)
+                            oldSheetNodes[si].oldBloomNode = node
+                        } else if let oldBloomNode = v.oldBloomNode {
+                            children.append(oldBloomNode)
                         }
                     }
                     
@@ -1796,7 +1821,7 @@ final class IOAction: Action {
                     
                     guard let bitmap = Bitmap<UInt8>(width: .init(size.width),
                                                      height: .init(size.height),
-                                                     colorSpace: .sRGB)
+                                                     .sRGB)
                     else { throw MovieEncoder.ExportingError() }
                     bitmap.set(fillColor: aroundColor)
                     bitmap.fill(Rect(size: size))
@@ -1909,7 +1934,7 @@ final class IOAction: Action {
                                     } else {
                                         guard let nBitmap = Bitmap<UInt8>(width: .init(keyframeSize.width),
                                                                          height: .init(keyframeSize.height),
-                                                                         colorSpace: .sRGB)
+                                                                         .sRGB)
                                         else { throw MovieEncoder.ExportingError() }
                                         nBitmap.set(fillColor: mainBackgroundColor)
                                         nBitmap.fill(Rect(size: keyframeSize))

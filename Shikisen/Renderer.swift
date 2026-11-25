@@ -1026,8 +1026,9 @@ extension CGContext {
     func drawTriangleInData(_ triangle: Triangle, _ rgba0: RGBA, _ rgba1: RGBA, _ rgba2: RGBA) {
         let bounds = triangle.bounds.integral
         let area = triangle.area
-        guard area > 0, let bitmap = Bitmap<UInt8>(width: Int(bounds.width), height: Int(bounds.height),
-                                                   colorSpace: .sRGB) else { return }
+        guard area > 0, let bitmap = Bitmap<UInt8>(width: Int(bounds.width),
+                                                   height: Int(bounds.height),
+                                                   .sRGB) else { return }
             
         saveGState()
         
@@ -1674,40 +1675,64 @@ extension Line {
     }
 }
 extension Bloom {
-    func image(path: Path, fillColor: Color,
+    func image(path: Path, fillColor: Color, isUInt16: Bool = true,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
         autoreleasepool {
             image(node: CPUNode(path: path, fillType: .color(Color(white: 1))),
-                  color: fillColor, colorSpace)
+                  color: fillColor, isUInt16: isUInt16, colorSpace)
         }
     }
-    func image(path: Path, lineWidth: Double, lineColor: Color,
+    func image(path: Path, lineWidth: Double, lineColor: Color, isUInt16: Bool = true,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
         autoreleasepool {
             image(node: CPUNode(path: path, lineWidth: lineWidth,
                                 lineType: .color(Color(white: 1))),
-                  color: lineColor, colorSpace)
+                  color: lineColor, isUInt16: isUInt16, colorSpace)
         }
     }
-    private func image(node: CPUNode, color: Color,
-                       startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
-                       intensity: Double = 0.005, renderScale: Double = 4,
-                       _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
+    func node(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
+              startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
+              intensity: Double = 0.005, isUInt16: Bool = true, renderScale: Double = 4,
+              _ colorSpace: ColorSpace) -> CPUNode? {
+        guard let (image, b) = image(node: node, maskNode: maskNode, color: color,
+                                     startRainbowWidth: startRainbowWidth,
+                                     rainbowWidth: rainbowWidth, intensity: intensity,
+                                     renderScale: renderScale, isUInt16: isUInt16,
+                                     colorSpace) else { return nil }
+        return .init(path: Path(b), fillType: .image(image), blendType: .add)
+    }
+    func image(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
+               startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
+               intensity: Double = 0.005, renderScale: Double = 4,
+               isUInt16: Bool = true,
+               _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
+        autoreleasepool {
+            _image(node: node, maskNode: maskNode, color: color,
+                   startRainbowWidth: startRainbowWidth, rainbowWidth: rainbowWidth,
+                   intensity: intensity, renderScale: renderScale, isUInt16: isUInt16, colorSpace)
+        }
+    }
+    private func _image(node: CPUNode, maskNode: CPUNode?, color: Color,
+                        startRainbowWidth: Double, rainbowWidth: Double,
+                        intensity: Double, renderScale: Double,
+                        isUInt16: Bool,
+                        _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
         guard isDrawable, let b = node.bounds?.integral else { return nil }
         let inputW = Int(b.width * renderScale), inputH = Int(b.height * renderScale)
         guard let inputBitmap = Bitmap<Float>(width: inputW, height: inputH,
-                                              colorSpace: .grayscale,
+                                              .grayscale,
                                               isSnapBytesPerRow: true) else { return nil }
         inputBitmap.set(fillColor: Color(white: 0))
         inputBitmap.fill(b)
         node.render(in: b, to: b.size * renderScale, in: inputBitmap)
+        maskNode?.render(in: b, to: b.size * renderScale, in: inputBitmap)
         let input = inputBitmap.pixels
         
         let maxRadius = radius * renderScale
         let kernelW = Int(maxRadius.rounded(.up)) * 2 + 1
         let kernelH = kernelW
         guard let kernelBitmap = Bitmap<Float>(width: kernelW, height: kernelH,
-                                               colorSpace: .sRGBLinear,
+                                               .sRGBLinear,
                                                isSnapBytesPerRow: true) else { return nil }
         let centerP = Point(kernelW / 2, kernelH / 2)
         let rgba = RGBA(color.with(.sRGBLinear).lcha, .sRGBLinear)
@@ -1772,19 +1797,26 @@ extension Bloom {
                                             options: [])
         let kernel4 = kernelBitmap.pixels
         
-        return autoreleasepool {
-            do {
-                let conv = GraphFFTConvolve()
-                let (output, outputW, outputH)
-                = try conv.convolve(input: input, inputW: inputW, inputH: inputH,
-                                    kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
-                let nOutput = output.map { $0.clipped(min: 0, max: 1) }
-                guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
-                                        space: colorSpace, isOpaque: true) else { return nil }
+        do {
+            let conv = GraphFFTConvolve()
+            let (output, outputW, outputH)
+            = try conv.convolve(input: input, inputW: inputW, inputH: inputH,
+                                kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
+            let nOutput = output.map { $0.clipped(min: 0, max: 1) }
+            guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
+                                    space: colorSpace, isOpaque: true) else { return nil }
+            if isUInt16 {
+                return if let nImage = image.with(colorSpace, isFloat: false, is16: true,
+                                                  isOpaque: true) {
+                    (nImage, b.outset(by: radius))
+                } else {
+                    nil
+                }
+            } else {
                 return (image, b.outset(by: radius))
-            } catch {
-                return nil
             }
+        } catch {
+            return nil
         }
     }
 }
@@ -1965,7 +1997,8 @@ final class Bitmap<Value: Equatable> {
     let offsetPerRow: Int, offsetPerPixel: Int
     let width: Int, height: Int, rowCount: Int
     
-    convenience init?(width: Int, height: Int, colorSpace: ColorSpace, isOpaque: Bool = false,
+    convenience init?(width: Int, height: Int,
+                      _ colorSpace: ColorSpace, isOpaque: Bool = false,
                       isSnapBytesPerRow: Bool = false) {
         let isFloat = Value.self is Float.Type, isGray = colorSpace == .grayscale
         let bitmapInfo
@@ -1998,8 +2031,7 @@ final class Bitmap<Value: Equatable> {
         guard let cgColorSpace = ctx.colorSpace,
               let colorSpace = ColorSpace(cgColorSpace),
               let image,
-              let bitmap = Self(width: width, height: height,
-                                colorSpace: colorSpace) else { return nil }
+              let bitmap = Self(width: width, height: height, colorSpace) else { return nil }
         bitmap.draw(image, in: .init(width: Double(width), height: Double(height)),
                     interpolation: .none)
         return bitmap

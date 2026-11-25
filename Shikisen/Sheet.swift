@@ -78,10 +78,11 @@ extension Line {
         .init(path: .init(self), lineWidth: size * scale, lineType: .color(uuColor.value))
     }
     var cpuNode: CPUNode {
-        .init(path: .init(self), lineWidth: size, lineType: .color(uuColor.value))
+        .init(name: "line",
+              path: .init(self), lineWidth: size, lineType: .color(uuColor.value))
     }
     func cpuNode(from color: Color) -> CPUNode {
-        .init(path: .init(self), lineWidth: size, lineType: .color(color))
+        .init(name: "line", path: .init(self), lineWidth: size, lineType: .color(color))
     }
 }
 extension Plane {
@@ -1350,17 +1351,17 @@ extension Sheet {
     }
     
     func node(atKeyframe ki: Int?,
-              isBackground: Bool = true,
+              isBackground: Bool = true, isBloom: Bool = true,
               pose: Pose = .init(),
               in bounds: Rect) -> CPUNode {
         let k = ki != nil ? animation.keyframes[ki!] : nil
         return node(captionNodes: [],
                     picture: k?.picture ?? .init(), draftPicture: k?.draftPicture ?? .init(),
-                    isBackground: isBackground,
+                    isBackground: isBackground, isBloom: isBloom,
                     pose: pose,
                     in: bounds)
     }
-    func node(isBorder: Bool, atSec sec: Rational,
+    func node(atSec sec: Rational,
               isEnabledCaption: Bool, renderingCaptionFrame: Rect? = nil,
               isBackground: Bool = true,
               pose: Pose = .init(),
@@ -1383,7 +1384,7 @@ extension Sheet {
     }
     func node(captionNodes: [CPUNode] = [],
               picture: Picture, draftPicture: Picture,
-              isBackground: Bool,
+              isBackground: Bool, isBloom: Bool = true,
               pose: Pose = .init(),
               in bounds: Rect) -> CPUNode {
         let draftPlaneNodes: [CPUNode] = if !draftPicture.planes.isEmpty {
@@ -1404,18 +1405,18 @@ extension Sheet {
         }
         
         let planeNodes: [CPUNode] = if !picture.planes.isEmpty {
-            [CPUNode(children: picture.planes.map { $0.cpuNode },
+            [CPUNode(name: "planeParent", children: picture.planes.map { $0.cpuNode },
                      isRenderSmoothChildren: true)]
         } else {
             []
         }
         
-        let bloomNodes = picture.lines.compactMap { $0.bloomCPUNode }
-        + picture.planes.compactMap { $0.bloomCPUNode }
-        
         let lineNodes = picture.lines.map { $0.cpuNode }
-        let textNodes = texts.map { $0.cpuNode }
         
+        let bloomNodes = isBloom ? (picture.lines.compactMap { $0.bloomCPUNode }
+        + picture.planes.compactMap { $0.bloomCPUNode }) : []
+        
+        let textNodes = texts.map { $0.cpuNode }
         let contentNodes = contents.map { $0.cpuNode }
         
         let children = draftPlaneNodes + draftLineNodes
@@ -1430,6 +1431,57 @@ extension Sheet {
                          pose: pose,
                          path: Path(bounds))
         }
+    }
+    
+    struct BloomNodeItem {
+        var bloom: Bloom, color: Color, node: CPUNode
+    }
+    func bloomNodeItem(atKeyframe ki: Int?) -> [BloomNodeItem] {
+        let k = ki != nil ? animation.keyframes[ki!] : nil
+        let picture = k?.picture ?? .init()
+        return picture.lines.compactMap {
+            if $0.uuColor.value.bloom.isDrawable {
+                .init(bloom: $0.uuColor.value.bloom, color: $0.uuColor.value,
+                      node: $0.cpuNode(from: Color(white: 1)))
+            } else { nil }
+        } + picture.planes.compactMap {
+            if $0.uuColor.value.bloom.isDrawable {
+                .init(bloom: $0.uuColor.value.bloom, color: $0.uuColor.value,
+                      node: $0.cpuNode(from: Color(white: 1)))
+            } else { nil }
+        }
+    }
+    static func bloomMaskNode(fromBloom path: Path, from nodes: [CPUNode]) -> CPUNode? {
+        guard let b = path.bounds else { return nil }
+        let topMaskNodes: [CPUNode] = nodes.flatMap { node in
+            return node.children.flatMap {
+                let vs: [CPUNode] = if $0.name == "line" {
+                    if case .color(let color) = $0.lineType, color.opacity > 0,
+                       $0.bounds?.intersects(b) ?? false {
+                        [CPUNode(path: $0.path,
+                                 lineWidth: $0.lineWidth,
+                                 lineType: .color(Color(white: 1 - color.opacity)))]
+                    } else {
+                        []
+                    }
+                } else if $0.name == "planeParent" {
+                    $0.children.compactMap {
+                        if case .color(let color) = $0.fillType, color.opacity > 0,
+                           $0.bounds?.intersects(b) ?? false {
+                            CPUNode(path: $0.path,
+                                    fillType: .color(Color(white: 1 - color.opacity)))
+                        } else {
+                            nil
+                        }
+                    }
+                } else {
+                    []
+                }
+                return vs
+            }
+        }
+        guard !topMaskNodes.isEmpty else { return nil }
+        return .init(children: topMaskNodes)
     }
     
     var animationEndBeat: Rational {

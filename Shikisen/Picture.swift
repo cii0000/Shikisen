@@ -233,7 +233,7 @@ extension Picture {
         let size = bounds.size * renderingScale
         
         guard let bitmap = Bitmap<UInt16>(width: Int(size.width), height: Int(size.height),
-                                          colorSpace: .grayscale) else { return [] }
+                                          .grayscale) else { return [] }
         bitmap.set(isAntialias: false)
         let transform = Transform(translation: -bounds.origin)
             * Transform(scaleX: size.width / bounds.width, y: size.height / bounds.height)

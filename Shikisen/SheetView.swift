@@ -309,7 +309,7 @@ final class KeyframeView: BindableView, @unchecked Sendable {
         planesView.node.isRenderSmoothChildren = true
         
         node = Node(children: [draftPlanesView.node, draftLinesView.node,
-                               planesView.node, linesView.node, bloomsNode])
+                               planesView.node, linesView.node])
         
         updateDraft()
         updateBlooms()
@@ -417,6 +417,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
     let binder: Binder
     var keyPath: BinderKeyPath
     let node = Node()
+    let bloomNode = Node()
     let previousNextNode = Node()
     let captionNode = Node()
     let timelineNode = Node()
@@ -671,6 +672,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
         updatePreviousNext()
         
         node.children = [keyframeView.node]
+        bloomNode.children = [keyframeView.bloomsNode]
     }
     
     func previousNextDistance(_ p: Point, scale: Double) -> Double {
@@ -1654,6 +1656,7 @@ final class SheetView: View, @unchecked Sendable {
                                animationView.node,
                                otherTopNode,
                                animationView.previousNextNode,
+                               animationView.bloomNode,
                                mainFrameNode,
                                contentsView.node,
                                scoreView.node,
@@ -1749,7 +1752,7 @@ final class SheetView: View, @unchecked Sendable {
     }
     func updateWithKeyframeIndex() {
         updatePreviousNext()
-        animationView.node.children = [keyframeView.node]
+        animationView.updateWithKeyframeIndex()
     }
     func updatePreviousNext() {
         animationView.updatePreviousNext()
@@ -2551,6 +2554,7 @@ final class SheetView: View, @unchecked Sendable {
         }
     }
     private var bottomNodes = [Node](), centerNode: Node?, topNodes = [Node]()
+    private var bloomBottomNodes = [Node](), bloomCenterNode: Node?, bloomTopNodes = [Node]()
     private var timeNode: Node?, volumeNode: Node?, musicBackgroundNode: Node?
     private var volumeColor = Color.background
     private(set) var sequencer: Sequencer?
@@ -2577,6 +2581,7 @@ final class SheetView: View, @unchecked Sendable {
         }
         animationView.isPlaying = isPlaying
         animationView.previousNextNode.isHidden = isPlaying
+        animationView.bloomNode.isHidden = isPlaying
         otherBottomNode.isHidden = isPlaying
         otherTopNode.isHidden = isPlaying
         if isPlaying {
@@ -2589,6 +2594,9 @@ final class SheetView: View, @unchecked Sendable {
             bottomNodes = bottomSheetViews.count.range.map { _ in Node() }
             centerNode = nil
             topNodes = topSheetViews.count.range.map { _ in Node() }
+            bloomBottomNodes = bottomSheetViews.count.range.map { _ in Node() }
+            bloomCenterNode = nil
+            bloomTopNodes = topSheetViews.count.range.map { _ in Node() }
             playingSheetIndex = 0
             playingCaptions = []
             
@@ -2684,6 +2692,9 @@ final class SheetView: View, @unchecked Sendable {
             bottomNodes = []
             centerNode = nil
             topNodes = []
+            bloomBottomNodes = []
+            bloomCenterNode = nil
+            bloomTopNodes = []
             musicBackgroundNode = nil
             
             updateWithKeyframeIndex()
@@ -2730,7 +2741,7 @@ final class SheetView: View, @unchecked Sendable {
             guard playingSec != oldValue, let playingSec else { return }
             let sheetView = playingSheetView
             
-            var children = [Node]()
+            var children = [Node](), bloomChildren = [Node]()
             
             if !sheetView.bottomSheetViews.isEmpty {
                 for (si, bottomSheetViewE) in sheetView.bottomSheetViews.enumerated() {
@@ -2740,38 +2751,48 @@ final class SheetView: View, @unchecked Sendable {
                     if let i {
                         if bottomSheetView.playingOldKeyframeIndex != i {
                             if si < bottomNodes.count {
-                                bottomSheetView.animationView.elementViews[i].hideSelected()
-                                bottomNodes[si]
-                                = bottomSheetView.animationView.elementViews[i].node.clone
-                                bottomSheetView.animationView.elementViews[i].showSelected()
+                                let keyframeView
+                                = bottomSheetView.animationView.elementViews[i]
+                                keyframeView.hideSelected()
+                                bottomNodes[si] = keyframeView.node.clone
+                                bloomBottomNodes[si] = keyframeView.bloomsNode.clone
+                                keyframeView.showSelected()
                             }
                             bottomSheetView.playingOldKeyframeIndex = i
                         }
                     } else if si < bottomNodes.count {
                         bottomNodes[si] = .init()
+                        bloomBottomNodes[si] = .init()
                         bottomSheetView.playingOldKeyframeIndex = nil
                     }
                 }
                 children += bottomNodes
+                bloomChildren += bloomBottomNodes
             } else {
                 bottomNodes = []
+                bloomBottomNodes = []
             }
             
             let i = sheetView.model.animation.indexInBeatRange(atSec: playingSec)
             if let i {
                 if playingOldKeyframeIndex != i {
-                    let node = sheetView.animationView.elementViews[i].node
-                    sheetView.animationView.elementViews[i].hideSelected()
-                    centerNode = node.clone
-                    sheetView.animationView.elementViews[i].showSelected()
+                    let keyframeView = sheetView.animationView.elementViews[i]
+                    keyframeView.hideSelected()
+                    centerNode = keyframeView.node.clone
+                    bloomCenterNode = keyframeView.bloomsNode.clone
+                    keyframeView.showSelected()
                     playingOldKeyframeIndex = i
                 }
             } else {
                 centerNode = nil
+                bloomCenterNode = nil
                 playingOldKeyframeIndex = nil
             }
             if let centerNode {
                 children.append(centerNode)
+            }
+            if let bloomCenterNode {
+                bloomChildren.append(bloomCenterNode)
             }
             
             if !sheetView.topSheetViews.isEmpty {
@@ -2782,26 +2803,33 @@ final class SheetView: View, @unchecked Sendable {
                     if let i {
                         if topSheetView.playingOldKeyframeIndex != i {
                             if si < topNodes.count {
-                                topSheetView.animationView.elementViews[i].hideSelected()
-                                topNodes[si]
-                                = topSheetView.animationView.elementViews[i].node.clone
-                                topSheetView.animationView.elementViews[i].showSelected()
+                                let keyframeView
+                                = topSheetView.animationView.elementViews[i]
+                                keyframeView.hideSelected()
+                                topNodes[si] = keyframeView.node.clone
+                                bloomTopNodes[si] = keyframeView.bloomsNode.clone
+                                keyframeView.showSelected()
                             }
                             topSheetView.playingOldKeyframeIndex = i
                         }
                     } else if si < topNodes.count {
                         topNodes[si] = .init()
+                        bloomTopNodes[si] = .init()
                         topSheetView.playingOldKeyframeIndex = nil
                     }
                 }
                 children += topNodes
+                bloomChildren += bloomTopNodes
             } else {
                 topNodes = []
+                bloomTopNodes = []
             }
             
             if let musicBackgroundNode {
                 children += [musicBackgroundNode]
             }
+            
+            children += bloomChildren
             
             if !children.isEmpty {
                 animationView.node.children = children
@@ -3049,12 +3077,16 @@ final class SheetView: View, @unchecked Sendable {
                 topSheetViews.forEach { $0.element?.playingOldKeyframeIndex = nil }
                 bottomNodes = bottomSheetViews.count.range.map { _ in Node() }
                 topNodes = topSheetViews.count.range.map { _ in Node() }
+                bloomBottomNodes = bottomSheetViews.count.range.map { _ in Node() }
+                bloomTopNodes = topSheetViews.count.range.map { _ in Node() }
                 
                 let nSheetView = playingSheetView
                 nSheetView.bottomSheetViews.forEach { $0.element?.playingOldKeyframeIndex = nil }
                 nSheetView.topSheetViews.forEach { $0.element?.playingOldKeyframeIndex = nil }
                 bottomNodes = nSheetView.bottomSheetViews.count.range.map { _ in Node() }
                 topNodes = nSheetView.topSheetViews.count.range.map { _ in Node() }
+                bloomBottomNodes = nSheetView.bottomSheetViews.count.range.map { _ in Node() }
+                bloomTopNodes = nSheetView.topSheetViews.count.range.map { _ in Node() }
             }
             
             return
@@ -3081,12 +3113,16 @@ final class SheetView: View, @unchecked Sendable {
                 topSheetViews.forEach { $0.element?.playingOldKeyframeIndex = nil }
                 bottomNodes = bottomSheetViews.count.range.map { _ in Node() }
                 topNodes = topSheetViews.count.range.map { _ in Node() }
+                bloomBottomNodes = bottomSheetViews.count.range.map { _ in Node() }
+                bloomTopNodes = topSheetViews.count.range.map { _ in Node() }
                 
                 let nSheetView = playingSheetView
                 nSheetView.bottomSheetViews.forEach { $0.element?.playingOldKeyframeIndex = nil }
                 nSheetView.topSheetViews.forEach { $0.element?.playingOldKeyframeIndex = nil }
                 bottomNodes = nSheetView.bottomSheetViews.count.range.map { _ in Node() }
                 topNodes = nSheetView.topSheetViews.count.range.map { _ in Node() }
+                bloomBottomNodes = nSheetView.bottomSheetViews.count.range.map { _ in Node() }
+                bloomTopNodes = nSheetView.topSheetViews.count.range.map { _ in Node() }
             }
             
             if playingSecRange != nil || playingSheetIndex <= 0 {
