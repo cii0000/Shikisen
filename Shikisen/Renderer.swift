@@ -1246,7 +1246,8 @@ extension Texture: Equatable {
 }
 extension MTLTexture {
     func cgImage(with colorSpace: CGColorSpace, mipmapLevel: Int = 0) throws -> CGImage {
-        if pixelFormat == .rgba16Float || pixelFormat == .rgba32Float {
+        if pixelFormat == .rgba16Float || pixelFormat == .rgba32Float
+            || pixelFormat == .rgba16Unorm {
             let ctx = CIContext(mtlDevice: self.device)
             guard let ciImage = CIImage(mtlTexture: self,
                                         options: [.applyOrientationProperty: true,
@@ -1254,21 +1255,22 @@ extension MTLTexture {
                   let cgImage = ctx.createCGImage(ciImage, from: .init(x: 0, y: 0,
                                                                        width: width,
                                                                        height: height),
-                                                  format: pixelFormat == .rgba16Float ? .RGBAh : .RGBAf, colorSpace: colorSpace)
+                                                  format: pixelFormat == .rgba16Float ? .RGBAh : (pixelFormat == .rgba16Unorm ? .RGBA16 : .RGBAf), colorSpace: colorSpace)
                     else { throw Texture.TextureError() }
              return cgImage
         }
         
         switch pixelFormat {
-        case .rgba8Unorm, .rgba8Unorm_srgb,
+        case .rgba8Unorm, .rgba8Unorm_srgb, .rgb16Unorm,
                 .bgra8Unorm, .bgra8Unorm_srgb: break
         default:
             throw Texture.TextureError(errorDescription: String(format: "Texture Error: %@ is unsupport pixel format".localized, "\(pixelFormat)"))
         }
         
+        let byte = pixelFormat == .rgba16Unorm ? 2 : 1
         let nl = 2 ** mipmapLevel
         let nw = width / nl, nh = height / nl
-        let bytesPerRow = nw * 4
+        let bytesPerRow = nw * 4 * byte
         
         var data = [UInt8](repeating: 0, count: bytesPerRow * height)
         data.withUnsafeMutableBytes { buffer in
@@ -1285,7 +1287,7 @@ extension MTLTexture {
         CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Little) :
         CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Big)
         guard let cgImage = CGImage(width: nw, height: nh,
-                                    bitsPerComponent: 8, bitsPerPixel: 8 * 4,
+                                    bitsPerComponent: 8 * byte, bitsPerPixel: 8 * 4 * byte,
                                     bytesPerRow: bytesPerRow,
                                     space: colorSpace, bitmapInfo: bitmapInfo,
                                     provider: provider,
@@ -1410,19 +1412,21 @@ struct Image {
         return Image(cgImage: nCGImage)
     }
     
-    func with(_ cs: ColorSpace, isFloat: Bool = false, isOpaque: Bool) -> Image? {
+    func with(_ cs: ColorSpace, isFloat: Bool = false, is16: Bool = false,
+              isOpaque: Bool) -> Image? {
         if cs.cg == cg.colorSpace
         && cg.bitmapInfo.isFloat == isFloat
         && cg.bitmapInfo.isOpaque == isOpaque {
             return self
         }
-        let bitmapInfo = cs.isHDR ?
+        let bitmapInfo = cs.isHDR && !is16 ?
         CGBitmapInfo(alpha: .premultipliedLast, component: .float) :
         CGBitmapInfo(alpha: isOpaque ? .noneSkipLast : .premultipliedLast,
-                     component: isFloat ? .float : .integer)
+                     component: isFloat && !is16 ? .float : .integer,
+                     byteOrder: is16 ? .order16Little : .orderDefault)
         guard let ctx = CGContext(data: nil,
                                   width: cg.width, height: cg.height,
-                                  bitsPerComponent: cs.isHDR || isFloat ? 32 : 8,
+                                  bitsPerComponent: is16 ? 16 : (cs.isHDR || isFloat ? 32 : 8),
                                   bytesPerRow: 0, space: cs.cg,
                                   bitmapInfo: bitmapInfo) else { return nil }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
@@ -1656,19 +1660,25 @@ extension Line {
 extension Bloom {
     func image(path: Path, fillColor: Color,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
-        image(node: CPUNode(path: path, fillType: .color(Color(white: 1))),
-              color: fillColor, colorSpace)
+        autoreleasepool {
+            image(node: CPUNode(path: path, fillType: .color(Color(white: 1))),
+                  path: path,
+                  color: fillColor, colorSpace)
+        }
     }
     func image(path: Path, lineWidth: Double, lineColor: Color,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
-        image(node: CPUNode(path: path, lineWidth: lineWidth,
-                            lineType: .color(Color(white: 1))),
-              color: lineColor, colorSpace)
+        autoreleasepool {
+            image(node: CPUNode(path: path, lineWidth: lineWidth,
+                                lineType: .color(Color(white: 1))),
+                  path: path,
+                  color: lineColor, colorSpace)
+        }
     }
-    func image(node: CPUNode, color: Color,
-               startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
-               intensity: Double = 0.005, renderScale: Double = 4,
-               _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
+    private func image(node: CPUNode, path: Path, color: Color,
+                       startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
+                       intensity: Double = 0.005, renderScale: Double = 4,
+                       _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
         guard isDrawable, let b = node.bounds?.integral else { return nil }
         let inputW = Int(b.width * renderScale), inputH = Int(b.height * renderScale)
         guard let inputBitmap = Bitmap<Float>(width: inputW, height: inputH,
@@ -1748,20 +1758,53 @@ extension Bloom {
                                             options: [])
         let kernel4 = kernelBitmap.pixels
         
-        return autoreleasepool {
-            do {
-                let conv = GraphFFTConvolve()
-                let (output, outputW, outputH)
-                = try conv.convolve(input: input, inputW: inputW, inputH: inputH,
-                                    kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
-                let nOutput = output.map { $0.clipped(min: 0, max: 1) }
-                guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
-                                        space: colorSpace, isOpaque: true) else { return nil }
-                return (image, b.outset(by: radius))
-            } catch {
-                return nil
+        let conv = GraphFFTConvolve()
+        guard let (output, outputW, outputH)
+                = try? conv.convolve(input: input, inputW: inputW, inputH: inputH,
+                                     kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
+        else { return nil }
+        let nOutput = output.map { $0.clipped(min: 0, max: 1) }
+        guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
+                                space: colorSpace, isOpaque: true) else { return nil }
+//                    ?.with(colorSpace, is16: true, isOpaque: true)
+//                return (image, b.outset(by: radius))
+        guard let bitmap = Bitmap<UInt16>(width: outputW, height: outputH,
+                                          colorSpace: .sRGBLinear,
+                                          isOpaque: true) else { return nil }
+        
+        let cgPath = CGMutablePath()
+        for pathline in path.pathlines {
+            let polygon = pathline.polygon()
+            let points = polygon.points.map { $0.cg }
+            if !points.isEmpty {
+                cgPath.addLines(between: points)
+                cgPath.closeSubpath()
             }
         }
+        
+        bitmap.draw(image, in: .init(x: 0, y: 0, width: outputW, height: outputH))
+        let rScale = (Sheet.defaultBounds.width - 1) / Sheet.defaultBounds.width
+        let bScale = (Sheet.defaultBounds.width + 1) / Sheet.defaultBounds.width
+        let dp = Sheet.defaultBounds.centerPoint - b.origin
+        let dpt = Transform(translation: -b.origin)
+            .scaled(by: renderScale) * Transform(translation: -dp),
+        rdpt = Transform(translation: dp + centerP)
+        bitmap.ctx.setBlendMode(.plusLighter)
+        bitmap.ctx.saveGState()
+        bitmap.ctx.concatenate((dpt.scaled(by: rScale) * rdpt).cg)
+        bitmap.ctx.addPath(cgPath)
+        bitmap.ctx.setFillColor(.with(rgba: .init(0.95, 0.2, 0), colorSpace: .sRGBLinearColorSpace))
+        bitmap.ctx.fillPath()
+        bitmap.ctx.restoreGState()
+        bitmap.ctx.concatenate((dpt.scaled(by: bScale) * rdpt).cg)
+        bitmap.ctx.setBlendMode(.plusLighter)
+        bitmap.ctx.addPath(cgPath)
+        bitmap.ctx.setLineWidth(1 * renderScale * bScale)
+        bitmap.ctx.setStrokeColor(.with(rgba: .init(0, 0.1, 0.8), colorSpace: .sRGBLinearColorSpace))
+        bitmap.ctx.strokePath()
+        guard let nImage = bitmap.image else { return nil }
+        
+        return (nImage, b.outset(by: radius))
     }
 }
 
@@ -1941,13 +1984,13 @@ final class Bitmap<Value: Equatable> {
     let offsetPerRow: Int, offsetPerPixel: Int
     let width: Int, height: Int, rowCount: Int
     
-    convenience init?(width: Int, height: Int, colorSpace: ColorSpace,
+    convenience init?(width: Int, height: Int, colorSpace: ColorSpace, isOpaque: Bool = false,
                       isSnapBytesPerRow: Bool = false) {
         let isFloat = Value.self is Float.Type, isGray = colorSpace == .grayscale
         let bitmapInfo
-        = CGBitmapInfo(alpha: isGray ? .none : .premultipliedLast,
+        = CGBitmapInfo(alpha: isGray ? .none : (isOpaque ? .noneSkipLast : .premultipliedLast),
                        component: isFloat ? .float : .integer,
-                       byteOrder: isGray && !isFloat ? .orderDefault : .order32Little)
+                       byteOrder: isGray && !isFloat ? .orderDefault : (Value.self is UInt16.Type ? .order16Little : .order32Little))
         let bytesPerRow = isSnapBytesPerRow ?
         width * MemoryLayout<Value>.size * (colorSpace == .grayscale ? 1 : 4) :
         0

@@ -69,6 +69,10 @@ extension Rect {
         self.init(origin: Point(x, y),
                   size: Size(width: width, height: height))
     }
+    init(x: Int, y: Int, width: Int, height: Int) {
+        self.init(origin: Point(x, y),
+                  size: Size(width: width, height: height))
+    }
     init(_ p: Point, distance: Double) {
         self.init(origin: Point(p.x - distance, p.y - distance),
                   size: Size(square: distance * 2))
