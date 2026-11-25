@@ -1412,8 +1412,24 @@ struct Image {
         return Image(cgImage: nCGImage)
     }
     
-    func with(_ cs: ColorSpace, isFloat: Bool = false, is16: Bool = false,
+    func with(_ cs: ColorSpace?, isFloat: Bool = false, is16: Bool = false,
               isOpaque: Bool) -> Image? {
+        guard let cs else {
+            let bitmapInfo = CGBitmapInfo(alpha: .none,
+                                          component: isFloat && !is16 ? .float : .integer)
+            guard let ctx = CGContext(data: nil,
+                                      width: cg.width, height: cg.height,
+                                      bitsPerComponent: is16 ? 16 : (isFloat ? 32 : 8),
+                                      bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: bitmapInfo) else { return nil }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            return if let ncg = ctx.makeImage() {
+                Image(cgImage: ncg)
+            } else {
+                nil
+            }
+        }
         if cs.cg == cg.colorSpace
         && cg.bitmapInfo.isFloat == isFloat
         && cg.bitmapInfo.isOpaque == isOpaque {
@@ -1662,7 +1678,6 @@ extension Bloom {
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
         autoreleasepool {
             image(node: CPUNode(path: path, fillType: .color(Color(white: 1))),
-                  path: path,
                   color: fillColor, colorSpace)
         }
     }
@@ -1671,11 +1686,10 @@ extension Bloom {
         autoreleasepool {
             image(node: CPUNode(path: path, lineWidth: lineWidth,
                                 lineType: .color(Color(white: 1))),
-                  path: path,
                   color: lineColor, colorSpace)
         }
     }
-    private func image(node: CPUNode, path: Path, color: Color,
+    private func image(node: CPUNode, color: Color,
                        startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
                        intensity: Double = 0.005, renderScale: Double = 4,
                        _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
@@ -1768,40 +1782,30 @@ extension Bloom {
                                 space: colorSpace, isOpaque: true) else { return nil }
 //                    ?.with(colorSpace, is16: true, isOpaque: true)
 //                return (image, b.outset(by: radius))
-        guard let bitmap = Bitmap<UInt16>(width: outputW, height: outputH,
+        guard let inputImage = inputBitmap.image?.with(nil, isOpaque: true),
+              let bitmap = Bitmap<UInt16>(width: outputW, height: outputH,
                                           colorSpace: .sRGBLinear,
                                           isOpaque: true) else { return nil }
-        
-        let cgPath = CGMutablePath()
-        for pathline in path.pathlines {
-            let polygon = pathline.polygon()
-            let points = polygon.points.map { $0.cg }
-            if !points.isEmpty {
-                cgPath.addLines(between: points)
-                cgPath.closeSubpath()
-            }
-        }
-        
         bitmap.draw(image, in: .init(x: 0, y: 0, width: outputW, height: outputH))
         let rScale = (Sheet.defaultBounds.width - 1) / Sheet.defaultBounds.width
         let bScale = (Sheet.defaultBounds.width + 1) / Sheet.defaultBounds.width
-        let dp = Sheet.defaultBounds.centerPoint - b.origin
-        let dpt = Transform(translation: -b.origin)
-            .scaled(by: renderScale) * Transform(translation: -dp),
-        rdpt = Transform(translation: dp + centerP)
-        bitmap.ctx.setBlendMode(.plusLighter)
+        let inputRect = Rect(x: 0, y: 0, width: inputW, height: inputH)
+        let dp = (Sheet.defaultBounds.centerPoint - b.origin) * renderScale
+        let dpt = Transform(translation: -dp), rdpt = Transform(translation: dp + centerP)
+        let redRect = (inputRect * dpt.scaled(by: rScale) * rdpt).cg
         bitmap.ctx.saveGState()
-        bitmap.ctx.concatenate((dpt.scaled(by: rScale) * rdpt).cg)
-        bitmap.ctx.addPath(cgPath)
-        bitmap.ctx.setFillColor(.with(rgba: .init(0.95, 0.2, 0), colorSpace: .sRGBLinearColorSpace))
-        bitmap.ctx.fillPath()
-        bitmap.ctx.restoreGState()
-        bitmap.ctx.concatenate((dpt.scaled(by: bScale) * rdpt).cg)
+        bitmap.ctx.clip(to: redRect, mask: inputImage.cg)
         bitmap.ctx.setBlendMode(.plusLighter)
-        bitmap.ctx.addPath(cgPath)
-        bitmap.ctx.setLineWidth(1 * renderScale * bScale)
-        bitmap.ctx.setStrokeColor(.with(rgba: .init(0, 0.1, 0.8), colorSpace: .sRGBLinearColorSpace))
-        bitmap.ctx.strokePath()
+        bitmap.ctx.setFillColor(.with(rgba: .init(1, 0, 0),
+                                      colorSpace: .sRGBLinearColorSpace))
+        bitmap.ctx.fill(redRect)
+        bitmap.ctx.restoreGState()
+        let blueRect = (inputRect * dpt.scaled(by: bScale) * rdpt).cg
+        bitmap.ctx.clip(to: blueRect, mask: inputImage.cg)
+        bitmap.ctx.setBlendMode(.plusLighter)
+        bitmap.ctx.setFillColor(.with(rgba: .init(0, 0, 1),
+                                      colorSpace: .sRGBLinearColorSpace))
+        bitmap.ctx.fill(blueRect)
         guard let nImage = bitmap.image else { return nil }
         
         return (nImage, b.outset(by: radius))
