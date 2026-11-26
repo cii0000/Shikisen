@@ -733,7 +733,7 @@ struct Spectrogram {
         
         let channelCount = buffer.channelCount
         let sampleRate = buffer.sampleRate
-        let frameCount = min(buffer.sampleCount, Int(maxSecLength * oBuffer.sampleRate))
+        let frameCount = buffer.sampleCount
         guard channelCount >= 1, fftCount > 0, frameCount >= fftCount,
               let fft = try? FFT(count: fftCount) else { return }
         
@@ -747,11 +747,12 @@ struct Spectrogram {
         let hFFTCount = fftCount / 2
         let volmCount = hFFTCount
         
+        let maxFrameCount = Int(maxSecLength * oBuffer.sampleRate)
         let startFrameI = secRange != nil ?
         Int(secRange!.start * sampleRate).clipped(min: 0, max: frameCount) : 0
-        let endFrameI = secRange != nil ?
-        Int(secRange!.end * sampleRate).clipped(min: 0, max: frameCount) : frameCount
-        
+        let endFrameI = min(secRange != nil ?
+        Int(secRange!.end * sampleRate).clipped(min: 0, max: frameCount) : frameCount,
+                            startFrameI + maxFrameCount)
         let secs: [(i: Int, sec: Double)] = stride(from: startFrameI, to: endFrameI, by: overlapCount).map { i in
             (i, Double(i) / sampleRate)
         }
@@ -928,7 +929,7 @@ struct Spectrogram {
         return (Double(redColor.rgba.r), Double(greenColor.rgba.g))
     } ()
     
-    static func mainVolm(fromVolum volm: Double, splitVolm: Double = 0.4,
+    static func mainVolm(fromVolum volm: Double, splitVolm: Double = 0.5,
                          midVolm: Double = 0.95) -> Double {
         volm < splitVolm ?
         volm.clipped(min: 0, max: splitVolm, newMin: 0, newMax: midVolm) :

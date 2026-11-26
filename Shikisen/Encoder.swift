@@ -272,7 +272,7 @@ final class MovieEncoder {
            [String(kCVPixelBufferPixelFormatTypeKey): Int(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange),
             String(kCVPixelBufferWidthKey): width,
             String(kCVPixelBufferHeightKey): height] :
-            [String(kCVPixelBufferPixelFormatTypeKey): Int(kCVPixelFormatType_32ARGB),
+            [String(kCVPixelBufferPixelFormatTypeKey): Int(kCVPixelFormatType_32BGRA),
              String(kCVPixelBufferWidthKey): width,
              String(kCVPixelBufferHeightKey): height,
              String(kCVPixelBufferCGBitmapContextCompatibilityKey): true]
@@ -313,7 +313,7 @@ final class MovieEncoder {
                                        bitsPerComponent: 8,
                                        bytesPerRow: CVPixelBufferGetBytesPerRow(pb),
                                        space: colorSpace,
-                                       bitmapInfo: .init(alpha: .premultipliedFirst)) {
+                                       bitmapInfo: .premultipliedBGRA) {
                     if isAlphaChannel {
                         ctx.clear(.init(x: 0, y: 0, width: ctx.width, height: ctx.height))
                     }

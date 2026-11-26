@@ -695,9 +695,9 @@ extension Typesetter {
         let bounds = aBounds.integral
         guard !isEmpty, let firstLine = typelines.first else { return nil }
         let size = bounds.size * scale
-        let bitmapInfo = CGBitmapInfo(alpha: backgroundColor.opacity == 1 ?
-            .noneSkipFirst : .premultipliedFirst,
-                                      byteOrder: .order32Little)
+        
+        let bitmapInfo: CGBitmapInfo = backgroundColor.opacity == 1 ?
+            .bgrNoneA : .premultipliedBGRA
         guard let ctx = CGContext(data: nil,
                                   width: Int(size.width),
                                   height: Int(size.height),

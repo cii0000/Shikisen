@@ -1734,7 +1734,8 @@ final class IOAction: Action {
                     
                     let isEnabledAnimation = sbs.last!.view.model.isEnabledAnimation
                     let mainBackgroundColor = sbs.last!.view.model.backgroundUUColor.value
-                    guard let fkImage = Image(size: size, color: mainBackgroundColor)
+                    guard let fkImage = Image(size: size, color: mainBackgroundColor,
+                                              type: UInt8.self)
                     else { throw MovieEncoder.ExportingError() }
                     
                     for item in rendering.topItems {
@@ -1868,9 +1869,11 @@ final class IOAction: Action {
                     
                     let emptyColor = Color(white: 0, opacity: 0)
                     guard let fkrImage = Image(size: keyframeSize,
-                                               color: mainBackgroundColor),
+                                               color: mainBackgroundColor,
+                                               type: UInt8.self),
                           let ofkImage = isMultiK ?
-                            Image(size: keyframeSize, color: emptyColor) :
+                            Image(size: keyframeSize, color: emptyColor,
+                                  type: UInt8.self) :
                                 (isEnabledAnimation ? fkrImage : fkImage)
                     else { throw MovieEncoder.ExportingError() }
                     for i in sbs.count.range {

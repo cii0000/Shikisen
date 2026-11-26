@@ -407,11 +407,12 @@ final class Root: @unchecked Sendable {
     func baseThumbnailBlocks() -> [UUID: Texture.Block] {
         var baseThumbnailBlocks = [UUID: Texture.Block]()
         sheetRecorders.forEach {
-            guard let data = $0.value.thumbnail4Record.decodedData else { return }
-            if let block = try? Texture.block(from: data) {
+            guard let thumbnail = $0.value.thumbnail4Record.decodedValue else { return }
+            if let block = try? Texture.block(from: thumbnail) {
                 baseThumbnailBlocks[$0.key] = block
             } else if let image = Image(size: Size(width: 4, height: 4),
-                                        color: .init(red: 1.0, green: 0, blue: 0)) {
+                                        color: .init(red: 1.0, green: 0, blue: 0),
+                                        type: UInt8.self) {
                 $0.value.thumbnail4Record.value = image
                 $0.value.thumbnail4Record.isWillwrite = true
                 baseThumbnailBlocks[$0.key] = try? Texture.block(from: image)

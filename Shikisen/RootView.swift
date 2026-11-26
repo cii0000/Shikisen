@@ -1062,10 +1062,9 @@ final class RootView: View, @unchecked Sendable {
                             sheetRecorder.sheetHistoryRecord.value = um
                             sheetRecorder.sheetHistoryRecord.isWillwrite = true
                             self?.updateStringRecord(at: sid, with: sheetView)
-                            if let tm = tm {
+                            if let tm {
                                 self?.saveThumbnailRecord(tm, in: sheetRecorder)
-                                self?.baseThumbnailBlocks[sid]
-                                = try? Texture.block(from: tm.thumbnail4Data)
+                                self?.setBaseThumbnail(tm, at: sid)
                             }
                         }
                     } else {
@@ -1738,10 +1737,9 @@ final class RootView: View, @unchecked Sendable {
                                             sheetRecorder.sheetHistoryRecord.value = um
                                             sheetRecorder.sheetHistoryRecord.isWillwrite = true
                                             self?.updateStringRecord(at: sid, with: sheetView)
-                                            if let tm = tm {
+                                            if let tm {
                                                 self?.saveThumbnailRecord(tm, in: sheetRecorder)
-                                                self?.baseThumbnailBlocks[sid]
-                                                = try? Texture.block(from: tm.thumbnail4Data)
+                                                self?.setBaseThumbnail(tm, at: sid)
                                             }
                                         }
                                     } else {
@@ -1897,10 +1895,9 @@ final class RootView: View, @unchecked Sendable {
                                             sheetRecorder.sheetHistoryRecord.value = um
                                             sheetRecorder.sheetHistoryRecord.isWillwrite = true
                                             self?.updateStringRecord(at: sid, with: sheetView)
-                                            if let tm = tm {
+                                            if let tm {
                                                 self?.saveThumbnailRecord(tm, in: sheetRecorder)
-                                                self?.baseThumbnailBlocks[sid]
-                                                = try? Texture.block(from: tm.thumbnail4Data)
+                                                self?.setBaseThumbnail(tm, at: sid)
                                             }
                                         }
                                     } else {
@@ -2245,11 +2242,7 @@ final class RootView: View, @unchecked Sendable {
             }
         }
         
-        return if let data = model.thumbnailRecord(at: sid,
-                                                   with: thumbnailType)?.decodedData,
-           let texture = try? Texture(imageData: data) {
-            .texture(texture)
-        } else if let thumbnail = model.thumbnailRecord(at: sid,
+        return if let thumbnail = model.thumbnailRecord(at: sid,
                                                         with: thumbnailType)?.decodedValue,
                   let texture = try? Texture(image: thumbnail) {
             .texture(texture)
@@ -2284,7 +2277,6 @@ final class RootView: View, @unchecked Sendable {
     }
     
     struct ThumbnailMipmap {
-        var thumbnail4Data: Data
         var thumbnail4: Image?
         var thumbnail16: Image?
         var thumbnail64: Image?
@@ -2310,9 +2302,8 @@ final class RootView: View, @unchecked Sendable {
             if let tm = thumbnailMipmap(from: sheetView),
                let sheetRecorder = model.sheetRecorders[sid] {
                 
-                saveThumbnailRecord(tm, in: sheetRecorder,
-                                    isPreparedWrite: isPreparedWrite)
-                baseThumbnailBlocks[sid] = try? Texture.block(from: tm.thumbnail4Data)
+                saveThumbnailRecord(tm, in: sheetRecorder, isPreparedWrite: isPreparedWrite)
+                setBaseThumbnail(tm, at: sid)
             }
         }
         updateStringRecord(at: sid, with: sheetView,
@@ -2334,9 +2325,7 @@ final class RootView: View, @unchecked Sendable {
         let thumbnail16 = thumbnail64?.resize(with: size)
         size = size / 4
         let thumbnail4 = thumbnail16?.resize(with: size)
-        guard let thumbnail4Data = thumbnail4?.data(.jpeg) else { return nil }
-        return ThumbnailMipmap(thumbnail4Data: thumbnail4Data,
-                               thumbnail4: thumbnail4,
+        return ThumbnailMipmap(thumbnail4: thumbnail4,
                                thumbnail16: thumbnail16,
                                thumbnail64: thumbnail64,
                                thumbnail256: thumbnail256,
@@ -2363,6 +2352,11 @@ final class RootView: View, @unchecked Sendable {
             srr.thumbnail256Record.isWillwrite = true
             srr.thumbnail1024Record.isWillwrite = true
         }
+    }
+    func setBaseThumbnail(_ tm: ThumbnailMipmap, at sid: UUID) {
+        guard let thumbnail = tm.thumbnail4,
+              let block = try? Texture.block(from: thumbnail) else { return }
+        baseThumbnailBlocks[sid] = block
     }
     func emptyNode(at shp: IntPoint) -> Node {
         let ssFrame = sheetFrame(with: shp)
@@ -2684,7 +2678,8 @@ final class RootView: View, @unchecked Sendable {
         
         let task = Task.detached(priority: .high) {
             try Task.checkCancellation()
-            let block = try Texture.block(from: thumbnailRecord, isMipmapped: true)
+            guard let thumbnail = thumbnailRecord.decodedValue else { throw ReadingError() }
+            let block = try Texture.block(from: thumbnail, isMipmapped: true)
             try Task.checkCancellation()
             Task { @MainActor in
                 guard let texture = try? Texture(block: block) else { return }
@@ -2758,10 +2753,9 @@ final class RootView: View, @unchecked Sendable {
                             sheetRecorder.sheetHistoryRecord.value = um
                             sheetRecorder.sheetHistoryRecord.isWillwrite = true
                             self?.updateStringRecord(at: sid, with: sheetView)
-                            if let tm = tm {
+                            if let tm {
                                 self?.saveThumbnailRecord(tm, in: sheetRecorder)
-                                self?.baseThumbnailBlocks[sid]
-                                = try? Texture.block(from: tm.thumbnail4Data)
+                                self?.setBaseThumbnail(tm, at: sid)
                             }
                         }
                     } else {
@@ -3182,8 +3176,8 @@ final class RootView: View, @unchecked Sendable {
         nsrr.sheetHistoryRecord.isWillwrite = true
         nsrr.stringRecord.isWillwrite = true
         
-        if let data = nsrr.thumbnail4Record.decodedData {
-            baseThumbnailBlocks[nsid] = try? Texture.block(from: data)
+        if let thumbnail = nsrr.thumbnail4Record.decodedValue {
+            baseThumbnailBlocks[nsid] = try? Texture.block(from: thumbnail)
         }
         
         return nsid
@@ -3225,8 +3219,8 @@ final class RootView: View, @unchecked Sendable {
         nsrr.sheetHistoryRecord.isWillwrite = true
         nsrr.stringRecord.isWillwrite = true
         
-        if let data = nsrr.thumbnail4Record.decodedData {
-            baseThumbnailBlocks[nsid] = try? Texture.block(from: data)
+        if let thumbnail = nsrr.thumbnail4Record.decodedValue {
+            baseThumbnailBlocks[nsid] = try? Texture.block(from: thumbnail)
         }
         
         return nsid
