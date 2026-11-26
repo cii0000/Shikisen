@@ -1109,17 +1109,6 @@ struct Texture {
     }
     init(cgImage: CGImage, isMipmapped: Bool = false) throws {
         try self.init(block: try Self.block(from: cgImage, isMipmapped: isMipmapped))
-//        print(cgImage.bitmapInfo)
-//        guard let cgColorSpace = cgImage.colorSpace else { throw TextureError() }
-//        let loader = MTKTextureLoader(device: Renderer.shared.device)
-//        do {
-//            mtl = try loader.newTexture(cgImage: cgImage, options: [.SRGB: false])
-//        } catch {
-//            print(error)
-//            throw error
-//        }
-//        isOpaque = cgImage.bitmapInfo.isOpaque
-//        self.cgColorSpace = cgColorSpace
     }
     static func block(from image: Image, isMipmapped: Bool = false) throws -> Block {
         try block(from: image.cg, isMipmapped: isMipmapped)
@@ -1356,42 +1345,7 @@ struct Image {
     }
     init?(url: URL) {
         guard let cg = CGImage.decoded(url: url) else { return nil }
-//        let cs = ColorSpace.sRGB.cg
-//        if cg.colorSpace?.name == cs?.name
-//            && (cg.bitmapInfo.alpha == .premultipliedLast
-//                 || cg.bitmapInfo.alpha == .noneSkipLast) {
-//            guard let nCG = cg.convertToStraightAlpha() else { return nil }
-            self.cg = cg//nCG
-//        } else {
-//            let isNoneAlpha = cg.bitmapInfo.alpha == .noneSkipLast
-//            || cg.bitmapInfo.alpha == .noneSkipFirst
-//            || cg.bitmapInfo.alpha == .none
-//            let bitmapInfo = CGBitmapInfo(alpha: isNoneAlpha ?
-//                .noneSkipLast : .premultipliedLast)
-//            guard let data = cg.dataProvider,
-//                  let colorSpace = cg.colorSpace,
-//                  let nCG = CGImage(width: cg.width,
-//                                       height: cg.height,
-//                                       bitsPerComponent: cg.bitsPerComponent,
-//                                       bitsPerPixel: cg.bitsPerPixel,
-//                                       bytesPerRow: cg.bytesPerRow,
-//                                       space: colorSpace,
-//                                       bitmapInfo: cg.bitmapInfo,
-//                                       provider: data,
-//                                       decode: nil,
-//                                       shouldInterpolate: false,
-//                                       intent: .absoluteColorimetric),
-//                  let ctx = CGContext(data: nil,
-//                                      width: cg.width,
-//                                      height: cg.height,
-//                                      bitsPerComponent: 8,
-//                                      bytesPerRow: 4 * cg.width,
-//                                      space: cs,
-//                                      bitmapInfo: bitmapInfo) else { return nil }
-//            ctx.draw(nCG, in: CGRect(x: 0, y: 0, width: nCG.width, height: nCG.height))
-//            guard let nnCG = ctx.makeImage()?.convertToStraightAlpha() else { return nil }
-//            self.cg = nnCG
-//        }
+        self.cg = cg
     }
     init?<T>(size: Size, color: Color, type: T.Type) {
         let isOpaque = color.opacity == 1
@@ -1630,71 +1584,6 @@ extension CGImage {
     
     var size: Size {
         Size(width: width, height: height)
-    }
-    
-    func convertToStraightAlpha() -> CGImage? {
-        guard self.bitmapInfo.alpha == .premultipliedFirst
-                || self.bitmapInfo.alpha == .premultipliedLast else { return self }
-        guard let colorSpace else { return nil }
-        guard let ctx = CGContext(data: nil, width: width, height: height,
-                                  bitsPerComponent: bitsPerComponent,
-                                  bytesPerRow: bytesPerRow, space: colorSpace,
-                                  bitmapInfo: bitmapInfo) else { return nil }
-        ctx.draw(self, in: .init(x: 0, y: 0, width: width, height: height))
-        let isFirst = bitmapInfo.alpha == .premultipliedFirst
-        switch bitsPerComponent {
-        case 8:
-            guard let bitmap = Bitmap<UInt8>(ctx) else { return nil }
-            for y in 0 ..< height {
-                for x in 0 ..< width {
-                    let (ai, ri, bi) = isFirst ? (0, 1, 3) : (3, 0, 2)
-                    let a = Int(bitmap[x, y, ai])
-                    if a > 0 {
-                        for c in ri ... bi {
-                            let v = Int(bitmap[x, y, c]) * 255
-                            bitmap[x, y, c] = .init(min(255, (v + a / 2) / a))
-                        }
-                    }
-                }
-            }
-        case 16:
-            guard let bitmap = Bitmap<UInt16>(ctx) else { return nil }
-            for y in 0 ..< height {
-                for x in 0 ..< width {
-                    let (ai, ri, bi) = isFirst ? (0, 1, 3) : (3, 0, 2)
-                    let a = Int(bitmap[x, y, ai])
-                    if a > 0 {
-                        for c in ri ... bi {
-                            let v = Int(bitmap[x, y, c]) * 65535
-                            bitmap[x, y, c] = .init(min(65535, (v + a / 2) / a))
-                        }
-                    }
-                }
-            }
-        default:
-            guard let bitmap = Bitmap<Float>(ctx) else { return nil }
-            for y in 0 ..< height {
-                for x in 0 ..< width {
-                    let (ai, ri, bi) = isFirst ? (0, 1, 3) : (3, 0, 2)
-                    let a = bitmap[x, y, ai]
-                    if a > 0 {
-                        for c in ri ... bi {
-                            bitmap[x, y, c] /= a
-                        }
-                    }
-                }
-            }
-        }
-        guard let cgImage = ctx.makeImage(),
-                let provider = cgImage.dataProvider else { return nil }
-        var bitmapInfo = bitmapInfo
-        bitmapInfo.alpha = isFirst ? .first : .last
-        return CGImage(width: width, height: height,
-                       bitsPerComponent: bitsPerComponent, bitsPerPixel: bitsPerPixel,
-                       bytesPerRow: bytesPerRow, space: colorSpace,
-                       bitmapInfo: bitmapInfo,
-                       provider: provider,
-                       decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
 extension CGImage {
