@@ -736,6 +736,12 @@ extension ColorSpace {
         case .sRGBHDR, .sRGBHDRLinear, .p3HDR, .p3HDRLinear: true
         }
     }
+    var isLinear: Bool {
+        switch self {
+        case .sRGBLinear, .p3Linear, .sRGBHDRLinear, .p3HDRLinear: true
+        default: false
+        }
+    }
     var noHDR: ColorSpace {
         switch self {
         case .sRGBHDR: .sRGB

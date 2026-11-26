@@ -1109,7 +1109,6 @@ struct Texture {
     }
     init(cgImage: CGImage, isMipmapped: Bool = false) throws {
         try self.init(block: try Self.block(from: cgImage, isMipmapped: isMipmapped))
-        
 //        print(cgImage.bitmapInfo)
 //        guard let cgColorSpace = cgImage.colorSpace else { throw TextureError() }
 //        let loader = MTKTextureLoader(device: Renderer.shared.device)
@@ -1126,34 +1125,85 @@ struct Texture {
         try block(from: image.cg, isMipmapped: isMipmapped)
     }
     static func block(from cgImage: CGImage, isMipmapped: Bool = false) throws -> Block {
-//        cgImage.bitmapInfo
-//        var cgImage = cgImage
-//        guard cgImage.bitmapInfo.pixelFormat == .packed else { throw TextureError() }
-//        switch cgImage.bitmapInfo.alpha {
-//        case .first:
-//            cgImage.bitmapInfo.byteOrder != .order32Little
-//            //replace RGBA
-//        case .last: break
-//        case .none: throw TextureError()
-//        case .noneSkipFirst:
-//            //replace RGBA
-//        case .alphaOnly: throw TextureError()
-//        case .noneSkipLast: break
-//        case .premultipliedFirst:
-//            guard let nCGImage = cgImage.convertToStraightAlpha() else { throw TextureError() }
-//            //replace RGBA convertstraight
-//            
-//        case .premultipliedLast:
-//            guard let nCGImage = cgImage.convertToStraightAlpha() else { throw TextureError() }
-//            cgImage = nCGImage
-//            //convertstraight
-//        @unknown default: throw TextureError()
-//        }
-//        MTKTextureLoader
+        var bitmapInfo = cgImage.bitmapInfo
+        let isBGR = bitmapInfo == CGBitmapInfo.straightBGRA
+        
+        switch cgImage.bitmapInfo.alpha {
+        case .first, .noneSkipFirst, .premultipliedFirst:
+            if cgImage.bitmapInfo.isFloat {
+                bitmapInfo.alpha = switch cgImage.bitmapInfo.alpha {
+                case .first: .premultipliedLast
+                case .noneSkipFirst: .noneSkipLast
+                case.premultipliedFirst: .premultipliedLast
+                default: fatalError()
+                }
+            }
+            if cgImage.bitmapInfo.isBig {
+                bitmapInfo.byteOrder = .order32Little
+            }
+        case .last, .noneSkipLast, .premultipliedLast:
+            if cgImage.bitmapInfo.isLittle {
+                if !cgImage.bitmapInfo.isFloat && cgImage.bitsPerComponent == 16 {
+                    bitmapInfo.byteOrder = .order16Little
+                }
+            } else {
+                if cgImage.bitmapInfo.isFloat {
+                    bitmapInfo.byteOrder = .order32Little
+                }
+            }
+        case .none, .alphaOnly:
+            bitmapInfo = .premultipliedRGBA
+        @unknown default: throw TextureError()
+        }
+        if cgImage.bitmapInfo.pixelFormat != .packed {
+            bitmapInfo.pixelFormat = .packed
+        }
+        
+        var cgImage = cgImage
+        let colorSpace: ColorSpace
+        if let cgColorSpace = cgImage.colorSpace,
+           let nColorSpace = ColorSpace(cgColorSpace),
+            nColorSpace == .sRGB || nColorSpace == .sRGBLinear {
+            
+            colorSpace = nColorSpace
+            
+            if cgImage.bitsPerComponent == 16 && !colorSpace.isLinear {
+                guard let nCGImage = cgImage.with(.sRGBLinear,
+                                                  isOpaque: cgImage.bitmapInfo.isOpaque,
+                                                  type: UInt16.self) else { throw TextureError() }
+                cgImage = nCGImage
+            } else if cgImage.bitmapInfo.isPremultiplied && !colorSpace.isLinear {
+                if cgImage.bitmapInfo.isFloat {
+                    guard let nCGImage = cgImage.with(.sRGBLinear, isOpaque: false,
+                                                      type: Float.self) else { throw TextureError() }
+                    cgImage = nCGImage
+                } else {
+                    guard let nCGImage = cgImage.with(.sRGBLinear, isOpaque: false,
+                                                      type: UInt16.self) else { throw TextureError() }
+                    cgImage = nCGImage
+                }
+            } else if bitmapInfo != cgImage.bitmapInfo
+                        && bitmapInfo.alpha != .first && bitmapInfo.alpha != .last {
+                guard let nCGImage = cgImage.with(bitmapInfo) else { throw TextureError() }
+                cgImage = nCGImage
+            }
+        } else {
+            if cgImage.bitmapInfo.isFloat {
+                guard let nCGImage = cgImage.with(.sRGBLinear, isOpaque: false,
+                                                  type: Float.self) else { throw TextureError() }
+                cgImage = nCGImage
+            } else {
+                guard let nCGImage = cgImage.with(.sRGBLinear, isOpaque: false,
+                                                  type: UInt16.self) else { throw TextureError() }
+                cgImage = nCGImage
+            }
+            colorSpace = .sRGBLinear
+        }
         
         guard let dp = cgImage.dataProvider,
-              let data = dp.data, let cgColorSpace = cgImage.colorSpace,
-              let colorSpace = ColorSpace(cgColorSpace) else { throw TextureError() }
+              let data = dp.data, let nCGColorSpace = cgImage.colorSpace,
+              let nColorSpace = ColorSpace(nCGColorSpace)
+        else { throw TextureError() }
         let iw = cgImage.width, ih = cgImage.height
         
         var items = [Block.Item(providerData: data as Data, width: iw, height: ih,
@@ -1179,9 +1229,9 @@ struct Texture {
             }
         }
         
-        return .init(colorSpace: colorSpace,
-                     isBGR: false,
-                     isFloat: cgImage.bitmapInfo.component == .float,
+        return .init(colorSpace: nColorSpace,
+                     isBGR: isBGR,
+                     isFloat: cgImage.bitmapInfo.isFloat,
                      bpc: cgImage.bitsPerComponent,
                      isOpaque: cgImage.bitmapInfo.isOpaque, items: items)
     }
@@ -1195,7 +1245,7 @@ struct Texture {
         } else if block.colorSpace.isHDR {
             .bgra10_xr_srgb
         } else {
-            block.colorSpace == .sRGBLinear ?
+            block.colorSpace.isLinear ?
             (block.isBGR ? .bgra8Unorm : (block.bpc == 16 ? .rgba16Unorm : .rgba8Unorm)) :
             (block.isBGR ? .bgra8Unorm_srgb : .rgba8Unorm_srgb)
         }
@@ -1245,7 +1295,6 @@ extension Texture: Equatable {
 }
 extension MTLTexture {
     func cgImage(with colorSpace: CGColorSpace, mipmapLevel: Int = 0) throws -> CGImage {
-        print(pixelFormat)
         if pixelFormat == .rgba16Float || pixelFormat == .rgba32Float
             || pixelFormat == .rgba16Unorm {
             let ctx = CIContext(mtlDevice: self.device)
@@ -1381,22 +1430,7 @@ struct Image {
     }
     
     func with<T>(_ cs: ColorSpace?, isOpaque: Bool, type: T.Type) -> Image? {
-        let isGrayscale = cs == nil
-        let bitmapInfo = CGBitmapInfo(isGrayscale: isGrayscale, isOpaque: isOpaque,
-                                      type: type)
-        if cs?.cg == cg.colorSpace
-            && cg.bitmapInfo.isFloat == bitmapInfo.isFloat
-            && cg.bitmapInfo.isOpaque == bitmapInfo.isOpaque {
-            return self
-        }
-        let space = cs?.cg ?? CGColorSpaceCreateDeviceGray()
-        guard let ctx = CGContext(data: nil,
-                                  width: cg.width, height: cg.height,
-                                  bitsPerComponent: MemoryLayout<T>.size * 8,
-                                  bytesPerRow: 0, space: space,
-                                  bitmapInfo: bitmapInfo) else { return nil }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-        return if let ncg = ctx.makeImage() {
+        if let ncg = cg.with(cs, isOpaque: isOpaque, type: type) {
             Image(cgImage: ncg)
         } else {
             nil
@@ -1539,6 +1573,46 @@ extension CGImage {
                      decode: nil, shouldInterpolate: false,
                      intent: .defaultIntent)
     }
+    func with<T>(_ cs: ColorSpace?, isOpaque: Bool, type: T.Type) -> CGImage? {
+        let isGrayscale = cs == nil
+        let bitmapInfo = CGBitmapInfo(isGrayscale: isGrayscale, isOpaque: isOpaque,
+                                      type: type)
+        if cs?.cg == colorSpace
+            && bitmapInfo.isFloat == bitmapInfo.isFloat
+            && bitmapInfo.isOpaque == bitmapInfo.isOpaque {
+            return self
+        }
+        let space = cs?.cg ?? CGColorSpaceCreateDeviceGray()
+        guard let ctx = CGContext(data: nil,
+                                  width: width, height: height,
+                                  bitsPerComponent: MemoryLayout<T>.size * 8,
+                                  bytesPerRow: 0, space: space,
+                                  bitmapInfo: bitmapInfo) else { return nil }
+        ctx.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx.makeImage()
+    }
+    func with(_ cs: ColorSpace?) -> CGImage? {
+        with(cs, bitmapInfo)
+    }
+    func with(_ cs: ColorSpace?, _ bitmapInfo: CGBitmapInfo) -> CGImage? {
+        let space = cs?.cg ?? CGColorSpaceCreateDeviceGray()
+        guard let ctx = CGContext(data: nil,
+                                  width: width, height: height,
+                                  bitsPerComponent: bitsPerComponent,
+                                  bytesPerRow: 0, space: space,
+                                  bitmapInfo: bitmapInfo) else { return nil }
+        ctx.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx.makeImage()
+    }
+    func with(_ bitmapInfo: CGBitmapInfo) -> CGImage? {
+        guard let ctx = CGContext(data: nil,
+                                  width: width, height: height,
+                                  bitsPerComponent: bitsPerComponent,
+                                  bytesPerRow: 0, space: colorSpace,
+                                  bitmapInfo: bitmapInfo) else { return nil }
+        ctx.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx.makeImage()
+    }
 }
 extension CGImage {
     static func decoded(url: URL) -> CGImage? {
@@ -1558,40 +1632,70 @@ extension CGImage {
         Size(width: width, height: height)
     }
     
-//    func convertToStraightAlpha() -> CGImage? {
-//        guard bitmapInfo.alpha == .premultipliedFirst
-//                || bitmapInfo.alpha == .premultipliedLast else { return self }
-//        guard let colorSpace else { return nil }
-////        bitsPerComponent == 8
-//        var bytes = [UInt8](repeating: 0, count: height * bytesPerRow)
-//        guard let ctx = CGContext(data: &bytes, width: width, height: height,
-//                                  bitsPerComponent: bitsPerComponent,
-//                                  bytesPerRow: bytesPerRow, space: colorSpace,
-//                                  bitmapInfo: bitmapInfo) else { return nil }
-//        ctx.draw(self, in: .init(x: 0, y: 0, width: width, height: height))
-//        let maxV = Double(UInt8.max)
-//        for i in stride(from: 0, to: bytes.count, by: 4) {
-//            let a = bytes[i + 3]
-//            if a > 0 {
-//                let rgb = Double3(.init(bytes[i]) / maxV,
-//                                  .init(bytes[i + 1]) / maxV,
-//                                  .init(bytes[i + 2]) / maxV)
-//                let linearRGB = ColorSpace.sRGB.rgbToLinearRGB(rgb)
-//                
-//                for c in 0 ..< 3 {
-//                    let v = bytes[i + c] * UInt8.max
-//                    bytes[i + c] = .init(min(UInt8.max, (v + a / 2) / a))
-//                }
-//            }
-//        }
-//        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
-//        return CGImage(width: width, height: height,
-//                       bitsPerComponent: bitsPerComponent, bitsPerPixel: bitsPerPixel,
-//                       bytesPerRow: bytesPerRow, space: colorSpace,
-//                       bitmapInfo: .init(alpha: .last),
-//                       provider: provider,
-//                       decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-//    }
+    func convertToStraightAlpha() -> CGImage? {
+        guard self.bitmapInfo.alpha == .premultipliedFirst
+                || self.bitmapInfo.alpha == .premultipliedLast else { return self }
+        guard let colorSpace else { return nil }
+        guard let ctx = CGContext(data: nil, width: width, height: height,
+                                  bitsPerComponent: bitsPerComponent,
+                                  bytesPerRow: bytesPerRow, space: colorSpace,
+                                  bitmapInfo: bitmapInfo) else { return nil }
+        ctx.draw(self, in: .init(x: 0, y: 0, width: width, height: height))
+        let isFirst = bitmapInfo.alpha == .premultipliedFirst
+        switch bitsPerComponent {
+        case 8:
+            guard let bitmap = Bitmap<UInt8>(ctx) else { return nil }
+            for y in 0 ..< height {
+                for x in 0 ..< width {
+                    let (ai, ri, bi) = isFirst ? (0, 1, 3) : (3, 0, 2)
+                    let a = Int(bitmap[x, y, ai])
+                    if a > 0 {
+                        for c in ri ... bi {
+                            let v = Int(bitmap[x, y, c]) * 255
+                            bitmap[x, y, c] = .init(min(255, (v + a / 2) / a))
+                        }
+                    }
+                }
+            }
+        case 16:
+            guard let bitmap = Bitmap<UInt16>(ctx) else { return nil }
+            for y in 0 ..< height {
+                for x in 0 ..< width {
+                    let (ai, ri, bi) = isFirst ? (0, 1, 3) : (3, 0, 2)
+                    let a = Int(bitmap[x, y, ai])
+                    if a > 0 {
+                        for c in ri ... bi {
+                            let v = Int(bitmap[x, y, c]) * 65535
+                            bitmap[x, y, c] = .init(min(65535, (v + a / 2) / a))
+                        }
+                    }
+                }
+            }
+        default:
+            guard let bitmap = Bitmap<Float>(ctx) else { return nil }
+            for y in 0 ..< height {
+                for x in 0 ..< width {
+                    let (ai, ri, bi) = isFirst ? (0, 1, 3) : (3, 0, 2)
+                    let a = bitmap[x, y, ai]
+                    if a > 0 {
+                        for c in ri ... bi {
+                            bitmap[x, y, c] /= a
+                        }
+                    }
+                }
+            }
+        }
+        guard let cgImage = ctx.makeImage(),
+                let provider = cgImage.dataProvider else { return nil }
+        var bitmapInfo = bitmapInfo
+        bitmapInfo.alpha = isFirst ? .first : .last
+        return CGImage(width: width, height: height,
+                       bitsPerComponent: bitsPerComponent, bitsPerPixel: bitsPerPixel,
+                       bytesPerRow: bytesPerRow, space: colorSpace,
+                       bitmapInfo: bitmapInfo,
+                       provider: provider,
+                       decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
 }
 extension CGImage {
     func data(_ fileType: Image.FileType) -> Data? {
@@ -1640,10 +1744,6 @@ extension CGBitmapInfo {
                                              component: .float, byteOrder: .order32Little)
     static let straightBGRA = Self(alpha: .first,
                                    component: .integer, byteOrder: .order32Little)
-    static let straightRGBA = Self(alpha: .last,
-                                   component: .integer, byteOrder: .order32Big)
-    static let straightRGBA16 = Self(alpha: .last,
-                                     component: .integer, byteOrder: .order16Little)
     static let straightRGBAFloat = Self(alpha: .last,
                                         component: .float, byteOrder: .order32Little)
     static let bgrNoneA = Self(alpha: .noneSkipFirst,
@@ -1676,12 +1776,27 @@ extension CGBitmapInfo {
         default: fatalError()
         }
     }
+    var isLittle: Bool {
+        switch byteOrder {
+        case .orderDefault, .order32Little, .order16Little, .order16Host, .order32Host: true
+        default: false
+        }
+    }
+    var isBig: Bool {
+        !isLittle
+    }
     var isFloat: Bool {
         component == .float
     }
     var isOpaque: Bool {
         switch alpha {
         case .noneSkipLast, .noneSkipFirst, .none: true
+        default: false
+        }
+    }
+    var isPremultiplied: Bool {
+        switch alpha {
+        case .premultipliedFirst, .premultipliedLast: true
         default: false
         }
     }
@@ -1768,21 +1883,18 @@ extension Bloom {
                         _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
         guard isDrawable, let b = node.bounds?.integral else { return nil }
         let inputW = Int(b.width * renderScale), inputH = Int(b.height * renderScale)
-        guard let inputBitmap = Bitmap<Float>(width: inputW, height: inputH,
-                                              .grayscale,
-                                              isSnapBytesPerRow: true) else { return nil }
-        inputBitmap.set(fillColor: Color(white: 0))
-        inputBitmap.fill(b)
-        node.render(in: b, to: b.size * renderScale, in: inputBitmap)
-        maskNode?.render(in: b, to: b.size * renderScale, in: inputBitmap)
-        let input = inputBitmap.pixels
+        guard let input = Bitmap<Float>(width: inputW, height: inputH,
+                                              .grayscale) else { return nil }
+        input.set(fillColor: Color(white: 0))
+        input.fill(b)
+        node.render(in: b, to: b.size * renderScale, in: input)
+        maskNode?.render(in: b, to: b.size * renderScale, in: input)
         
         let maxRadius = radius * renderScale
         let kernelW = Int(maxRadius.rounded(.up)) * 2 + 1
         let kernelH = kernelW
-        guard let kernelBitmap = Bitmap<Float>(width: kernelW, height: kernelH,
-                                               .sRGBLinear,
-                                               isSnapBytesPerRow: true) else { return nil }
+        guard let kernel = Bitmap<Float>(width: kernelW, height: kernelH,
+                                         .sRGBLinear) else { return nil }
         let centerP = Point(kernelW / 2, kernelH / 2)
         let rgba = RGBA(color.with(.sRGBLinear).lcha, .sRGBLinear)
         let startRainbowWidth = startRainbowWidth * renderScale
@@ -1815,15 +1927,15 @@ extension Bloom {
             let path = CGMutablePath()
             path.move(to: centerP.cg)
             path.addLine(to: endP.cg)
-            kernelBitmap.ctx.saveGState()
-            kernelBitmap.ctx.addPath(path)
-            kernelBitmap.set(lineWidth: 1 * renderScale)
-            kernelBitmap.ctx.replacePathWithStrokedPath()
-            kernelBitmap.ctx.clip()
-            kernelBitmap.ctx.drawLinearGradient(gradient,
+            kernel.ctx.saveGState()
+            kernel.ctx.addPath(path)
+            kernel.set(lineWidth: 1 * renderScale)
+            kernel.ctx.replacePathWithStrokedPath()
+            kernel.ctx.clip()
+            kernel.ctx.drawLinearGradient(gradient,
                                                 start: centerP.cg, end: endP.cg,
                                                 options: [])
-            kernelBitmap.ctx.restoreGState()
+            kernel.ctx.restoreGState()
         }
         
         var rColors = [CGColor](), rLocations = [CGFloat]()
@@ -1839,21 +1951,16 @@ extension Bloom {
         guard let rGradient = CGGradient(colorsSpace: nil,
                                          colors: rColors as CFArray,
                                          locations: rLocations) else { return nil }
-        kernelBitmap.ctx.setBlendMode(.plusLighter)
-        kernelBitmap.ctx.drawRadialGradient(rGradient,
+        kernel.ctx.setBlendMode(.plusLighter)
+        kernel.ctx.drawRadialGradient(rGradient,
                                             startCenter: centerP.cg, startRadius: 0,
                                             endCenter: centerP.cg, endRadius: maxRadius,
                                             options: [])
-        let kernel4 = kernelBitmap.pixels
         
         do {
             let conv = GraphFFTConvolve()
-            let (output, outputW, outputH)
-            = try conv.convolve(input: input, inputW: inputW, inputH: inputH,
-                                kernel4: kernel4, kernelW: kernelW, kernelH: kernelH)
-            let nOutput = output.map { $0.clipped(min: 0, max: 1) }
-            guard let image = Image(pixels: nOutput, width: outputW, height: outputH,
-                                    space: colorSpace, isOpaque: true) else { return nil }
+            let output = try conv.convolve(input: input, kernel4: kernel)
+            guard let image = output.image else { return nil }
             if isUInt16 {
                 return if let nImage = image.with(colorSpace, isOpaque: true,
                                                   type: UInt16.self) {
@@ -1872,10 +1979,8 @@ extension Bloom {
 
 final class GraphFFTConvolve {
     struct FFTError: LocalizedError {}
-    func convolve(input: [Float], inputW: Int, inputH: Int,
-                  kernel4: [Float], kernelW: Int, kernelH: Int) throws -> (output: [Float],
-                                                                           outputW: Int,
-                                                                           outputH: Int) {
+    func convolve(input: Bitmap<Float>, kernel4: Bitmap<Float>,
+                  isClipped: Bool = true) throws -> Bitmap<Float> {
         let graph = MPSGraph(), device = Renderer.shared.device
         let forwardFFTDesc = MPSGraphFFTDescriptor()
         forwardFFTDesc.inverse = false
@@ -1884,15 +1989,17 @@ final class GraphFFTConvolve {
         inverseFFTDesc.inverse = true
         inverseFFTDesc.scalingMode = .size
         
+        let inputW = input.width, inputH = input.height
+        let kernelW = kernel4.width, kernelH = kernel4.height
         let outputW = inputW + kernelW - 1, outputH = inputH + kernelH - 1
         let fftW = outputW.nextPow2(), fftH = outputH.nextPow2()
-        let fftWH = fftW * fftH, outputWH = outputW * outputH
+        let fftWH = fftW * fftH
         
         let paddedInput = {
             var result = [Float](repeating: 0, count: fftWH)
             for y in 0 ..< inputH {
                 for x in 0 ..< inputW {
-                    result[y * fftW + x] = input[y * inputW + x]
+                    result[y * fftW + x] = input[x, y]
                 }
             }
             return result
@@ -1910,7 +2017,7 @@ final class GraphFFTConvolve {
             for y in 0 ..< kernelH {
                 for x in 0 ..< kernelW {
                     let dst = y * fftW + x
-                    let src = (y * kernelW + x) * 4
+                    let src = kernel4.position(x, y)
                     result[dst] = kernel4[src]
                     result[dst + fftWH] = kernel4[src + 1]
                     result[dst + 2 * fftWH] = kernel4[src + 2]
@@ -1935,18 +2042,32 @@ final class GraphFFTConvolve {
         var fftOutput = [Float](repeating: 0, count: fftWH * 3)
         fftOutput.withUnsafeMutableBytes { ndarray.readBytes($0.baseAddress!,
                                                              strideBytes: nil) }
-        var output = [Float](repeating: 0, count: outputWH * 4)
-        for y in 0 ..< outputH {
-            for x in 0 ..< outputW {
-                let src = y * fftW + x
-                let dst = (y * outputW + x) * 4
-                output[dst] = fftOutput[src]
-                output[dst + 1] = fftOutput[src + fftWH]
-                output[dst + 2] = fftOutput[src + fftWH * 2]
-                output[dst + 3] = 1
+        guard let output = Bitmap<Float>(width: outputW, height: outputH, .sRGBLinear,
+                                         isOpaque: true) else { throw FFTError() }
+        if isClipped {
+            for y in 0 ..< outputH {
+                for x in 0 ..< outputW {
+                    let src = y * fftW + x
+                    let dst = output.position(x, y)
+                    output[dst] = fftOutput[src].clipped(min: 0, max: 1)
+                    output[dst + 1] = fftOutput[src + fftWH].clipped(min: 0, max: 1)
+                    output[dst + 2] = fftOutput[src + fftWH * 2].clipped(min: 0, max: 1)
+                    output[dst + 3] = 1
+                }
+            }
+        } else {
+            for y in 0 ..< outputH {
+                for x in 0 ..< outputW {
+                    let src = y * fftW + x
+                    let dst = output.position(x, y)
+                    output[dst] = fftOutput[src]
+                    output[dst + 1] = fftOutput[src + fftWH]
+                    output[dst + 2] = fftOutput[src + fftWH * 2]
+                    output[dst + 3] = 1
+                }
             }
         }
-        return (output, outputW, outputH)
+        return output
     }
 }
 
@@ -2087,6 +2208,14 @@ final class Bitmap<Value: Equatable> {
                                   count: height * ctx.bytesPerRow / MemoryLayout<Value>.size))
     }
     
+    subscript(_ x: Int) -> Value {
+        get {
+            data[x]
+        }
+        set {
+            data[x] = newValue
+        }
+    }
     subscript(_ x: Int, _ y: Int) -> Value {
         get {
             data[offsetPerRow * y + x]
@@ -2102,6 +2231,9 @@ final class Bitmap<Value: Equatable> {
         set {
             data[offsetPerRow * y + offsetPerPixel * x + row] = newValue
         }
+    }
+    func position(_ x: Int, _ y: Int) -> Int {
+        offsetPerRow * y + offsetPerPixel * x
     }
     func draw(_ image: Image, in rect: Rect, interpolation: ImageInterpolation = .lanczos) {
         ctx.interpolationQuality = interpolation.cg

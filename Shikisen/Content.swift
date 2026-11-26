@@ -52,6 +52,9 @@ struct Content: Hashable {
         case aiff
         case png
         case jpeg
+        case tiff
+        case heif
+        case heic
         
         var name: String {
             switch self {
@@ -63,6 +66,9 @@ struct Content: Hashable {
             case .aiff: "AIFF"
             case .png: "PNG"
             case .jpeg: "JPEG"
+            case .tiff: "TIFF"
+            case .heif: "HEIF"
+            case .heic: "HEIC"
             }
         }
         var utType: UTType {
@@ -75,6 +81,9 @@ struct Content: Hashable {
             case .aiff: .init(filenameExtension: "aiff")!
             case .png: .init(filenameExtension: "png")!
             case .jpeg: .init(filenameExtension: "jpg")!
+            case .tiff: .init(filenameExtension: "tiff")!
+            case .heif: .init(filenameExtension: "heif")!
+            case .heic: .init(filenameExtension: "heic")!
             }
         }
     }
