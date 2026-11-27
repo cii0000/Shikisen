@@ -16,6 +16,7 @@
 // along with Shikisen.  If not, see <http://www.gnu.org/licenses/>.
 
 import struct Foundation.UUID
+import struct Foundation.Data
 
 struct Border: Hashable {
     var location = 0.0, orientation = Orientation.horizontal
@@ -1049,6 +1050,60 @@ extension SheetSelection: Protobuf {
     }
 }
 
+struct Spectrogramer: Hashable {
+    struct Item: Hashable {
+        var imageDatas: [Data]
+        var frameCount: Int
+    }
+    
+    var contentItems = [UUID: Item]()
+    var scoreItems = [UUID: Item]()
+}
+extension Spectrogramer: Protobuf {
+    init(_ pb: PBSpectrogramer) throws {
+        contentItems = try pb.contentItems.reduce(into:.init()) {
+            $0[try .init($1.id)] = .init(imageDatas: $1.imageDatas,
+                                         frameCount: Int($1.frameCount))
+        }
+        scoreItems = try pb.scoreItems.reduce(into:.init()) {
+            $0[try .init($1.id)] = .init(imageDatas: $1.imageDatas,
+                                         frameCount: Int($1.frameCount))
+        }
+    }
+    var pb: PBSpectrogramer {
+        .with {
+            $0.contentItems = contentItems.sorted { $0.key < $1.key }.map { v in
+                .with {
+                    $0.imageDatas = v.value.imageDatas
+                    $0.frameCount = Int64(v.value.frameCount)
+                    $0.id = v.key.pb
+                }
+            }
+            $0.scoreItems = scoreItems.sorted { $0.key < $1.key }.map { v in
+                .with {
+                    $0.imageDatas = v.value.imageDatas
+                    $0.frameCount = Int64(v.value.frameCount)
+                    $0.id = v.key.pb
+                }
+            }
+        }
+    }
+}
+extension Spectrogramer.Item {
+    init(_ images: [Image], frameCount: Int) {
+        imageDatas = images.compactMap { $0.data(.png) }
+        self.frameCount = frameCount
+    }
+    func decodedImages() -> [Image] {
+        imageDatas.compactMap { .init(data: $0) }
+    }
+}
+extension Spectrogramer {
+    var isEmpty: Bool {
+        contentItems.isEmpty && scoreItems.isEmpty
+    }
+}
+
 struct Sheet: Hashable {
     var animation = Animation(keyframes: [Keyframe(beat: 0)])
     var score = Score()
@@ -1058,6 +1113,7 @@ struct Sheet: Hashable {
     var backgroundUUColor = Sheet.defalutBackgroundUUColor
     var selection = SheetSelection.empty
     var keyframePose = Pose.identity
+    var spectrogramer: Spectrogramer?
 }
 extension Sheet: Protobuf {
     init(_ pb: PBSheet) throws {
@@ -1079,6 +1135,7 @@ extension Sheet: Protobuf {
         }
         keyframePose = pb.hasKeyframePose ?
         ((try? .init(pb.keyframePose)) ?? .identity) : .identity
+        if pb.hasSpectrogramer { spectrogramer = try? .init(pb.spectrogramer) }
     }
     var pb: PBSheet {
         .with {
@@ -1090,6 +1147,7 @@ extension Sheet: Protobuf {
             $0.backgroundUucolor = backgroundUUColor.pb
             $0.selection = selection.pb
             if !keyframePose.isIdentity { $0.keyframePose = keyframePose.pb }
+            if let spectrogramer { $0.spectrogramer = spectrogramer.pb }
         }
     }
 }

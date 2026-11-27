@@ -379,6 +379,16 @@ message PBSheetSelection {
     }
 }
 
+message PBSpectrogramerItem {
+    repeated bytes imageDatas = 1;
+    int64 frameCount = 2;
+    PBUUID id = 3;
+}
+message PBSpectrogramer {
+    repeated PBSpectrogramerItem scoreItems = 1;
+    repeated PBSpectrogramerItem contentItems = 2;
+}
+
 message PBSheet {
     PBAnimation animation = 6;
     PBScore score = 10;
@@ -388,6 +398,7 @@ message PBSheet {
     PBUUColor backgroundUUColor = 5;
     PBSheetSelection selection = 13;
     optional PBPose keyframePose = 14;
+    optional PBSpectrogramer spectrogramer = 15;
 }
 
 message PBWorldSelection {

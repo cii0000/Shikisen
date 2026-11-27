@@ -911,7 +911,7 @@ final class RootView: View, @unchecked Sendable {
             guard handler("\(i) / \(model.sheetRecorders.count - 1)") else { return }
             let record = sheetRecorder.sheetRecord
             guard let sheet = record.decodedValue,
-                  let shp = sheetPosition(at: sheetID) else { return }
+                  let shp = sheetPosition(at: sheetID) else { continue }
             let sheetBinder = RecordBinder(value: sheet,
                                            record: record)
             let sheetView = SheetView(binder: sheetBinder, keyPath: \SheetBinder.value,
@@ -921,8 +921,7 @@ final class RootView: View, @unchecked Sendable {
             sheetView.bounds = Rect(size: frame.size)
             sheetView.node.allChildrenAndSelf { $0.updateDatas() }
             
-            sheetView.contentsView.elementViews.forEach { $0.updateSpectrogram() }
-            sheetView.scoreView.updateSpectrogram()
+            sheetView.updateWithSpectrogramer()
             
             sheetView.stopNotifications.append { [weak self] _ in
                 self?.showSelected()
@@ -953,7 +952,7 @@ final class RootView: View, @unchecked Sendable {
             let (_, sheetRecorder) = v
             guard handler("\(i) / \(model.sheetRecorders.count - 1)") else { return }
             let record = sheetRecorder.sheetRecord
-            guard let sheet = record.decodedValue else { return }
+            guard let sheet = record.decodedValue else { continue }
             if sheet.isEnabledAnimation {
                 record.value = sheet
                 record.isWillwrite = true
@@ -961,17 +960,26 @@ final class RootView: View, @unchecked Sendable {
             }
         }
     }
-    func resetAllMusicSheets(_ handler: (String) -> (Bool)) {
+    func resetAllAudioSheets(_ handler: (String) -> (Bool)) {
         for (i, v) in model.sheetRecorders.enumerated() {
-            let (_, sheetRecorder) = v
+            let (sheetID, sheetRecorder) = v
             guard handler("\(i) / \(model.sheetRecorders.count - 1)") else { return }
             let record = sheetRecorder.sheetRecord
-            guard let sheet = record.decodedValue else { return }
-            if sheet.isEnabledAudio {
-                record.value = sheet
-                record.isWillwrite = true
-                syncSave()
-            }
+            guard let sheet = record.decodedValue, sheet.isEnabledAudio,
+                  let shp = sheetPosition(at: sheetID) else { continue }
+            let sheetBinder = RecordBinder(value: sheet, record: record)
+            let sheetView = SheetView(binder: sheetBinder, keyPath: \SheetBinder.value,
+                                      history: .init())
+            sheetView.screenToWorldScale = self.screenToWorldScale
+            let frame = self.sheetFrame(with: shp)
+            sheetView.bounds = Rect(size: frame.size)
+            sheetView.node.allChildrenAndSelf { $0.updateDatas() }
+            
+            sheetView.updateWithSpectrogramer()
+            
+            record.value = sheetView.model
+            record.isWillwrite = true
+            syncSave()
         }
     }
     func resetAllStrings(_ handler: (String) -> (Bool)) {
@@ -979,7 +987,7 @@ final class RootView: View, @unchecked Sendable {
             let (_, sheetRecorder) = v
             guard handler("\(i) / \(model.sheetRecorders.count - 1)") else { return }
             let record = sheetRecorder.sheetRecord
-            guard let sheet = record.decodedValue else { return }
+            guard let sheet = record.decodedValue else { continue }
             sheetRecorder.stringRecord.value = sheet.allTextsString
             sheetRecorder.stringRecord.isWillwrite = true
             syncSave()
@@ -2832,8 +2840,7 @@ final class RootView: View, @unchecked Sendable {
                     }
                     try Task.checkCancellation()
                     
-                    sheetView.contentsView.elementViews.forEach { $0.updateSpectrogram() }
-                    sheetView.scoreView.updateSpectrogram()
+                    sheetView.updateWithSpectrogramer()
                     
                     try Task.checkCancellation()
                     
@@ -3094,8 +3101,7 @@ final class RootView: View, @unchecked Sendable {
         sheetView.node.isEnabledCache = true
         updateWithEditGrid(in: sheetView)
         
-        sheetView.contentsView.elementViews.forEach { $0.updateSpectrogram() }
-        sheetView.scoreView.updateSpectrogram()
+        sheetView.updateWithSpectrogramer()
         
         updateAround(in: sheetView, at: shp)
         updateOtherAround(from: sheetView)

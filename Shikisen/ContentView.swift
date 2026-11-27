@@ -117,7 +117,9 @@ extension ContentView {
         updateTimeline()
         if let timeOption = model.timeOption {
             pcmTrackItem?.change(from: timeOption)
-            updateSpectrogram()
+            
+            spectrogramNode?.pose.position.x
+            = x(atBeat: timeOption.beatRange.start + timeOption.localStartBeat) + spectrogramDeltaX
         }
         
         updateWithIsSelected()
@@ -566,20 +568,54 @@ extension ContentView {
     static var spectrogramHeight: Double {
         Sheet.pitchHeight * (Score.doubleMaxPitch - Score.doubleMinPitch)
     }
-    func updateSpectrogram() {
+    func updateSpectrogram(with images: [Image], framesCount: Int) {
+        spectrogramNode?.removeFromParent()
+        spectrogramNode = nil
+        
+        let content = model
+        guard content.isShownSpectrogram, let timeOption = content.timeOption,
+              let contentSecRange = content.contentSecRange else { return }
+        
+        let firstX = x(atBeat: timeOption.beatRange.start + max(timeOption.localStartBeat, 0)),
+            h = Self.spectrogramHeight
+        spectrogramDeltaX = width(atDurBeat: -min(timeOption.localStartBeat, 0))
+        let y = timelineCenterY + Sheet.timelineHalfHeight + Sheet.timelineMargin
+        let allW = width(atDurSec: contentSecRange.length)
+        var xi = 0.0
+        let nodes: [Node] = images.compactMap {
+            guard let texture = try? Texture(image: $0) else { return nil }
+            let width = $0.size.width
+            let w = allW * width / Double(framesCount)
+            let x = allW * xi / Double(framesCount)
+            xi += width
+            return Node(name: "spectrogram",
+                        pose: .init(position: .init(x, 0)),
+                        path: Path(Rect(width: w, height: h)),
+                        fillType: .texture(texture))
+        }
+        let sNode = Node(name: "spectrogram",
+                         children: nodes,
+                         pose: .init(position: .init(firstX, y)),
+                         path: Path(Rect(width: allW, height: h)))
+        
+        self.spectrogramNode = sNode
+        self.spectrogramFqType = .pitch
+        node.append(child: sNode)
+    }
+    func updateSpectrogram() -> (images: [Image], frameCount: Int)? {
         spectrogramNode?.removeFromParent()
         spectrogramNode = nil
         
         let content = model
         guard content.isShownSpectrogram, let timeOption = content.timeOption,
               let contentSecRange = content.contentSecRange,
-              let pcmBuffer = pcmBuffer else { return }
+              let pcmBuffer = pcmBuffer else { return nil }
         let sm = Spectrogram(pcmBuffer, secRange: .init(contentSecRange))
         let firstX = x(atBeat: timeOption.beatRange.start + max(timeOption.localStartBeat, 0))
         spectrogramDeltaX = width(atDurBeat: -min(timeOption.localStartBeat, 0))
         let y = timelineCenterY + Sheet.timelineHalfHeight + Sheet.timelineMargin
         let allW = width(atDurSec: contentSecRange.length)
-        var nodes = [Node](), maxH = 0.0
+        var nodes = [Node](), maxH = 0.0, images = [Image]()
         func spNode(width: Int, at xi: Int) -> Node? {
             guard let image = sm.image(width: width, at: xi),
                   let texture = try? Texture(image: image) else { return nil }
@@ -587,6 +623,7 @@ extension ContentView {
             let h = Self.spectrogramHeight
             maxH = max(maxH, h)
             let x = allW * Double(xi) / Double(sm.frames.count)
+            images.append(image)
             return Node(name: "spectrogram",
                         pose: .init(position: .init(x, 0)),
                         path: Path(Rect(width: w, height: h)),
@@ -616,6 +653,8 @@ extension ContentView {
         self.spectrogramFqType = sm.type
         
         node.append(child: sNode)
+        
+        return (images, sm.frames.count)
     }
     func spectrogramPitch(atY y: Double) -> Double? {
         guard let spectrogramNode, let spectrogramFqType else { return nil }
@@ -744,17 +783,22 @@ extension ContentView {
         let pnW = 20.0
         return p.x >= sx + pnW * 0.5
     }
-    var isShownSpectrogram: Bool {
-        get {
-            model.isShownSpectrogram
+    func hideSpectrogram() {
+        if model.isShownSpectrogram {
+            unupdateModel.isShownSpectrogram = false
+            updateTimeline()
+            spectrogramNode?.removeFromParent()
+            spectrogramNode = nil
         }
-        set {
-            let oldValue = model.isShownSpectrogram
-            if newValue != oldValue {
-                unupdateModel.isShownSpectrogram = newValue
-                updateTimeline()
-                updateSpectrogram()
-            }
+    }
+    func showSpectrogram() -> (images: [Image], frameCount: Int)? {
+        if !model.isShownSpectrogram {
+            unupdateModel.isShownSpectrogram = true
+            updateTimeline()
+            Sleep.start()
+            return updateSpectrogram()
+        } else {
+            return nil
         }
     }
 }

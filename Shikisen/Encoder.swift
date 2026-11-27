@@ -168,16 +168,17 @@ final class MovieEncoder {
     struct ExportingError: LocalizedError {}
     
     enum FileType: FileTypeProtocol, CaseIterable {
-        case mov, mp4
+        case mov, hdrmov, mp4
         var name: String {
             switch self {
             case .mov: "MOV (HEVC with Alpha)".localized
+            case .hdrmov: "MOV (HDR)"
             case .mp4: "MP4 (H.264)"
             }
         }
         var utType: UTType {
             switch self {
-            case .mov: AVFileType.mov.utType
+            case .mov, .hdrmov: AVFileType.mov.utType
             case .mp4: AVFileType.mp4.utType
             }
         }

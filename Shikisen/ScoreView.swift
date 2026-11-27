@@ -626,9 +626,6 @@ extension ScoreView {
             updateTimeline()
             updateChord()
             updateClippingNode()
-            if oldValue.isShownSpectrogram != newValue.isShownSpectrogram {
-                updateSpectrogram()
-            }
             
             if oldValue.isEnabled != newValue.isEnabled {
                 scoreTrackItem = newValue.isEnabled ? .init(score: model, sampleRate: Audio.defaultSampleRate,
@@ -645,6 +642,8 @@ extension ScoreView {
             if oldValue.endLoopDurBeat != newValue.endLoopDurBeat {
                 scoreTrackItem?.loopDurSec = model.sec(fromBeat: model.loopDurBeat)
             }
+            
+            spectrogramNode?.pose.position.x = x(atBeat: Rational(0))
         }
     }
     
@@ -3407,12 +3406,42 @@ extension ScoreView {
     static var spectrogramHeight: Double {
         Sheet.pitchHeight * (Score.doubleMaxPitch - Score.doubleMinPitch)
     }
-    func updateSpectrogram() {
+    func updateSpectrogram(with images: [Image], framesCount: Int) {
+        spectrogramNode?.removeFromParent()
+        spectrogramNode = nil
+        let score = model
+        guard score.isShownSpectrogram else { return }
+        
+        let firstX = x(atBeat: Rational(0)), y = mainFrame.minY, h = Self.spectrogramHeight
+        let allBeat = score.allBeatRange.end
+        let allW = width(atDurBeat: allBeat)
+        var xi = 0
+        let nodes: [Node] = images.compactMap {
+            guard let texture = try? Texture(image: $0) else { return nil }
+            let width = Int($0.size.width)
+            let w = allW * Double(width) / Double(framesCount)
+            let x = allW * Double(xi) / Double(framesCount)
+            xi += width
+            return Node(name: "spectrogram",
+                        pose: .init(position: .init(x, 0)),
+                        path: Path(Rect(width: w, height: h)),
+                        fillType: .texture(texture))
+        }
+        let sNode = Node(name: "spectrogram",
+                         children: nodes,
+                         pose: .init(position: .init(firstX, y)),
+                         path: Path(Rect(width: allW, height: h)))
+        
+        self.spectrogramNode = sNode
+        self.spectrogramFqType = .pitch
+        node.insert(child: sNode, at: node.children.firstIndex(of: timelineContentNode) ?? 0)
+    }
+    func updateSpectrogram() -> (images: [Image], frameCount: Int)? {
         spectrogramNode?.removeFromParent()
         spectrogramNode = nil
         
         var score = model
-        guard score.isShownSpectrogram else { return }
+        guard score.isShownSpectrogram else { return nil }
         
         score.notes = score.loopedNotes
         + leftRightNotes
@@ -3433,13 +3462,13 @@ extension ScoreView {
             }
         }
         
-        guard score.isShownSpectrogram, let sm = spectrogram else { return }
+        guard let sm = spectrogram else { return nil }
         
         let firstX = x(atBeat: Rational(0))
         let y = mainFrame.minY
         let allBeat = score.allBeatRange.end
         let allW = width(atDurBeat: allBeat)
-        var nodes = [Node](), maxH = 0.0
+        var nodes = [Node](), maxH = 0.0, images = [Image]()
         func spNode(width: Int, at xi: Int) -> Node? {
             guard let image = sm.image(width: width, at: xi),
                   let texture = try? Texture(image: image) else { return nil }
@@ -3447,22 +3476,21 @@ extension ScoreView {
             let h = Self.spectrogramHeight
             maxH = max(maxH, h)
             let x = allW * Double(xi) / Double(sm.frames.count)
+            images.append(image)
             return Node(name: "spectrogram",
                         pose: .init(position: .init(x, 0)),
                         path: Path(Rect(width: w, height: h)),
                         fillType: .texture(texture))
         }
         (0 ..< (sm.frames.count / 1024)).forEach { xi in
-            if let node = spNode(width: 1024,
-                                 at: xi * 1024) {
+            if let node = spNode(width: 1024, at: xi * 1024) {
                 nodes.append(node)
             }
         }
         let lastCount = sm.frames.count % 1024
         if lastCount > 0 {
             let xi = sm.frames.count / 1024
-            if let node = spNode(width: lastCount,
-                                 at: xi * 1024) {
+            if let node = spNode(width: lastCount, at: xi * 1024) {
                 nodes.append(node)
             }
         }
@@ -3475,6 +3503,8 @@ extension ScoreView {
         self.spectrogramNode = sNode
         self.spectrogramFqType = sm.type
         node.insert(child: sNode, at: node.children.firstIndex(of: timelineContentNode) ?? 0)
+
+        return (images, sm.frames.count)
     }
     func spectrogramPitch(atY y: Double) -> Double? {
         guard let spectrogramNode, let spectrogramFqType else { return nil }
@@ -3527,18 +3557,22 @@ extension ScoreView {
         let pnW = 20.0
         return p.x >= sx + pnW * 0.5
     }
-    var isShownSpectrogram: Bool {
-        get {
-            model.isShownSpectrogram
+    func hideSpectrogram() {
+        if model.isShownSpectrogram {
+            unupdateModel.isShownSpectrogram = false
+            updateTimeline()
+            spectrogramNode?.removeFromParent()
+            spectrogramNode = nil
         }
-        set {
-            let oldValue = model.isShownSpectrogram
-            if newValue != oldValue {
-                unupdateModel.isShownSpectrogram = newValue
-                updateTimeline()
-                Sleep.start()
-                updateSpectrogram()
-            }
+    }
+    func showSpectrogram() -> (images: [Image], frameCount: Int)? {
+        if !model.isShownSpectrogram {
+            unupdateModel.isShownSpectrogram = true
+            updateTimeline()
+            Sleep.start()
+            return updateSpectrogram()
+        } else {
+            return nil
         }
     }
 }

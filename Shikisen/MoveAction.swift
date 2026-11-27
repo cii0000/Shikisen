@@ -1500,9 +1500,28 @@ final class MoveScoreAction: DragEventAction {
                 case .isShownSpectrogram:
                     let scoreP = scoreView.convertFromWorld(p)
                     let isShownSpectrogram = scoreView.isShownSpectrogram(at: scoreP)
-                    scoreView.isShownSpectrogram = isShownSpectrogram
-                    
-                    rootView.cursor = .arrowWith(string: (scoreView.model.isShownSpectrogram ? "Shown Spectrogram" : "Hidden Spectrogram").localized)
+                    if isShownSpectrogram != scoreView.model.isShownSpectrogram {
+                        if isShownSpectrogram {
+                            if let v = scoreView.showSpectrogram() {
+                                if sheetView.model.spectrogramer == nil {
+                                    sheetView.unupdateModel.spectrogramer = .init()
+                                }
+                                sheetView.unupdateModel.spectrogramer?.scoreItems[scoreView.model.id]
+                                = .init(v.images, frameCount: v.frameCount)
+                            }
+                        } else {
+                            scoreView.hideSpectrogram()
+                            
+                            if sheetView.model.spectrogramer != nil {
+                                sheetView.unupdateModel.spectrogramer!
+                                    .scoreItems[scoreView.model.id] = nil
+                                if sheetView.model.spectrogramer!.isEmpty {
+                                    sheetView.unupdateModel.spectrogramer = nil
+                                }
+                            }
+                        }
+                        rootView.cursor = .arrowWith(string: (scoreView.model.isShownSpectrogram ? "Shown Spectrogram" : "Hidden Spectrogram").localized)
+                    }
                 case .f0:
                     let pitchInterval = rootView.currentPitchInterval
                     let pitch = scoreView.pitch(atY: scoreView.convertFromWorld(p).y,
@@ -1970,9 +1989,27 @@ final class MoveContentAction: DragEventAction {
                 case .isShownSpectrogram:
                     let contentP = contentView.convertFromWorld(p)
                     let isShownSpectrogram = contentView.isShownSpectrogram(at: contentP)
-                    if contentView.isShownSpectrogram != isShownSpectrogram {
-                        contentView.isShownSpectrogram = isShownSpectrogram
-                        
+                    if isShownSpectrogram != contentView.model.isShownSpectrogram {
+                        if isShownSpectrogram {
+                            if let v = contentView.showSpectrogram() {
+                                if sheetView.model.spectrogramer == nil {
+                                    sheetView.unupdateModel.spectrogramer = .init()
+                                }
+                                sheetView.unupdateModel.spectrogramer?
+                                    .contentItems[contentView.model.id]
+                                = .init(v.images, frameCount: v.frameCount)
+                            }
+                        } else {
+                            contentView.hideSpectrogram()
+                            
+                            if sheetView.model.spectrogramer != nil {
+                                sheetView.unupdateModel.spectrogramer!
+                                    .contentItems[contentView.model.id] = nil
+                                if sheetView.model.spectrogramer!.isEmpty {
+                                    sheetView.unupdateModel.spectrogramer = nil
+                                }
+                            }
+                        }
                         rootView.cursor = .arrowWith(string: (contentView.model.isShownSpectrogram ? "Shown Spectrogram" : "Hidden Spectrogram").localized)
                     }
                 case .position:

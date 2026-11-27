@@ -31,34 +31,21 @@ final class Renderer {
     let library: any MTLLibrary
     let commandQueue: any MTLCommandQueue
     var defaultColorBuffers: [RGBA: Buffer]
-    
-    static let colorSpace = ColorSpace.sRGBLinear
     static let pixelFormat = MTLPixelFormat.rgba16Float
-    static let hdrColorSpace = ColorSpace.sRGBHDRLinear
-    static let hdrPixelFormat = MTLPixelFormat.rgba16Float
-    static var currentColorSpace: ColorSpace {
-        ColorSpace.default.isHDR ? hdrColorSpace : colorSpace
-    }
     
     nonisolated(unsafe) static let shared = try! Renderer()
     
     init() throws {
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            throw RendererError()
-        }
+        guard let device = MTLCreateSystemDefaultDevice() else { throw RendererError() }
         self.device = device
-        guard let library = device.makeDefaultLibrary() else {
-            throw RendererError()
-        }
+        guard let library = device.makeDefaultLibrary() else { throw RendererError() }
         self.library = library
-        guard let commandQueue = device.makeCommandQueue() else {
-            throw RendererError()
-        }
+        guard let commandQueue = device.makeCommandQueue() else { throw RendererError() }
         self.commandQueue = commandQueue
         
         var n = [RGBA: Buffer]()
         func append(_ color: Color) {
-            let rgba = color.with(Self.currentColorSpace).rgba.premultipliedAlpha
+            let rgba = color.with(.default).rgba.premultipliedAlpha
             n[rgba] = device.makeBuffer(rgba)
         }
         append(.background)
@@ -78,13 +65,13 @@ final class Renderer {
         defaultColorBuffers = n
     }
     func appendColorBuffer(with color: Color) {
-        let rgba = color.with(Self.currentColorSpace).rgba.premultipliedAlpha
+        let rgba = color.with(.default).rgba.premultipliedAlpha
         if defaultColorBuffers[rgba] == nil {
             defaultColorBuffers[rgba] = device.makeBuffer(rgba)
         }
     }
     func colorBuffer(with color: Color) -> Buffer? {
-        let rgba = color.with(Self.currentColorSpace).rgba.premultipliedAlpha
+        let rgba = color.with(.default).rgba.premultipliedAlpha
         if let buffer = defaultColorBuffers[rgba] {
             return buffer
         }

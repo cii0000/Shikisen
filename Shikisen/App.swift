@@ -470,20 +470,15 @@ final class SubMTKView: MTKView, MTKViewDelegate, @preconcurrency NSServicesMenu
         super.init(frame: frame, device: Renderer.shared.device)
         delegate = self
         sampleCount = renderstate.sampleCount
+        colorPixelFormat = Renderer.pixelFormat
         depthStencilPixelFormat = .stencil8
+        colorspace = ColorSpace.default.cg
         clearColor = rootView.backgroundColor.mtl
-        
+        if ColorSpace.default.isHDR {
+            (layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = true
+        }
         if let layer = layer as? CAMetalLayer {
             layer.presentsWithTransaction = false
-        }
-        
-        if ColorSpace.default.isHDR {
-            colorPixelFormat = Renderer.hdrPixelFormat
-            colorspace = Renderer.hdrColorSpace.cg
-            (layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = true
-        } else {
-            colorPixelFormat = Renderer.pixelFormat
-            colorspace = Renderer.colorSpace.cg
         }
         
         isPaused = true

@@ -1853,6 +1853,45 @@ nonisolated struct PBSheetSelection: Sendable {
   init() {}
 }
 
+nonisolated struct PBSpectrogramerItem: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var imageDatas: [Data] = []
+
+  var frameCount: Int64 = 0
+
+  var id: PBUUID {
+    get {_id ?? PBUUID()}
+    set {_id = newValue}
+  }
+  /// Returns true if `id` has been explicitly set.
+  var hasID: Bool {self._id != nil}
+  /// Clears the value of `id`. Subsequent reads from it will return its default value.
+  mutating func clearID() {self._id = nil}
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+
+  fileprivate var _id: PBUUID? = nil
+}
+
+nonisolated struct PBSpectrogramer: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  var scoreItems: [PBSpectrogramerItem] = []
+
+  var contentItems: [PBSpectrogramerItem] = []
+
+  var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  init() {}
+}
+
 nonisolated struct PBSheet: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -1921,6 +1960,15 @@ nonisolated struct PBSheet: @unchecked Sendable {
   var hasKeyframePose: Bool {_storage._keyframePose != nil}
   /// Clears the value of `keyframePose`. Subsequent reads from it will return its default value.
   mutating func clearKeyframePose() {_uniqueStorage()._keyframePose = nil}
+
+  var spectrogramer: PBSpectrogramer {
+    get {_storage._spectrogramer ?? PBSpectrogramer()}
+    set {_uniqueStorage()._spectrogramer = newValue}
+  }
+  /// Returns true if `spectrogramer` has been explicitly set.
+  var hasSpectrogramer: Bool {_storage._spectrogramer != nil}
+  /// Clears the value of `spectrogramer`. Subsequent reads from it will return its default value.
+  mutating func clearSpectrogramer() {_uniqueStorage()._spectrogramer = nil}
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -6476,9 +6524,88 @@ nonisolated extension PBSheetSelection: SwiftProtobuf.Message, SwiftProtobuf._Me
   }
 }
 
+nonisolated extension PBSpectrogramerItem: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = "PBSpectrogramerItem"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}imageDatas\0\u{1}frameCount\0\u{1}id\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedBytesField(value: &self.imageDatas) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self.frameCount) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._id) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.imageDatas.isEmpty {
+      try visitor.visitRepeatedBytesField(value: self.imageDatas, fieldNumber: 1)
+    }
+    if self.frameCount != 0 {
+      try visitor.visitSingularInt64Field(value: self.frameCount, fieldNumber: 2)
+    }
+    try { if let v = self._id {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: PBSpectrogramerItem, rhs: PBSpectrogramerItem) -> Bool {
+    if lhs.imageDatas != rhs.imageDatas {return false}
+    if lhs.frameCount != rhs.frameCount {return false}
+    if lhs._id != rhs._id {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension PBSpectrogramer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  static let protoMessageName: String = "PBSpectrogramer"
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}scoreItems\0\u{1}contentItems\0")
+
+  mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.scoreItems) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.contentItems) }()
+      default: break
+      }
+    }
+  }
+
+  func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.scoreItems.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.scoreItems, fieldNumber: 1)
+    }
+    if !self.contentItems.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.contentItems, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  static func ==(lhs: PBSpectrogramer, rhs: PBSpectrogramer) -> Bool {
+    if lhs.scoreItems != rhs.scoreItems {return false}
+    if lhs.contentItems != rhs.contentItems {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBSheet"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{3}texts\0\u{2}\u{2}backgroundUUColor\0\u{1}animation\0\u{2}\u{4}score\0\u{1}contents\0\u{1}mainFrame\0\u{1}selection\0\u{1}keyframePose\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\u{3}texts\0\u{2}\u{2}backgroundUUColor\0\u{1}animation\0\u{2}\u{4}score\0\u{1}contents\0\u{1}mainFrame\0\u{1}selection\0\u{1}keyframePose\0\u{1}spectrogramer\0")
 
   fileprivate class _StorageClass {
     var _animation: PBAnimation? = nil
@@ -6489,6 +6616,7 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
     var _backgroundUucolor: PBUUColor? = nil
     var _selection: PBSheetSelection? = nil
     var _keyframePose: PBPose? = nil
+    var _spectrogramer: PBSpectrogramer? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -6507,6 +6635,7 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       _backgroundUucolor = source._backgroundUucolor
       _selection = source._selection
       _keyframePose = source._keyframePose
+      _spectrogramer = source._spectrogramer
     }
   }
 
@@ -6533,6 +6662,7 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         case 12: try { try decoder.decodeSingularMessageField(value: &_storage._mainFrame) }()
         case 13: try { try decoder.decodeSingularMessageField(value: &_storage._selection) }()
         case 14: try { try decoder.decodeSingularMessageField(value: &_storage._keyframePose) }()
+        case 15: try { try decoder.decodeSingularMessageField(value: &_storage._spectrogramer) }()
         default: break
         }
       }
@@ -6569,6 +6699,9 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
       try { if let v = _storage._keyframePose {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
       } }()
+      try { if let v = _storage._spectrogramer {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -6586,6 +6719,7 @@ nonisolated extension PBSheet: SwiftProtobuf.Message, SwiftProtobuf._MessageImpl
         if _storage._backgroundUucolor != rhs_storage._backgroundUucolor {return false}
         if _storage._selection != rhs_storage._selection {return false}
         if _storage._keyframePose != rhs_storage._keyframePose {return false}
+        if _storage._spectrogramer != rhs_storage._spectrogramer {return false}
         return true
       }
       if !storagesAreEqual {return false}

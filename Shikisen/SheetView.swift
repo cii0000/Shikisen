@@ -1720,6 +1720,54 @@ final class SheetView: View, @unchecked Sendable {
         }
     }
     
+    func updateWithSpectrogramer() {
+        if let spectrogramer = model.spectrogramer {
+            let cis = model.contents.enumerated()
+                .reduce(into: [UUID: Int]()) { $0[$1.element.id] = $1.offset }
+            for (id, item) in spectrogramer.contentItems {
+                if let ci = cis[id] {
+                    contentsView.elementViews[ci]
+                        .updateSpectrogram(with: item.decodedImages(),
+                                           framesCount: item.frameCount)
+                } else {
+                    unupdateModel.spectrogramer?.contentItems[id] = nil
+                }
+            }
+            
+            for (id, item) in spectrogramer.scoreItems {
+                if id == model.score.id {
+                    if model.score.isEnabled {
+                        scoreView.updateSpectrogram(with: item.decodedImages(),
+                                                    framesCount: item.frameCount)
+                    }
+                } else {
+                    unupdateModel.spectrogramer?.scoreItems[id] = nil
+                }
+            }
+            if model.spectrogramer!.isEmpty {
+                unupdateModel.spectrogramer = nil
+            }
+        } else {
+            contentsView.elementViews.forEach {
+                if let v = $0.updateSpectrogram() {
+                    if model.spectrogramer == nil {
+                        unupdateModel.spectrogramer = .init()
+                    }
+                    unupdateModel.spectrogramer?.contentItems[$0.model.id]
+                    = .init(v.images, frameCount: v.frameCount)
+                }
+            }
+            if model.score.isEnabled,
+                let v = scoreView.updateSpectrogram() {
+                if model.spectrogramer == nil {
+                    unupdateModel.spectrogramer = .init()
+                }
+                unupdateModel.spectrogramer?.scoreItems[scoreView.model.id]
+                = .init(v.images, frameCount: v.frameCount)
+            }
+        }
+    }
+    
     func cancelTasks() {
         playingTimer?.cancel()
         playingTimer = nil
@@ -2911,7 +2959,7 @@ final class SheetView: View, @unchecked Sendable {
                 oTimeRects1 += sheetView.contentsView.elementViews.compactMap {
                     guard $0.timeOption?.secRange.contains(playingSec) ?? false,
                           let f = $0.transformedTimelineFrame else { return nil }
-                    let h = $0.isShownSpectrogram ?
+                    let h = $0.model.isShownSpectrogram ?
                     f.height + SheetContentView.spectrogramHeight + Sheet.timelineMargin : f.height
                     let btx = $0.x(atSec: playingSec) + $0.origin.x
                     return .init(x: btx - knobW / 2, y: f.minY, width: knobW, height: h)

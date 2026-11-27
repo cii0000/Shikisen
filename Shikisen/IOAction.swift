@@ -885,7 +885,9 @@ final class IOAction: Action {
         case .image4K, .images4K: nvs.count > 1 ? Image.FileType.pngs : Image.FileType.png
         case .pdf: PDF.FileType.pdf
         case .gif: Image.FileType.gif
-        case .movie, .movie4K, .timelapse: isAlphaChannel ? MovieEncoder.FileType.mov : MovieEncoder.FileType.mp4
+        case .movie, .movie4K, .timelapse: isAlphaChannel ?
+            MovieEncoder.FileType.mov :
+            (colorSpace.isHDR ? MovieEncoder.FileType.hdrmov : MovieEncoder.FileType.mp4)
         case .sound: Content.FileType.m4a
         case .linearPCM: Content.FileType.wav
         case .caption: Caption.FileType.itt
