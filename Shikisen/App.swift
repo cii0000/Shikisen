@@ -477,14 +477,10 @@ final class SubMTKView: MTKView, MTKViewDelegate, @preconcurrency NSServicesMenu
         if ColorSpace.default.isHDR {
             (layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = true
         }
-        if let layer = layer as? CAMetalLayer {
-            layer.presentsWithTransaction = false
-        }
-        
         isPaused = true
         enableSetNeedsDisplay = true
-        self.allowedTouchTypes = .indirect
-        self.wantsRestingTouches = true
+        allowedTouchTypes = .indirect
+        wantsRestingTouches = true
         setupRootView()
         
         hudView.node.allChildrenAndSelf { $0.owner = self }
