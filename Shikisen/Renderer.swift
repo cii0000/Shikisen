@@ -1731,8 +1731,8 @@ extension Bloom {
         }
     }
     func node(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
-              startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
-              intensity: Double = 0.005, isUInt16: Bool = true, renderScale: Double = 4,
+              startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
+              intensity: Double = 0.08, isUInt16: Bool = true, renderScale: Double = 1,
               _ colorSpace: ColorSpace) -> CPUNode? {
         guard let (image, b) = image(node: node, maskNode: maskNode, color: color,
                                      startRainbowWidth: startRainbowWidth,
@@ -1742,8 +1742,8 @@ extension Bloom {
         return .init(path: Path(b), fillType: .image(image), blendType: .add)
     }
     func image(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
-               startRainbowWidth: Double = 3.0, rainbowWidth: Double = 9.0,
-               intensity: Double = 0.005, renderScale: Double = 4,
+               startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
+               intensity: Double = 0.08, renderScale: Double = 1,
                isUInt16: Bool = true,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
         autoreleasepool {
@@ -1757,31 +1757,28 @@ extension Bloom {
                         intensity: Double, renderScale: Double,
                         isUInt16: Bool,
                         _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
-        guard isDrawable, let b = node.bounds?.integral else { return nil }
-        let inputW = Int(b.width * renderScale), inputH = Int(b.height * renderScale)
+        guard isDrawable, let ib = node.bounds?.integral else { return nil }
+        let inputW = Int(ib.width * renderScale), inputH = Int(ib.height * renderScale)
         guard let input = Bitmap<Float>(width: inputW, height: inputH,
-                                              .grayscale) else { return nil }
-        input.set(fillColor: Color(white: 0))
-        input.fill(b)
-        node.render(in: b, to: b.size * renderScale, in: input)
-        maskNode?.render(in: b, to: b.size * renderScale, in: input)
+                                        .grayscale) else { return nil }
+        node.render(in: ib, to: .init(width: inputW, height: inputH), in: input)
+        maskNode?.render(in: ib, to: .init(width: inputW, height: inputH), in: input)
         
+        let intensity0 = intensity / renderScale
         let maxRadius = radius * renderScale
         let kernelW = Int(maxRadius.rounded(.up)) * 2 + 1
         let kernelH = kernelW
         guard let kernel = Bitmap<Float>(width: kernelW, height: kernelH,
                                          .sRGBLinear) else { return nil }
-        let centerP = Point(kernelW / 2, kernelH / 2)
+        let centerP = Point(Double(kernelW) / 2, Double(kernelH) / 2)
         let rgba = RGBA(color.with(.sRGBLinear).lcha, .sRGBLinear)
         let startRainbowWidth = startRainbowWidth * renderScale
         let rainbowWidth = rainbowWidth * renderScale
-        var colors = [CGColor](), locations = [CGFloat]()
-        for ir in 0 ... Int(maxRadius) {
-            let fd = Float(startRainbowWidth), nfd = Float(rainbowWidth)
-            let radius = max(Double(ir), 0)
-            let rRGBA = RGBA(rainbowT: radius % rainbowWidth / rainbowWidth)
+        let fd = Float(startRainbowWidth), nfd = Float(rainbowWidth)
+        func rgbaFrom(radius: Double) -> RGBA {
             let t = radius / maxRadius
-            let a = Double.exp1to0(t, k: 4) * intensity
+            let rRGBA = RGBA(rainbowT: radius % rainbowWidth / rainbowWidth)
+            let a = Double.exp1to0(t, k: 4) * intensity0 * (maxRadius < 1 ? maxRadius : 1)
             let nr = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
                                            newMax: rRGBA.r) * rgba.r
             let ng = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
@@ -1791,34 +1788,45 @@ extension Bloom {
             let na = Float(a) * rgba.a
             let nRGBA = RGBA.linear(.init(rgba.r, rgba.g, rgba.b, 1),
                                     .init(nr, ng, nb, 1), t: interference)
-            let nnRGBA = RGBA(nRGBA.r * na, nRGBA.g * na, nRGBA.b * na, 1)
-            colors.append(.with(rgba: nnRGBA, colorSpace: .sRGBLinearColorSpace))
-            locations.append(radius / maxRadius)
+            return RGBA(nRGBA.r * na, nRGBA.g * na, nRGBA.b * na, 1)
         }
-        guard let gradient = CGGradient(colorsSpace: nil, colors: colors as CFArray,
-                                        locations: locations) else { return nil }
-        for i in 0 ..< 8 {
-            let endP = centerP.movedWith(distance: maxRadius * (i % 2 == 0 ? 1 : 0.75),
-                                         angle: Double(i) / 8 * .pi2)
-            let path = CGMutablePath()
-            path.move(to: centerP.cg)
-            path.addLine(to: endP.cg)
-            kernel.ctx.saveGState()
-            kernel.ctx.addPath(path)
-            kernel.set(lineWidth: 1 * renderScale)
-            kernel.ctx.replacePathWithStrokedPath()
-            kernel.ctx.clip()
-            kernel.ctx.drawLinearGradient(gradient,
-                                                start: centerP.cg, end: endP.cg,
-                                                options: [])
-            kernel.ctx.restoreGState()
+        let diaA = Float(1 - (1 - 1 / .sqrt(2)).squared),
+            edgeA = Float((1 - 1 / .sqrt(2)).squared / 2)
+        for x in 1 ... kernelW / 2 {
+            let nRGBA = rgbaFrom(radius: min(Double(x), maxRadius))
+            kernel[kernelW / 2 + x, kernelH / 2] = nRGBA
+            kernel[kernelW / 2 - x, kernelH / 2] = nRGBA
+            kernel[kernelW / 2, kernelH / 2 + x] = nRGBA
+            kernel[kernelW / 2, kernelH / 2 - x] = nRGBA
+            let nRGBA1 = rgbaFrom(radius: min(Double(x) * .sqrt(2) / 0.75,
+                                              maxRadius))
+            let diaRGBA = RGBA(nRGBA1.r * diaA, nRGBA1.g * diaA, nRGBA1.b * diaA, 1)
+            kernel[kernelW / 2 + x, kernelH / 2 + x] = diaRGBA
+            kernel[kernelW / 2 - x, kernelH / 2 - x] = diaRGBA
+            kernel[kernelW / 2 + x, kernelH / 2 - x] = diaRGBA
+            kernel[kernelW / 2 - x, kernelH / 2 + x] = diaRGBA
+            if x >= 2 {
+                let nRGBA1 = rgbaFrom(radius: min((Double(x) - 0.5) * .sqrt(2) / 0.75,
+                                                  maxRadius))
+                let edgeRGBA = RGBA(nRGBA1.r * edgeA, nRGBA1.g * edgeA, nRGBA1.b * edgeA, 1)
+                kernel[kernelW / 2 + x - 1, kernelH / 2 + x] = edgeRGBA
+                kernel[kernelW / 2 + x, kernelH / 2 + x - 1] = edgeRGBA
+                kernel[kernelW / 2 - x + 1, kernelH / 2 - x] = edgeRGBA
+                kernel[kernelW / 2 - x, kernelH / 2 - x + 1] = edgeRGBA
+                kernel[kernelW / 2 + x - 1, kernelH / 2 - x] = edgeRGBA
+                kernel[kernelW / 2 + x, kernelH / 2 - x + 1] = edgeRGBA
+                kernel[kernelW / 2 - x + 1, kernelH / 2 + x] = edgeRGBA
+                kernel[kernelW / 2 - x, kernelH / 2 + x - 1] = edgeRGBA
+            }
         }
+        kernel[kernelW / 2, kernelH / 2] = rgbaFrom(radius: 0)
         
+        let intensity1 = intensity / renderScale.squared
         var rColors = [CGColor](), rLocations = [CGFloat]()
         for ir in 0 ... Int(maxRadius) {
             let radius = max(Double(ir), 0)
             let t = radius / maxRadius
-            let a = Double.exp1to0(t, k: 5) * intensity
+            let a = Double.exp1to0(t, k: 6) * intensity1
             let na = 0.01 * Float(a) * rgba.a
             let nRGBA = RGBA(rgba.r * na, rgba.g * na, rgba.b * na, 1)
             rColors.append(.with(rgba: nRGBA, colorSpace: .sRGBLinearColorSpace))
@@ -1829,26 +1837,17 @@ extension Bloom {
                                          locations: rLocations) else { return nil }
         kernel.ctx.setBlendMode(.plusLighter)
         kernel.ctx.drawRadialGradient(rGradient,
-                                            startCenter: centerP.cg, startRadius: 0,
-                                            endCenter: centerP.cg, endRadius: maxRadius,
-                                            options: [])
+                                      startCenter: centerP.cg, startRadius: 0,
+                                      endCenter: centerP.cg, endRadius: maxRadius,
+                                      options: [])
         
-        do {
-            let conv = GraphFFTConvolve()
-            let output = try conv.convolve(input: input, kernel4: kernel)
-            guard let image = output.image else { return nil }
-            if isUInt16 {
-                return if let nImage = image.with(colorSpace, isOpaque: true,
-                                                  type: UInt16.self) {
-                    (nImage, b.outset(by: radius))
-                } else {
-                    nil
-                }
-            } else {
-                return (image, b.outset(by: radius))
-            }
-        } catch {
-            return nil
+        guard let output = try? GraphFFTConvolve().convolve(input: input, kernel4: kernel),
+              let image = output.image else { return nil }
+        return if isUInt16, let nImage = image.with(colorSpace, isOpaque: true,
+                                                    type: UInt16.self) {
+            (nImage, ib.outset(by: Double(kernelW / 2) / renderScale))
+        } else {
+            (image, ib.outset(by: Double(kernelH / 2) / renderScale))
         }
     }
 }
@@ -2156,5 +2155,20 @@ final class Bitmap<Value: Equatable> {
     var image: Image? {
         guard let cgImage = ctx.makeImage() else { return nil }
         return Image(cgImage: cgImage)
+    }
+}
+extension Bitmap where Value == Float {
+    subscript(_ x: Int, _ y: Int) -> RGBA {
+        get {
+            let v = offsetPerRow * y + offsetPerPixel * x
+            return .init(data[v], data[v + 1], data[v + 2], data[v + 3])
+        }
+        set {
+            let v = offsetPerRow * y + offsetPerPixel * x
+            data[v] = newValue.r
+            data[v + 1] = newValue.g
+            data[v + 2] = newValue.b
+            data[v + 3] = newValue.a
+        }
     }
 }

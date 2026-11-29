@@ -352,7 +352,8 @@ extension Double {
     }
     
     static func exp1to0(_ x: Self, k: Double) -> Double {
-        .exp((-k * x) - .exp(-k)) / (1 - .exp(-k))
+        let expV = Double.exp(-k)
+        return (.exp(-k * x) - expV) / (1 - expV)
     }
     
     var squared: Double { self * self }

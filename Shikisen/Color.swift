@@ -702,7 +702,7 @@ extension RGBA: Interpolatable {
 }
 extension RGBA {
     init(rainbowT: Double) {
-        self = LinearInterpolation(keys: [.init(RGBA(0.05, 0.00, 0.20, 1), t: 0.00),
+        self = LinearInterpolation(keys: [.init(RGBA(0.10, 0.00, 0.30, 1), t: 0.00),
                                           .init(RGBA(0.00, 0.00, 0.80, 1), t: 0.20),
                                           .init(RGBA(0.00, 0.60, 0.80, 1), t: 0.30),
                                           .init(RGBA(0.00, 0.90, 0.20, 1), t: 0.40),

@@ -1745,7 +1745,7 @@ final class ChangeColorAction: Action {
     func updateBloom(_ event: DragEvent) {
         switch event.phase {
         case .began:
-            bloomTimer = Task.timer(interval: .seconds(1 / 30.0)) { [weak self] _ in
+            bloomTimer = Task.timer(interval: .seconds(1 / 60.0)) { [weak self] _ in
                 Task { @MainActor in
                     guard let self else { return }
                     for colorOnwer in self.colorOwners {
