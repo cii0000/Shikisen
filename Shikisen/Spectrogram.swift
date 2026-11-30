@@ -545,6 +545,41 @@ struct FloatIFFT {
     }
 }
 
+final class FFT2D {
+    private let log2W, log2H: vDSP_Length
+    private let setup: FFTSetup
+    
+    init?(width: Int, height: Int) {
+        log2W = vDSP_Length(width.trailingZeroBitCount)
+        log2H = vDSP_Length(height.trailingZeroBitCount)
+        guard let setup = vDSP_create_fftsetup(max(log2W, log2H),
+                                               FFTRadix(kFFTRadix2)) else { return nil }
+        self.setup = setup
+    }
+    deinit {
+        vDSP_destroy_fftsetup(setup)
+    }
+    
+    func forward(_ input: [Float]) -> CompBuffer<Float> {
+        var buffer = CompBuffer(real: input)
+        buffer.splitComplexWith { sc in
+            vDSP_fft2d_zip(setup, &sc, 1, 0, log2W, log2H,
+                           FFTDirection(kFFTDirection_Forward))
+        }
+        return buffer
+    }
+    func inverse(_ input: CompBuffer<Float>) -> [Float] {
+        var outputBuffer = input
+        outputBuffer.splitComplexWith { sc in
+            vDSP_fft2d_zip(setup, &sc, 1, 0, log2W, log2H,
+                           FFTDirection(kFFTDirection_Inverse))
+        }
+        var output = outputBuffer.res
+        vDSP.multiply(Float(1 / Double(output.count)), output, result: &output)
+        return output
+    }
+}
+
 struct FilterBank {
     let type: BankType
     private let filterBank: [Double]

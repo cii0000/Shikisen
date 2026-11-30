@@ -21,7 +21,6 @@ import protocol Foundation.LocalizedError
 @preconcurrency import MetalKit
 import MetalPerformanceShadersGraph
 import UniformTypeIdentifiers
-import Accelerate
 //#elseif os(linux) && os(windows)
 //#endif
 
@@ -775,9 +774,9 @@ extension CPUNode {
     private static func ctx(size: Size, colorSpace: CGColorSpace?) -> CGContext? {
         .init(data: nil,
               width: Int(size.width), height: Int(size.height),
-              bitsPerComponent: 32, bytesPerRow: 0,
+              bitsPerComponent: 16, bytesPerRow: 0,
               space: colorSpace,
-              bitmapInfo: .premultipliedRGBAFloat)
+              bitmapInfo: .premultipliedRGBA16)
     }
     
     func imageInBounds(backgroundColor: Color? = nil,
@@ -904,11 +903,6 @@ extension CPUNode {
                     }
                 case .image(let image):
                     if let b = bounds {
-                        if b.size != image.size {
-                            ctx.interpolationQuality = .high
-                        } else {
-                            ctx.interpolationQuality = .none
-                        }
                         ctx.draw(image.cg, in: b.cg)
                     }
                 }
@@ -1315,7 +1309,7 @@ extension MTLTexture {
                                     bytesPerRow: bytesPerRow,
                                     space: colorSpace, bitmapInfo: bitmapInfo,
                                     provider: provider,
-                                    decode: nil, shouldInterpolate: false,
+                                    decode: nil, shouldInterpolate: true,
                                     intent: .defaultIntent) else { throw TextureError() }
         return cgImage
     }
@@ -1359,6 +1353,20 @@ struct Image {
     }
     
     func resize(with size: Size, interpolation: ImageInterpolation = .lanczos) -> Image? {
+        if interpolation == .biliner {
+            let scaleX = size.width / Double(cg.width),
+                scaleY = size.height / Double(cg.height)
+            let ciImage = CIImage(cgImage: cg)
+                .clampedToExtent()
+                .samplingLinear()
+                .transformed(by: .init(scaleX: scaleX, y: scaleY))
+                .cropped(to: .init(x: 0, y: 0, width: size.width, height: size.height))
+            let ctx = CIContext(options: nil)
+            guard let cgImage = ctx.createCGImage(ciImage,
+                                                  from: ciImage.extent) else { return nil }
+            return Image(cgImage: cgImage)
+        }
+        
         guard let ctx = CGContext(data: nil,
                                   width: Int(size.width), height: Int(size.height),
                                   bitsPerComponent: cg.bitsPerComponent,
@@ -1512,22 +1520,23 @@ extension CGImage {
                      space: space,
                      bitmapInfo: bitmapInfo,
                      provider: provider,
-                     decode: nil, shouldInterpolate: false,
+                     decode: nil, shouldInterpolate: true,
                      intent: .defaultIntent)
     }
     func with<T>(_ cs: ColorSpace?, isOpaque: Bool, type: T.Type) -> CGImage? {
         let isGrayscale = cs == nil
+        let space = cs?.cg ?? CGColorSpaceCreateDeviceGray()
         let bitmapInfo = CGBitmapInfo(isGrayscale: isGrayscale, isOpaque: isOpaque,
                                       type: type)
-        if cs?.cg == colorSpace
-            && bitmapInfo.isFloat == bitmapInfo.isFloat
-            && bitmapInfo.isOpaque == bitmapInfo.isOpaque {
+        let bitsPerComponent = MemoryLayout<T>.size * 8
+        if space == colorSpace
+            && bitsPerComponent == self.bitsPerComponent
+            && bitmapInfo == self.bitmapInfo {
             return self
         }
-        let space = cs?.cg ?? CGColorSpaceCreateDeviceGray()
         guard let ctx = CGContext(data: nil,
                                   width: width, height: height,
-                                  bitsPerComponent: MemoryLayout<T>.size * 8,
+                                  bitsPerComponent: bitsPerComponent,
                                   bytesPerRow: 0, space: space,
                                   bitmapInfo: bitmapInfo) else { return nil }
         ctx.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -1692,8 +1701,12 @@ extension Plane {
         guard uuColor.value.isDrawableBloom,
               let (image, b) = uuColor.value.bloom.image(path: path,
                                                          fillColor: uuColor.value,
-                                                         .sRGBLinear) else { return nil }
-        return .init(path: Path(b), fillType: .image(image), blendType: .add)
+                                                         isUInt16: false,
+                                                         .sRGBLinear),
+              let nImage = image.resize(with: .init(width: image.size.width * 2,
+                                                    height: image.size.height * 2),
+                                        interpolation: .biliner) else { return nil }
+        return .init(path: Path(b), fillType: .image(nImage), blendType: .add)
     }
 }
 extension Line {
@@ -1711,8 +1724,12 @@ extension Line {
               let (image, b) = uuColor.value.bloom.image(path: .init(self),
                                                          lineWidth: size,
                                                          lineColor: uuColor.value,
-                                                         .sRGBLinear) else { return nil }
-        return .init(path: Path(b), fillType: .image(image), blendType: .add)
+                                                         isUInt16: false,
+                                                         .sRGBLinear),
+              let nImage = image.resize(with: .init(width: image.size.width * 2,
+                                                    height: image.size.height * 2),
+                                        interpolation: .biliner) else { return nil }
+        return .init(path: Path(b), fillType: .image(nImage), blendType: .add)
     }
 }
 extension Bloom {
@@ -1762,8 +1779,11 @@ extension Bloom {
                                      startRainbowWidth: startRainbowWidth,
                                      rainbowWidth: rainbowWidth, intensity: intensity,
                                      renderScale: renderScale, isUInt16: isUInt16,
-                                     colorSpace) else { return nil }
-        return .init(path: Path(b), fillType: .image(image), blendType: .add)
+                                     colorSpace),
+              let nImage = image.resize(with: .init(width: image.size.width * 2,
+                                                    height: image.size.height * 2),
+                                        interpolation: .biliner) else { return nil }
+        return .init(path: Path(b), fillType: .image(nImage), blendType: .add)
     }
     func image(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
                startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
@@ -1875,41 +1895,6 @@ extension Bloom {
         } else {
             (image, ib.outset(by: Double(kernelHalfH) / renderScale))
         }
-    }
-}
-
-final class FFT2D {
-    private let log2W, log2H: vDSP_Length
-    private let setup: FFTSetup
-    
-    init?(width: Int, height: Int) {
-        log2W = vDSP_Length(width.trailingZeroBitCount)
-        log2H = vDSP_Length(height.trailingZeroBitCount)
-        guard let setup = vDSP_create_fftsetup(max(log2W, log2H),
-                                               FFTRadix(kFFTRadix2)) else { return nil }
-        self.setup = setup
-    }
-    deinit {
-        vDSP_destroy_fftsetup(setup)
-    }
-    
-    func forward(_ input: [Float]) -> CompBuffer<Float> {
-        var buffer = CompBuffer(real: input)
-        buffer.splitComplexWith { sc in
-            vDSP_fft2d_zip(setup, &sc, 1, 0, log2W, log2H,
-                           FFTDirection(kFFTDirection_Forward))
-        }
-        return buffer
-    }
-    func inverse(_ input: CompBuffer<Float>) -> [Float] {
-        var outputBuffer = input
-        outputBuffer.splitComplexWith { sc in
-            vDSP_fft2d_zip(setup, &sc, 1, 0, log2W, log2H,
-                           FFTDirection(kFFTDirection_Inverse))
-        }
-        var output = outputBuffer.res
-        vDSP.multiply(Float(1 / Double(output.count)), output, result: &output)
-        return output
     }
 }
 
@@ -2148,28 +2133,16 @@ final class Bitmap<Value: Equatable> {
     }
     
     subscript(_ x: Int) -> Value {
-        get {
-            data[x]
-        }
-        set {
-            data[x] = newValue
-        }
+        get { data[x] }
+        set { data[x] = newValue }
     }
     subscript(_ x: Int, _ y: Int) -> Value {
-        get {
-            data[offsetPerRow * y + x]
-        }
-        set {
-            data[offsetPerRow * y + x] = newValue
-        }
+        get { data[offsetPerRow * y + x] }
+        set { data[offsetPerRow * y + x] = newValue }
     }
     subscript(_ x: Int, _ y: Int, _ row: Int) -> Value {
-        get {
-            data[offsetPerRow * y + offsetPerPixel * x + row]
-        }
-        set {
-            data[offsetPerRow * y + offsetPerPixel * x + row] = newValue
-        }
+        get { data[offsetPerRow * y + offsetPerPixel * x + row] }
+        set { data[offsetPerRow * y + offsetPerPixel * x + row] = newValue }
     }
     func position(_ x: Int, _ y: Int) -> Int {
         offsetPerRow * y + offsetPerPixel * x
