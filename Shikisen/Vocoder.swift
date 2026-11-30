@@ -1160,8 +1160,7 @@ extension vDSP {
     static func apply(_ vs: [Double], spectrum: [Double]) -> [Double] {
         let spectrumCount = vDSP.spectrumCount(sampleCount: vs.count,
                                                fftCount: spectrum.count)
-        return apply(vs, spectrogram: .init(repeating: spectrum,
-                                       count: spectrumCount))
+        return apply(vs, spectrogram: .init(repeating: spectrum, count: spectrumCount))
     }
     static func apply(_ samples: [Double], spectrogram: [[Double]],
                       windowOverlap: Double = 0.75) -> [Double] {
@@ -1174,7 +1173,7 @@ extension vDSP {
         let overlapSamplesCount = overlapSamplesCount(fftCount: fftCount, windowOverlap: windowOverlap)
         let sampleCount = samples.count - fftCount
         
-        var frames = [FFTFrame](capacity: sampleCount / overlapSamplesCount)
+        var frames = [FFTFrame<Double>](capacity: sampleCount / overlapSamplesCount)
         for i in stride(from: halfFFTCount, to: sampleCount + halfFFTCount, by: overlapSamplesCount) {
             let ni = i - halfFFTCount
             let frameSamples = (ni ..< ni + fftCount).map {

@@ -75,9 +75,9 @@ extension vDSP {
             let fft = try! Shikisen.FFT(count: fftCount), ifft = try! IFFT(count: fftCount)
             let nnx = nx + .init(repeating: 0, count: fftCount - nx.count)
             let nh = h + .init(repeating: 0, count: fftCount - h.count)
-            let xCompBox: CompBox = fft.mathTransform(nnx)
-            let hCompBox: CompBox = fft.mathTransform(nh)
-            let y = ifft.mathResTransform(xCompBox * hCompBox)
+            let xCompBuffer: CompBuffer = fft.mathTransform(nnx)
+            let hCompBuffer: CompBuffer = fft.mathTransform(nh)
+            let y = ifft.mathResTransform(xCompBuffer * hCompBuffer)
             return Array(y[h.count..<(h.count + x.count + h.count - 1)])
         case .conv:
             let count = x.count + h.count - 1
@@ -101,7 +101,7 @@ extension vDSP {
 //            let fftCount = vDSP.nextPow2(h.count)
 //            let fft = try! FFT(count: fftCount), ifft = try! Ifft(count: fftCount)
 //            let h = h + .init(repeating: 0, count: fftCount - h.count)
-//            let fftH: CompBox = fft.transform(h)
+//            let fftH: CompBuffer = fft.transform(h)
         }
     }
     static func apply(fir h: [Float], in x: [Float], _ type: FIRType = .normal) -> [Float] {
@@ -112,9 +112,9 @@ extension vDSP {
             let fft = try! FloatFFT(count: fftCount), ifft = try! FloatIFFT(count: fftCount)
             let nnx = nx + .init(repeating: 0, count: fftCount - nx.count)
             let nh = h + .init(repeating: 0, count: fftCount - h.count)
-            let xCompBox: FloatCompBox = fft.mathTransform(nnx)
-            let hCompBox: FloatCompBox = fft.mathTransform(nh)
-            let y = ifft.mathResTransform(xCompBox * hCompBox)
+            let xCompBuffer: CompBuffer = fft.mathTransform(nnx)
+            let hCompBuffer: CompBuffer = fft.mathTransform(nh)
+            let y = ifft.mathResTransform(xCompBuffer * hCompBuffer)
             return Array(y[h.count..<(h.count + x.count + h.count - 1)])
         case .conv:
             let count = x.count + h.count - 1
@@ -138,123 +138,83 @@ extension vDSP {
 //            let fftCount = vDSP.nextPow2(h.count)
 //            let fft = try! FFT(count: fftCount), ifft = try! Ifft(count: fftCount)
 //            let h = h + .init(repeating: 0, count: fftCount - h.count)
-//            let fftH: CompBox = fft.transform(h)
+//            let fftH: CompBuffer = fft.transform(h)
         }
     }
 }
 
-struct CompBox {
-    var res: [Double], ims: [Double]
-    
-    static func *=(lhs: inout Self, rhs: Self) {
-        formMultiply(&lhs, rhs, useConjugate: false)
+struct CompBuffer<T: FloatingPoint & Sendable>: Sendable {
+    var res, ims: [T]
+}
+extension CompBuffer {
+    init(real: [T]) {
+        self.res = real
+        ims = .init(repeating: 0, count: real.count)
     }
-    static func formMultiply(_ lhs: inout Self, _ rhs: Self, useConjugate: Bool) {
-        let count = lhs.res.count
-        var lRes = lhs.res, lIms = lhs.ims, rRes = rhs.res, rIms = rhs.ims
-        lRes.withUnsafeMutableBufferPointer { lResPtr in
-            lIms.withUnsafeMutableBufferPointer { lImsPtr in
-                rRes.withUnsafeMutableBufferPointer { rResPtr in
-                    rIms.withUnsafeMutableBufferPointer { rImsPtr in
-                        var ldsc = DSPDoubleSplitComplex(realp: lResPtr.baseAddress!,
-                                                         imagp: lImsPtr.baseAddress!)
-                        let rdsc = DSPDoubleSplitComplex(realp: rResPtr.baseAddress!,
-                                                         imagp: rImsPtr.baseAddress!)
-                        vDSP.multiply(ldsc, by: rdsc, count: count, useConjugate: useConjugate, result: &ldsc)
-                    }
-                }
-            }
-        }
-        lhs.res = lRes
-        lhs.ims = lIms
+    init(count: Int) {
+        res = .init(repeating: 0, count: count)
+        ims = .init(repeating: 0, count: count)
     }
-    
-    static func *(lhs: Self, rhs: Self) -> Self {
-        multiply(lhs, rhs, useConjugate: false)
-    }
-    static func multiply(_ lhs: Self, _ rhs: Self, useConjugate: Bool) -> Self {
-        let count = lhs.res.count
-        var lRes = lhs.res, lIms = lhs.ims, rRes = rhs.res, rIms = rhs.ims
-        lRes.withUnsafeMutableBufferPointer { lResPtr in
-            lIms.withUnsafeMutableBufferPointer { lImsPtr in
-                rRes.withUnsafeMutableBufferPointer { rResPtr in
-                    rIms.withUnsafeMutableBufferPointer { rImsPtr in
-                        var ldsc = DSPDoubleSplitComplex(realp: lResPtr.baseAddress!,
-                                                         imagp: lImsPtr.baseAddress!)
-                        let rdsc = DSPDoubleSplitComplex(realp: rResPtr.baseAddress!,
-                                                         imagp: rImsPtr.baseAddress!)
-                        vDSP.multiply(ldsc, by: rdsc, count: count, useConjugate: useConjugate, result: &ldsc)
-                    }
-                }
-            }
-        }
-        return .init(res: lRes, ims: lIms)
+    var count: Int {
+        res.count
     }
 }
-struct FloatCompBox {
-    var res: [Float], ims: [Float]
-    
-    static func *=(lhs: inout Self, rhs: Self) {
-        formMultiply(&lhs, rhs, useConjugate: false)
+extension CompBuffer where T == Float {
+    mutating func splitComplexWith<V>(_ v: (inout DSPSplitComplex) -> V) -> V {
+        res.withUnsafeMutableBufferPointer { rePtr in
+            ims.withUnsafeMutableBufferPointer { imPtr in
+                var n = DSPSplitComplex(realp: rePtr.baseAddress!,
+                                        imagp: imPtr.baseAddress!)
+                return v(&n)
+            }
+        }
     }
-    static func formMultiply(_ lhs: inout Self, _ rhs: Self, useConjugate: Bool) {
-        let count = lhs.res.count
-        var lRes = lhs.res, lIms = lhs.ims, rRes = rhs.res, rIms = rhs.ims
-        lRes.withUnsafeMutableBufferPointer { lResPtr in
-            lIms.withUnsafeMutableBufferPointer { lImsPtr in
-                rRes.withUnsafeMutableBufferPointer { rResPtr in
-                    rIms.withUnsafeMutableBufferPointer { rImsPtr in
-                        var ldsc = DSPSplitComplex(realp: lResPtr.baseAddress!,
-                                                   imagp: lImsPtr.baseAddress!)
-                        let rdsc = DSPSplitComplex(realp: rResPtr.baseAddress!,
-                                                   imagp: rImsPtr.baseAddress!)
-                        vDSP.multiply(ldsc, by: rdsc, count: count, useConjugate: useConjugate,
-                                      result: &ldsc)
-                    }
+    static func * (lhs: Self, rhs: Self) -> Self {
+        let count = rhs.count
+        var lhs = lhs, rhs = rhs
+        var result = CompBuffer(count: lhs.count)
+        lhs.splitComplexWith { lhsSC in
+            rhs.splitComplexWith { rhsSC in
+                result.splitComplexWith { resultSC in
+                    vDSP_zvmul(&lhsSC, 1, &rhsSC, 1, &resultSC, 1, vDSP_Length(count), 1)
                 }
             }
         }
-        lhs.res = lRes
-        lhs.ims = lIms
+        return result
     }
-    
-    static func *(lhs: Self, rhs: Self) -> Self {
-        multiply(lhs, rhs, useConjugate: false)
+}
+extension CompBuffer where T == Double {
+    mutating func splitComplexWith<V>(_ v: (inout DSPDoubleSplitComplex) -> V) -> V {
+        res.withUnsafeMutableBufferPointer { rePtr in
+            ims.withUnsafeMutableBufferPointer { imPtr in
+                var n = DSPDoubleSplitComplex(realp: rePtr.baseAddress!,
+                                              imagp: imPtr.baseAddress!)
+                return v(&n)
+            }
+        }
     }
-    static func multiply(_ lhs: Self, _ rhs: Self, useConjugate: Bool) -> Self {
-        let count = lhs.res.count
-        var lRes = lhs.res, lIms = lhs.ims, rRes = rhs.res, rIms = rhs.ims
-        lRes.withUnsafeMutableBufferPointer { lResPtr in
-            lIms.withUnsafeMutableBufferPointer { lImsPtr in
-                rRes.withUnsafeMutableBufferPointer { rResPtr in
-                    rIms.withUnsafeMutableBufferPointer { rImsPtr in
-                        var ldsc = DSPSplitComplex(realp: lResPtr.baseAddress!,
-                                                   imagp: lImsPtr.baseAddress!)
-                        let rdsc = DSPSplitComplex(realp: rResPtr.baseAddress!,
-                                                   imagp: rImsPtr.baseAddress!)
-                        vDSP.multiply(ldsc, by: rdsc, count: count, useConjugate: useConjugate,
-                                      result: &ldsc)
-                    }
+    static func * (lhs: Self, rhs: Self) -> Self {
+        let count = rhs.count
+        var lhs = lhs, rhs = rhs
+        var result = CompBuffer(count: lhs.count)
+        lhs.splitComplexWith { lhsSC in
+            rhs.splitComplexWith { rhsSC in
+                result.splitComplexWith { resultSC in
+                    vDSP_zvmulD(&lhsSC, 1, &rhsSC, 1, &resultSC, 1, vDSP_Length(count), 1)
                 }
             }
         }
-        return .init(res: lRes, ims: lIms)
+        return result
     }
 }
 
-struct FFTFrame {
-    var dc = 0.0
-    var amps = [Double]()
-    var phases = [Double]()
-}
-struct FloatFFTFrame {
-    var dc: Float = 0.0
-    var amps = [Float]()
-    var phases = [Float]()
+struct FFTFrame<T: FloatingPoint> {
+    var dc: T = 0
+    var amps = [T]()
+    var phases = [T]()
 }
 
 typealias VDFT = vDSP.DiscreteFourierTransform
-typealias FFTComp = Complex<Double>
 struct FFT {
     private let vdft: VDFT<Double>, count: Int, rdCount: Double, ims: [Double]
     
@@ -269,15 +229,15 @@ struct FFT {
         self.rdCount = 1 / Double(count)
     }
     
-    func mathTransform(_ x: [Double]) -> [FFTComp] {
+    func mathTransform(_ x: [Double]) -> [Complex<Double>] {
         let v = vdft.transform(real: x, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func mathTransform(_ x: [Double]) -> CompBox {
+    func mathTransform(_ x: [Double]) -> CompBuffer<Double> {
         let v = vdft.transform(real: x, imaginary: ims)
         return .init(res: v.real, ims: v.imaginary)
     }
-    func transform(_ x: [Double]) -> [FFTComp] {
+    func transform(_ x: [Double]) -> [Complex<Double>] {
         var v = vdft.transform(real: x, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -289,29 +249,29 @@ struct FFT {
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return (v.real, v.imaginary)
     }
-    func transform(_ x: [Double]) -> CompBox {
+    func transform(_ x: [Double]) -> CompBuffer<Double> {
         var v = vdft.transform(real: x, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return .init(res: v.real, ims: v.imaginary)
     }
     
-    func mathTransform(res: [Double], ims: [Double]) -> [FFTComp] {
+    func mathTransform(res: [Double], ims: [Double]) -> [Complex<Double>] {
         let v = vdft.transform(real: res, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(res: [Double], ims: [Double]) -> [FFTComp] {
+    func transform(res: [Double], ims: [Double]) -> [Complex<Double>] {
         var v = vdft.transform(real: res, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
     
-    func mathTransform(_ x: [FFTComp]) -> [FFTComp] {
+    func mathTransform(_ x: [Complex<Double>]) -> [Complex<Double>] {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(_ x: [FFTComp]) -> [FFTComp] {
+    func transform(_ x: [Complex<Double>]) -> [Complex<Double>] {
         var v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -319,28 +279,27 @@ struct FFT {
     }
     
     func dcAndAmps(_ x: [Double]) -> (dc: Double, amps: [Double]) {
-        let vs: [FFTComp] = transform(x), ni = x.count / 2
+        let vs: [Complex<Double>] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
-    func dcAndAmps(_ x: [FFTComp]) -> (dc: Double, amps: [Double]) {
-        let vs: [FFTComp] = transform(x), ni = x.count / 2
+    func dcAndAmps(_ x: [Complex<Double>]) -> (dc: Double, amps: [Double]) {
+        let vs: [Complex<Double>] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
     
-    func frame(_ x: [Double]) -> FFTFrame {
-        let vs: [FFTComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [Double]) -> FFTFrame<Double> {
+        let vs: [Complex<Double>] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
     }
-    func frame(_ x: [FFTComp]) -> FFTFrame {
-        let vs: [FFTComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [Complex<Double>]) -> FFTFrame<Double> {
+        let vs: [Complex<Double>] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
     }
 }
-typealias FloatFFTComp = Complex<Float>
 struct FloatFFT {
     private let vdft: VDFT<Float>, count: Int, rdCount: Float, ims: [Float]
     
@@ -355,15 +314,15 @@ struct FloatFFT {
         self.rdCount = 1 / .init(count)
     }
     
-    func mathTransform(_ x: [Float]) -> [FloatFFTComp] {
+    func mathTransform(_ x: [Float]) -> [Complex<Float>] {
         let v = vdft.transform(real: x, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func mathTransform(_ x: [Float]) -> FloatCompBox {
+    func mathTransform(_ x: [Float]) -> CompBuffer<Float> {
         let v = vdft.transform(real: x, imaginary: ims)
         return .init(res: v.real, ims: v.imaginary)
     }
-    func transform(_ x: [Float]) -> [FloatFFTComp] {
+    func transform(_ x: [Float]) -> [Complex<Float>] {
         var v = vdft.transform(real: x, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -375,29 +334,29 @@ struct FloatFFT {
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return (v.real, v.imaginary)
     }
-    func transform(_ x: [Float]) -> FloatCompBox {
+    func transform(_ x: [Float]) -> CompBuffer<Float> {
         var v = vdft.transform(real: x, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return .init(res: v.real, ims: v.imaginary)
     }
     
-    func mathTransform(res: [Float], ims: [Float]) -> [FloatFFTComp] {
+    func mathTransform(res: [Float], ims: [Float]) -> [Complex<Float>] {
         let v = vdft.transform(real: res, imaginary: ims)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(res: [Float], ims: [Float]) -> [FloatFFTComp] {
+    func transform(res: [Float], ims: [Float]) -> [Complex<Float>] {
         var v = vdft.transform(real: res, imaginary: ims)
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
     
-    func mathTransform(_ x: [FloatFFTComp]) -> [FloatFFTComp] {
+    func mathTransform(_ x: [Complex<Float>]) -> [Complex<Float>] {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return zip(v.real, v.imaginary).map { .init($0.0, $0.1) }
     }
-    func transform(_ x: [FloatFFTComp]) -> [FloatFFTComp] {
+    func transform(_ x: [Complex<Float>]) -> [Complex<Float>] {
         var v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         vDSP.multiply(rdCount, v.real, result: &v.real)
         vDSP.multiply(rdCount, v.imaginary, result: &v.imaginary)
@@ -405,22 +364,22 @@ struct FloatFFT {
     }
     
     func dcAndAmps(_ x: [Float]) -> (dc: Float, amps: [Float]) {
-        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
+        let vs: [Complex<Float>] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
-    func dcAndAmps(_ x: [FloatFFTComp]) -> (dc: Float, amps: [Float]) {
-        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
+    func dcAndAmps(_ x: [Complex<Float>]) -> (dc: Float, amps: [Float]) {
+        let vs: [Complex<Float>] = transform(x), ni = x.count / 2
         return (vs[0].real, vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length])
     }
     
-    func frame(_ x: [Float]) -> FloatFFTFrame {
-        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [Float]) -> FFTFrame<Float> {
+        let vs: [Complex<Float>] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
     }
-    func frame(_ x: [FloatFFTComp]) -> FloatFFTFrame {
-        let vs: [FloatFFTComp] = transform(x), ni = x.count / 2
+    func frame(_ x: [Complex<Float>]) -> FFTFrame<Float> {
+        let vs: [Complex<Float>] = transform(x), ni = x.count / 2
         return .init(dc: vs[0].real,
                      amps: vs[1 ..< ni].map { $0.length * 2 } + [vs[ni].length],
                      phases: vs[1 ... ni].map { $0.phase })
@@ -455,7 +414,7 @@ struct IFFT {
         }
         return resAndImsTransform(res: res, ims: ims)
     }
-    func compsTransform(_ frame: FFTFrame) -> (res: [Double], ims: [Double]) {
+    func compsTransform(_ frame: FFTFrame<Double>) -> (res: [Double], ims: [Double]) {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return (v.res, v.ims)
     }
@@ -463,28 +422,28 @@ struct IFFT {
         let v = vdft.transform(real: res, imaginary: ims)
         return (v.real, v.imaginary)
     }
-    func resAndImsTransform(_ x: [FFTComp]) -> (res: [Double], ims: [Double]) {
+    func resAndImsTransform(_ x: [Complex<Double>]) -> (res: [Double], ims: [Double]) {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return (v.real, v.imaginary)
     }
-    func resAndImsTransform(_ x: CompBox) -> (res: [Double], ims: [Double]) {
+    func resAndImsTransform(_ x: CompBuffer<Double>) -> (res: [Double], ims: [Double]) {
         let v = vdft.transform(real: x.res, imaginary: x.ims)
         return (v.real, v.imaginary)
     }
     
-    func compsTransform(dc: Double, amps: [Double], phases: [Double]) -> [FFTComp] {
+    func compsTransform(dc: Double, amps: [Double], phases: [Double]) -> [Complex<Double>] {
         let v = resAndImsTransform(dc: dc, amps: amps, phases: phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ frame: FFTFrame) -> [FFTComp] {
+    func compsTransform(_ frame: FFTFrame<Double>) -> [Complex<Double>] {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(res: [Double], ims: [Double]) -> [FFTComp] {
+    func compsTransform(res: [Double], ims: [Double]) -> [Complex<Double>] {
         let v = resAndImsTransform(res: res, ims: ims)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ x: [FFTComp]) -> [FFTComp] {
+    func compsTransform(_ x: [Complex<Double>]) -> [Complex<Double>] {
         let v = resAndImsTransform(x)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
@@ -492,17 +451,17 @@ struct IFFT {
     func resTransform(dc: Double, amps: [Double], phases: [Double]) -> [Double] {
         resAndImsTransform(dc: dc, amps: amps, phases: phases).res
     }
-    func resTransform(_ frame: FFTFrame) -> [Double] {
+    func resTransform(_ frame: FFTFrame<Double>) -> [Double] {
         resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases).res
     }
-    func mathResTransform(_ x: CompBox) -> [Double] {
+    func mathResTransform(_ x: CompBuffer<Double>) -> [Double] {
         let v = vdft.transform(real: x.res, imaginary: x.ims)
         return vDSP.multiply(1 / Double(count), v.real)
     }
     func resTransform(res: [Double], ims: [Double]) -> [Double] {
         resAndImsTransform(res: res, ims: ims).res
     }
-    func resTransform(_ x: [FFTComp]) -> [Double] {
+    func resTransform(_ x: [Complex<Double>]) -> [Double] {
         resAndImsTransform(x).res
     }
 }
@@ -534,7 +493,7 @@ struct FloatIFFT {
         }
         return resAndImsTransform(res: res, ims: ims)
     }
-    func compsTransform(_ frame: FloatFFTFrame) -> (res: [Float], ims: [Float]) {
+    func compsTransform(_ frame: FFTFrame<Float>) -> (res: [Float], ims: [Float]) {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return (v.res, v.ims)
     }
@@ -542,28 +501,28 @@ struct FloatIFFT {
         let v = vdft.transform(real: res, imaginary: ims)
         return (v.real, v.imaginary)
     }
-    func resAndImsTransform(_ x: [FloatFFTComp]) -> (res: [Float], ims: [Float]) {
+    func resAndImsTransform(_ x: [Complex<Float>]) -> (res: [Float], ims: [Float]) {
         let v = vdft.transform(real: x.map { $0.real }, imaginary: x.map { $0.imaginary })
         return (v.real, v.imaginary)
     }
-    func resAndImsTransform(_ x: FloatCompBox) -> (res: [Float], ims: [Float]) {
+    func resAndImsTransform(_ x: CompBuffer<Float>) -> (res: [Float], ims: [Float]) {
         let v = vdft.transform(real: x.res, imaginary: x.ims)
         return (v.real, v.imaginary)
     }
     
-    func compsTransform(dc: Float, amps: [Float], phases: [Float]) -> [FloatFFTComp] {
+    func compsTransform(dc: Float, amps: [Float], phases: [Float]) -> [Complex<Float>] {
         let v = resAndImsTransform(dc: dc, amps: amps, phases: phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ frame: FloatFFTFrame) -> [FloatFFTComp] {
+    func compsTransform(_ frame: FFTFrame<Float>) -> [Complex<Float>] {
         let v = resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(res: [Float], ims: [Float]) -> [FloatFFTComp] {
+    func compsTransform(res: [Float], ims: [Float]) -> [Complex<Float>] {
         let v = resAndImsTransform(res: res, ims: ims)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
-    func compsTransform(_ x: [FloatFFTComp]) -> [FloatFFTComp] {
+    func compsTransform(_ x: [Complex<Float>]) -> [Complex<Float>] {
         let v = resAndImsTransform(x)
         return zip(v.res, v.ims).map { .init($0.0, $0.1) }
     }
@@ -571,17 +530,17 @@ struct FloatIFFT {
     func resTransform(dc: Float, amps: [Float], phases: [Float]) -> [Float] {
         resAndImsTransform(dc: dc, amps: amps, phases: phases).res
     }
-    func resTransform(_ frame: FloatFFTFrame) -> [Float] {
+    func resTransform(_ frame: FFTFrame<Float>) -> [Float] {
         resAndImsTransform(dc: frame.dc, amps: frame.amps, phases: frame.phases).res
     }
-    func mathResTransform(_ x: FloatCompBox) -> [Float] {
+    func mathResTransform(_ x: CompBuffer<Float>) -> [Float] {
         let v = vdft.transform(real: x.res, imaginary: x.ims)
         return vDSP.multiply(1 / Float(count), v.real)
     }
     func resTransform(res: [Float], ims: [Float]) -> [Float] {
         resAndImsTransform(res: res, ims: ims).res
     }
-    func resTransform(_ x: [FloatFFTComp]) -> [Float] {
+    func resTransform(_ x: [Complex<Float>]) -> [Float] {
         resAndImsTransform(x).res
     }
 }

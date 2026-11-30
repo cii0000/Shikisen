@@ -25,8 +25,7 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     var keyPath: BinderKeyPath
     let node: Node, pointNode = Node(isHidden: true, isEnabledCloneChildren: false)
     fileprivate var captureColor: Color?
-    var bloomNode: Node?
-    var needsUpdateBloom = false
+    var needsUpdateBloom = true
     let id = UUID()
     
     init(binder: Binder, keyPath: BinderKeyPath) {
@@ -37,7 +36,6 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
                     path: Path(binder[keyPath: keyPath]),
                     lineWidth: binder[keyPath: keyPath].size,
                     lineType: .color(binder[keyPath: keyPath].uuColor.value))
-        bloomNode = binder[keyPath: keyPath].bloomNode
         pointNode.children = pointNodes()
     }
     
@@ -103,7 +101,7 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         pointNode.children = pointNodes()
         
-        if isUpdateBloom && model.uuColor.value.bloom.isDrawable {
+        if isUpdateBloom && model.uuColor.value.isDrawableBloom {
             needsUpdateBloom = true
         }
     }
@@ -114,17 +112,6 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
             unupdateModel.uuColor = newValue
             updateColor(isUpdateBloom: isUpdateBloom)
         }
-    }
-    
-    func updateBloom() {
-        if needsUpdateBloom {
-            bloomNode = model.bloomNode
-            needsUpdateBloom = false
-        }
-    }
-    func resetBloomNode() {
-        bloomNode?.removeFromParent()
-        bloomNode = nil
     }
     
     func intersects(_ otherRect: Rect) -> Bool {
@@ -166,8 +153,7 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     let binder: Binder
     var keyPath: BinderKeyPath
     let node: Node
-    var bloomNode: Node?
-    var needsUpdateBloom = false
+    var needsUpdateBloom = true
     let id = UUID()
     
     init(binder: Binder, keyPath: BinderKeyPath) {
@@ -176,7 +162,6 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         node = Node(path: binder[keyPath: keyPath].path,
                     fillType: .color(binder[keyPath: keyPath].uuColor.value))
-        bloomNode = binder[keyPath: keyPath].bloomNode
     }
     
     func updateWithModel() {
@@ -205,7 +190,7 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     func updatePath(isUpdateBloom: Bool = true) {
         node.path = model.path
         
-        if isUpdateBloom && model.uuColor.value.bloom.isDrawable {
+        if isUpdateBloom && model.uuColor.value.isDrawableBloom {
             needsUpdateBloom = true
         }
     }
@@ -216,17 +201,6 @@ final class PlaneView<T: BinderProtocol>: BindableView, @unchecked Sendable {
             unupdateModel.uuColor = newValue
             updateColor(isUpdateBloom: isUpdateBloom)
         }
-    }
-    
-    func updateBloom() {
-        if needsUpdateBloom {
-            bloomNode = model.bloomNode
-            needsUpdateBloom = false
-        }
-    }
-    func resetBloomNode() {
-        bloomNode?.removeFromParent()
-        bloomNode = nil
     }
 }
 typealias SheetPlaneView = PlaneView<SheetBinder>
@@ -335,15 +309,104 @@ final class KeyframeView: BindableView, @unchecked Sendable {
         }
     }
     func updateBlooms() {
-        bloomsNode.children =
-        linesView.elementViews.compactMap {
-            $0.updateBloom()
-            return $0.bloomNode
+        enum V {
+            case line(path: Path, lineWidth: Double, id: UUID)
+            case plane(path: Path, id: UUID)
+            
+            var id: UUID {
+                switch self {
+                case .line(_, _, let id): id
+                case .plane(_, let id): id
+                }
+            }
+            var bounds: Rect? {
+                switch self {
+                case .line(let path, let lineWidth, _):
+                    path.bounds?.outset(by: lineWidth / 2)
+                case .plane(let path, _):
+                    path.bounds
+                }
+            }
         }
-        + planesView.elementViews.compactMap {
-            $0.updateBloom()
-            return $0.bloomNode
+        var bloomVs = [Color: [V]]()
+        
+        var noneUpdateIDs = Set<String>()
+        linesView.elementViews.forEach {
+            guard $0.model.uuColor.value.isDrawableBloom else { return }
+            if $0.needsUpdateBloom {
+                bloomVs.append(.line(path: $0.node.path, lineWidth: $0.model.size, id: $0.id),
+                               forKey: $0.model.uuColor.value)
+                $0.needsUpdateBloom = false
+            } else {
+                noneUpdateIDs.insert($0.id.uuidString)
+            }
         }
+        planesView.elementViews.forEach {
+            guard $0.model.uuColor.value.isDrawableBloom else { return }
+            if $0.needsUpdateBloom {
+                bloomVs.append(.plane(path: $0.node.path, id: $0.id),
+                               forKey: $0.model.uuColor.value)
+                $0.needsUpdateBloom = false
+            } else {
+                noneUpdateIDs.insert($0.id.uuidString)
+            }
+        }
+        
+        let oldNodes = bloomsNode.children.filter {
+            $0.name.split(separator: "|").contains { noneUpdateIDs.contains(String($0)) }
+        }
+        
+        var nNodes = [Node]()
+        for (color, vs) in bloomVs {
+            let kernelW = color.bloom.kernelWidth(renderScale: 1)
+            var subSize = 0
+            let allB = vs.reduce(into: Rect?.none) {
+                guard let b = $1.bounds?.integral else { return }
+                subSize += (Int(b.width) + kernelW - 1).nextPow2()
+                * (Int(b.height) + kernelW - 1).nextPow2()
+                $0 += b
+            }
+            guard let allB else { continue }
+            let allSize = (Int(allB.width) + kernelW - 1).nextPow2()
+            * (Int(allB.height) + kernelW - 1).nextPow2()
+//            print(subSize, allSize, vs.count == 1 || subSize * 2 <= allSize)
+            if vs.count == 1 || subSize * 2 <= allSize {
+                nNodes += vs.compactMap {
+                    let n = switch $0 {
+                    case .line(let path, let lineWidth, _):
+                        color.bloom.texture(path: path, lineWidth: lineWidth, lineColor: color,
+                                            .sRGBLinear)
+                    case .plane(let path, _):
+                        color.bloom.texture(path: path, fillColor: color,
+                                            .sRGBLinear)
+                    }
+                    guard let (texture, b) = n else { return nil }
+                    return .init(name: $0.id.uuidString,
+                                 path: .init(b), fillType: .texture(texture),
+                                 blendType: .add)
+                }
+            } else {
+                var idStr = ""
+                let nodes = vs.map {
+                    let node = switch $0 {
+                    case .line(let path, let lineWidth, _):
+                        CPUNode(path: path, lineWidth: lineWidth,
+                                lineType: .color(Color(white: 1)))
+                    case .plane(let path, _):
+                        CPUNode(path: path, fillType: .color(Color(white: 1)))
+                    }
+                    idStr += (idStr.isEmpty ? "" : "|") + $0.id.uuidString
+                    return node
+                }
+                guard let (texture, b) = color.bloom.texture(node: CPUNode(children: nodes),
+                                                             color: color,
+                                                             .sRGBLinear) else { continue }
+                nNodes.append(.init(name: idStr, path: .init(b),
+                                    fillType: .texture(texture), blendType: .add))
+            }
+        }
+        
+        bloomsNode.children = oldNodes + nNodes
     }
 }
 

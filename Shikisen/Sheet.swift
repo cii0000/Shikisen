@@ -1498,12 +1498,12 @@ extension Sheet {
         let k = ki != nil ? animation.keyframes[ki!] : nil
         let picture = k?.picture ?? .init()
         return picture.lines.compactMap {
-            if $0.uuColor.value.bloom.isDrawable {
+            if $0.uuColor.value.isDrawableBloom {
                 .init(bloom: $0.uuColor.value.bloom, color: $0.uuColor.value,
                       node: $0.cpuNode(from: Color(white: 1)))
             } else { nil }
         } + picture.planes.compactMap {
-            if $0.uuColor.value.bloom.isDrawable {
+            if $0.uuColor.value.isDrawableBloom {
                 .init(bloom: $0.uuColor.value.bloom, color: $0.uuColor.value,
                       node: $0.cpuNode(from: Color(white: 1)))
             } else { nil }

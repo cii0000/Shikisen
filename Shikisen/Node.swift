@@ -1111,7 +1111,7 @@ extension Node {
     }
     var drawableBounds: Rect? {
         lineWidth > 0 && lineType != nil ?
-            path.bounds?.inset(by: -lineWidth) : path.bounds
+            path.bounds?.outset(by: lineWidth / 2) : path.bounds
     }
     var childrenBounds: Rect? {
         children.reduce(into: Rect?.none) { $0 += $1.bounds }
@@ -1372,5 +1372,15 @@ extension CPUNode {
 extension CPUNode {
     var bounds: Rect? {
         path.bounds
+    }
+    var drawableBounds: Rect? {
+        lineWidth > 0 && lineType != nil ?
+            path.bounds?.outset(by: lineWidth / 2) : path.bounds
+    }
+    var childrenBounds: Rect? {
+        children.reduce(into: Rect?.none) { $0 += $1.bounds }
+    }
+    var allDrawableBounds: Rect? {
+        drawableBounds + children.reduce(into: Rect?.none) { $0 += $1.drawableBounds }
     }
 }

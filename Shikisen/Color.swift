@@ -35,8 +35,11 @@ struct Color {
         rgba = lcha.safetyRGBAAndChroma(with: colorSpace).rgba
     }
     var bloom = Bloom()
+    var isDrawableBloom: Bool {
+        bloom.isDrawable && lightness > 0
+    }
     func isChangedDrawableBloom(_ other: Color) -> Bool {
-        (bloom.isDrawable || other.bloom.isDrawable) && self != other
+        (isDrawableBloom || other.isDrawableBloom) && self != other
     }
     
     init() {
@@ -460,7 +463,7 @@ extension Color: MonoInterpolatable {
 }
 
 struct Bloom: Hashable {
-    static let maxRadius = 200.0
+    static let maxRadius = 152.0
     
     var radius = 0.0
     var interference = 1.0
@@ -468,6 +471,9 @@ struct Bloom: Hashable {
 extension Bloom {
     var isDrawable: Bool {
         radius > 0
+    }
+    func kernelWidth(renderScale: Double) -> Int {
+        Int((radius * renderScale).rounded(.up)) * 2 + 1
     }
 }
 extension Bloom: Protobuf {

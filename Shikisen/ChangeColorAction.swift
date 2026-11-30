@@ -1714,9 +1714,9 @@ final class ChangeColorAction: Action {
                     $0.uuColor = uuColor
                 } else {
                     var nUUColor = $0.oldUUColor
-                    let nRadius = $0.oldUUColor.value.bloom.radius + dRadius
+                    let nRadius = ($0.oldUUColor.value.bloom.radius + dRadius)
                         .clipped(min: 0, max: Bloom.maxRadius)
-                    let nInterference = $0.oldUUColor.value.bloom.interference + dInterference
+                    let nInterference = ($0.oldUUColor.value.bloom.interference + dInterference)
                         .clipped(min: 0, max: 1)
                     nUUColor.value.bloom = .init(radius: nRadius, interference: nInterference)
                     $0.uuColor = nUUColor

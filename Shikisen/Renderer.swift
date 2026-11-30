@@ -21,6 +21,7 @@ import protocol Foundation.LocalizedError
 @preconcurrency import MetalKit
 import MetalPerformanceShadersGraph
 import UniformTypeIdentifiers
+import Accelerate
 //#elseif os(linux) && os(windows)
 //#endif
 
@@ -1680,7 +1681,7 @@ extension CGBitmapInfo {
 
 extension Plane {
     var bloomNode: Node? {
-        guard uuColor.value.bloom.isDrawable,
+        guard uuColor.value.isDrawableBloom,
               let (image, b) = uuColor.value.bloom.image(path: path,
                                                          fillColor: uuColor.value,
                                                          .sRGBLinear),
@@ -1688,7 +1689,7 @@ extension Plane {
         return .init(path: Path(b), fillType: .texture(texture), blendType: .add)
     }
     var bloomCPUNode: CPUNode? {
-        guard uuColor.value.bloom.isDrawable,
+        guard uuColor.value.isDrawableBloom,
               let (image, b) = uuColor.value.bloom.image(path: path,
                                                          fillColor: uuColor.value,
                                                          .sRGBLinear) else { return nil }
@@ -1697,7 +1698,7 @@ extension Plane {
 }
 extension Line {
     var bloomNode: Node? {
-        guard uuColor.value.bloom.isDrawable,
+        guard uuColor.value.isDrawableBloom,
               let (image, b) = uuColor.value.bloom.image(path: .init(self),
                                                          lineWidth: size,
                                                          lineColor: uuColor.value,
@@ -1706,7 +1707,7 @@ extension Line {
         return .init(path: Path(b), fillType: .texture(texture), blendType: .add)
     }
     var bloomCPUNode: CPUNode? {
-        guard uuColor.value.bloom.isDrawable,
+        guard uuColor.value.isDrawableBloom,
               let (image, b) = uuColor.value.bloom.image(path: .init(self),
                                                          lineWidth: size,
                                                          lineColor: uuColor.value,
@@ -1717,18 +1718,41 @@ extension Line {
 extension Bloom {
     func image(path: Path, fillColor: Color, isUInt16: Bool = true,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
-        autoreleasepool {
-            image(node: CPUNode(path: path, fillType: .color(Color(white: 1))),
-                  color: fillColor, isUInt16: isUInt16, colorSpace)
-        }
+        image(node: CPUNode(path: path, fillType: .color(Color(white: 1))),
+              color: fillColor, isUInt16: isUInt16, colorSpace)
     }
     func image(path: Path, lineWidth: Double, lineColor: Color, isUInt16: Bool = true,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
-        autoreleasepool {
-            image(node: CPUNode(path: path, lineWidth: lineWidth,
-                                lineType: .color(Color(white: 1))),
-                  color: lineColor, isUInt16: isUInt16, colorSpace)
-        }
+        image(node: CPUNode(path: path, lineWidth: lineWidth,
+                            lineType: .color(Color(white: 1))),
+              color: lineColor, isUInt16: isUInt16, colorSpace)
+    }
+    func texture(path: Path, fillColor: Color, isUInt16: Bool = true,
+               _ colorSpace: ColorSpace) -> (texture: Texture, bounds: Rect)? {
+        guard  let v = image(node: CPUNode(path: path, fillType: .color(Color(white: 1))),
+                             color: fillColor, isUInt16: isUInt16, colorSpace),
+               let texture = try? Texture(image: v.image) else { return nil }
+        return (texture, v.bounds)
+    }
+    func texture(path: Path, lineWidth: Double, lineColor: Color, isUInt16: Bool = true,
+               _ colorSpace: ColorSpace) -> (texture: Texture, bounds: Rect)? {
+        guard  let v = image(node: CPUNode(path: path, lineWidth: lineWidth,
+                                           lineType: .color(Color(white: 1))),
+                             color: lineColor, isUInt16: isUInt16, colorSpace),
+               let texture = try? Texture(image: v.image) else { return nil }
+        return (texture, v.bounds)
+    }
+    func texture(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
+                 startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
+                 intensity: Double = 0.08, renderScale: Double = 1,
+                 isUInt16: Bool = true,
+                 _ colorSpace: ColorSpace) -> (texture: Texture, bounds: Rect)? {
+        guard  let v = image(node: node, maskNode: maskNode, color: color,
+                             startRainbowWidth: startRainbowWidth, rainbowWidth: rainbowWidth,
+                             intensity: intensity, renderScale: renderScale,
+                             isUInt16: isUInt16, colorSpace),
+               let texture = try? Texture(image: v.image) else { return nil }
+        return (texture, v.bounds)
     }
     func node(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
               startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
@@ -1757,7 +1781,7 @@ extension Bloom {
                         intensity: Double, renderScale: Double,
                         isUInt16: Bool,
                         _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
-        guard isDrawable, let ib = node.bounds?.integral else { return nil }
+        guard isDrawable, let ib = node.allDrawableBounds?.integral else { return nil }
         let inputW = Int(ib.width * renderScale), inputH = Int(ib.height * renderScale)
         guard let input = Bitmap<Float>(width: inputW, height: inputH,
                                         .grayscale) else { return nil }
@@ -1768,6 +1792,7 @@ extension Bloom {
         let maxRadius = radius * renderScale
         let kernelW = Int(maxRadius.rounded(.up)) * 2 + 1
         let kernelH = kernelW
+        let kernelHalfW = kernelW / 2, kernelHalfH = kernelH / 2
         guard let kernel = Bitmap<Float>(width: kernelW, height: kernelH,
                                          .sRGBLinear) else { return nil }
         let centerP = Point(Double(kernelW) / 2, Double(kernelH) / 2)
@@ -1794,29 +1819,29 @@ extension Bloom {
             edgeA = Float((1 - 1 / .sqrt(2)).squared / 2)
         for x in 1 ... kernelW / 2 {
             let nRGBA = rgbaFrom(radius: min(Double(x), maxRadius))
-            kernel[kernelW / 2 + x, kernelH / 2] = nRGBA
-            kernel[kernelW / 2 - x, kernelH / 2] = nRGBA
-            kernel[kernelW / 2, kernelH / 2 + x] = nRGBA
-            kernel[kernelW / 2, kernelH / 2 - x] = nRGBA
+            kernel[kernelHalfW + x, kernelHalfH] = nRGBA
+            kernel[kernelHalfW - x, kernelHalfH] = nRGBA
+            kernel[kernelHalfW, kernelHalfH + x] = nRGBA
+            kernel[kernelHalfW, kernelHalfH - x] = nRGBA
             let nRGBA1 = rgbaFrom(radius: min(Double(x) * .sqrt(2) / 0.75,
                                               maxRadius))
             let diaRGBA = RGBA(nRGBA1.r * diaA, nRGBA1.g * diaA, nRGBA1.b * diaA, 1)
-            kernel[kernelW / 2 + x, kernelH / 2 + x] = diaRGBA
-            kernel[kernelW / 2 - x, kernelH / 2 - x] = diaRGBA
-            kernel[kernelW / 2 + x, kernelH / 2 - x] = diaRGBA
-            kernel[kernelW / 2 - x, kernelH / 2 + x] = diaRGBA
+            kernel[kernelHalfW + x, kernelHalfH + x] = diaRGBA
+            kernel[kernelHalfW - x, kernelHalfH - x] = diaRGBA
+            kernel[kernelHalfW + x, kernelHalfH - x] = diaRGBA
+            kernel[kernelHalfW - x, kernelHalfH + x] = diaRGBA
             if x >= 2 {
                 let nRGBA1 = rgbaFrom(radius: min((Double(x) - 0.5) * .sqrt(2) / 0.75,
                                                   maxRadius))
                 let edgeRGBA = RGBA(nRGBA1.r * edgeA, nRGBA1.g * edgeA, nRGBA1.b * edgeA, 1)
-                kernel[kernelW / 2 + x - 1, kernelH / 2 + x] = edgeRGBA
-                kernel[kernelW / 2 + x, kernelH / 2 + x - 1] = edgeRGBA
-                kernel[kernelW / 2 - x + 1, kernelH / 2 - x] = edgeRGBA
-                kernel[kernelW / 2 - x, kernelH / 2 - x + 1] = edgeRGBA
-                kernel[kernelW / 2 + x - 1, kernelH / 2 - x] = edgeRGBA
-                kernel[kernelW / 2 + x, kernelH / 2 - x + 1] = edgeRGBA
-                kernel[kernelW / 2 - x + 1, kernelH / 2 + x] = edgeRGBA
-                kernel[kernelW / 2 - x, kernelH / 2 + x - 1] = edgeRGBA
+                kernel[kernelHalfW + x - 1, kernelHalfH + x] = edgeRGBA
+                kernel[kernelHalfW + x, kernelHalfH + x - 1] = edgeRGBA
+                kernel[kernelHalfW - x + 1, kernelHalfH - x] = edgeRGBA
+                kernel[kernelHalfW - x, kernelHalfH - x + 1] = edgeRGBA
+                kernel[kernelHalfW + x - 1, kernelHalfH - x] = edgeRGBA
+                kernel[kernelHalfW + x, kernelHalfH - x + 1] = edgeRGBA
+                kernel[kernelHalfW - x + 1, kernelHalfH + x] = edgeRGBA
+                kernel[kernelHalfW - x, kernelHalfH + x - 1] = edgeRGBA
             }
         }
         kernel[kernelW / 2, kernelH / 2] = rgbaFrom(radius: 0)
@@ -1841,29 +1866,56 @@ extension Bloom {
                                       endCenter: centerP.cg, endRadius: maxRadius,
                                       options: [])
         
-        guard let output = try? GraphFFTConvolve().convolve(input: input, kernel4: kernel),
-              let image = output.image else { return nil }
+        guard let output = try? ConvFFT2D().convolve(input: input, kernel4: kernel) else { return nil }
+        
+        guard let image = output.image else { return nil }
         return if isUInt16, let nImage = image.with(colorSpace, isOpaque: true,
                                                     type: UInt16.self) {
-            (nImage, ib.outset(by: Double(kernelW / 2) / renderScale))
+            (nImage, ib.outset(by: Double(kernelHalfW) / renderScale))
         } else {
-            (image, ib.outset(by: Double(kernelH / 2) / renderScale))
+            (image, ib.outset(by: Double(kernelHalfH) / renderScale))
         }
     }
 }
 
-final class GraphFFTConvolve {
+final class FFT2D {
+    private let log2W, log2H: vDSP_Length
+    private let setup: FFTSetup
+    
+    init?(width: Int, height: Int) {
+        log2W = vDSP_Length(width.trailingZeroBitCount)
+        log2H = vDSP_Length(height.trailingZeroBitCount)
+        guard let setup = vDSP_create_fftsetup(max(log2W, log2H),
+                                               FFTRadix(kFFTRadix2)) else { return nil }
+        self.setup = setup
+    }
+    deinit {
+        vDSP_destroy_fftsetup(setup)
+    }
+    
+    func forward(_ input: [Float]) -> CompBuffer<Float> {
+        var buffer = CompBuffer(real: input)
+        buffer.splitComplexWith { sc in
+            vDSP_fft2d_zip(setup, &sc, 1, 0, log2W, log2H,
+                           FFTDirection(kFFTDirection_Forward))
+        }
+        return buffer
+    }
+    func inverse(_ input: CompBuffer<Float>) -> [Float] {
+        var outputBuffer = input
+        outputBuffer.splitComplexWith { sc in
+            vDSP_fft2d_zip(setup, &sc, 1, 0, log2W, log2H,
+                           FFTDirection(kFFTDirection_Inverse))
+        }
+        var output = outputBuffer.res
+        vDSP.multiply(Float(1 / Double(output.count)), output, result: &output)
+        return output
+    }
+}
+
+final class ConvFFT2D {
     struct FFTError: LocalizedError {}
-    func convolve(input: Bitmap<Float>, kernel4: Bitmap<Float>,
-                  isClipped: Bool = true) throws -> Bitmap<Float> {
-        let graph = MPSGraph(), device = Renderer.shared.device
-        let forwardFFTDesc = MPSGraphFFTDescriptor()
-        forwardFFTDesc.inverse = false
-        forwardFFTDesc.scalingMode = .none
-        let inverseFFTDesc = MPSGraphFFTDescriptor()
-        inverseFFTDesc.inverse = true
-        inverseFFTDesc.scalingMode = .size
-        
+    func convolve(input: Bitmap<Float>, kernel4: Bitmap<Float>) throws -> Bitmap<Float> {
         let inputW = input.width, inputH = input.height
         let kernelW = kernel4.width, kernelH = kernel4.height
         let outputW = inputW + kernelW - 1, outputH = inputH + kernelH - 1
@@ -1879,13 +1931,6 @@ final class GraphFFTConvolve {
             }
             return result
         } ()
-        let shape1 = [1, fftH, fftW].map { NSNumber(value: $0) }
-        guard let inputBuffer = device.makeBuffer(paddedInput) else { throw FFTError() }
-        let inputData = MPSGraphTensorData(inputBuffer.mtl,
-                                           shape: shape1, dataType: .float32)
-        let inputTensor = graph.placeholder(shape: shape1, dataType: .float32, name: nil)
-        let inputFFT = graph.realToHermiteanFFT(inputTensor, axes: [1, 2],
-                                                descriptor: forwardFFTDesc, name: nil)
         
         let paddedKernel3 = {
             var result = [Float](repeating: 0, count: 3 * fftWH)
@@ -1900,46 +1945,65 @@ final class GraphFFTConvolve {
             }
             return result
         } ()
-        guard let kernelBuffer = device.makeBuffer(paddedKernel3) else { throw FFTError() }
-        let shape3 = [3, fftH, fftW].map { NSNumber(value: $0) }
-        let kernelData = MPSGraphTensorData(kernelBuffer.mtl,
-                                            shape: shape3, dataType: .float32)
-        let kernelTensor = graph.placeholder(shape: shape3, dataType: .float32, name: nil)
-        let kernelFFT = graph.realToHermiteanFFT(kernelTensor, axes: [1, 2],
-                                                 descriptor: forwardFFTDesc, name: nil)
         
-        let multipliedFFT = graph.multiplication(inputFFT, kernelFFT, name: nil)
-        let outputTensor = graph.HermiteanToRealFFT(multipliedFFT, axes: [1, 2],
-                                                    descriptor: inverseFFTDesc, name: nil)
-        let result = graph.run(feeds: [inputTensor: inputData, kernelTensor: kernelData],
-                               targetTensors: [outputTensor], targetOperations: nil)
-        guard let ndarray = result[outputTensor]?.mpsndarray() else { throw FFTError() }
         var fftOutput = [Float](repeating: 0, count: fftWH * 3)
-        fftOutput.withUnsafeMutableBytes { ndarray.readBytes($0.baseAddress!,
-                                                             strideBytes: nil) }
+        if fftW * fftH > 512 * 512 {
+            let graph = MPSGraph(), device = Renderer.shared.device
+            let forwardFFTDesc = MPSGraphFFTDescriptor()
+            forwardFFTDesc.inverse = false
+            forwardFFTDesc.scalingMode = .none
+            let inverseFFTDesc = MPSGraphFFTDescriptor()
+            inverseFFTDesc.inverse = true
+            inverseFFTDesc.scalingMode = .size
+            
+            let shape1 = [1, fftH, fftW].map { NSNumber(value: $0) }
+            guard let inputBuffer = device.makeBuffer(paddedInput) else { throw FFTError() }
+            let inputData = MPSGraphTensorData(inputBuffer.mtl,
+                                               shape: shape1, dataType: .float32)
+            let inputTensor = graph.placeholder(shape: shape1, dataType: .float32, name: nil)
+            let inputFFT = graph.realToHermiteanFFT(inputTensor, axes: [1, 2],
+                                                    descriptor: forwardFFTDesc, name: nil)
+            
+            guard let kernelBuffer
+                    = device.makeBuffer(paddedKernel3) else { throw FFTError() }
+            let shape3 = [3, fftH, fftW].map { NSNumber(value: $0) }
+            let kernelData = MPSGraphTensorData(kernelBuffer.mtl,
+                                                shape: shape3, dataType: .float32)
+            let kernelTensor = graph.placeholder(shape: shape3, dataType: .float32, name: nil)
+            let kernelFFT = graph.realToHermiteanFFT(kernelTensor, axes: [1, 2],
+                                                     descriptor: forwardFFTDesc, name: nil)
+            
+            let multipliedFFT = graph.multiplication(inputFFT, kernelFFT, name: nil)
+            let outputTensor = graph.HermiteanToRealFFT(multipliedFFT, axes: [1, 2],
+                                                        descriptor: inverseFFTDesc, name: nil)
+            let result = graph.run(feeds: [inputTensor: inputData, kernelTensor: kernelData],
+                                   targetTensors: [outputTensor], targetOperations: nil)
+            guard let ndarray = result[outputTensor]?.mpsndarray() else { throw FFTError() }
+            fftOutput.withUnsafeMutableBytes { ndarray.readBytes($0.baseAddress!,
+                                                                 strideBytes: nil) }
+        } else {
+            guard let fft = FFT2D(width: fftW, height: fftH) else { throw FFTError() }
+            let inputFFT = fft.forward(paddedInput)
+            for c in 0 ..< 3 {
+                let kernel = [Float](paddedKernel3[(c * fftWH) ..< (c * fftWH + fftWH)])
+                let kernelFFT = fft.forward(kernel)
+                let multipliedFFT = inputFFT * kernelFFT
+                let resultFFT = fft.inverse(multipliedFFT)
+                fftOutput.replaceSubrange((c * fftWH) ..< (c * fftWH + fftWH),
+                                          with: resultFFT)
+            }
+        }
+        
         guard let output = Bitmap<Float>(width: outputW, height: outputH, .sRGBLinear,
                                          isOpaque: true) else { throw FFTError() }
-        if isClipped {
-            for y in 0 ..< outputH {
-                for x in 0 ..< outputW {
-                    let src = y * fftW + x
-                    let dst = output.position(x, y)
-                    output[dst] = fftOutput[src].clipped(min: 0, max: 1)
-                    output[dst + 1] = fftOutput[src + fftWH].clipped(min: 0, max: 1)
-                    output[dst + 2] = fftOutput[src + fftWH * 2].clipped(min: 0, max: 1)
-                    output[dst + 3] = 1
-                }
-            }
-        } else {
-            for y in 0 ..< outputH {
-                for x in 0 ..< outputW {
-                    let src = y * fftW + x
-                    let dst = output.position(x, y)
-                    output[dst] = fftOutput[src]
-                    output[dst + 1] = fftOutput[src + fftWH]
-                    output[dst + 2] = fftOutput[src + fftWH * 2]
-                    output[dst + 3] = 1
-                }
+        for y in 0 ..< outputH {
+            for x in 0 ..< outputW {
+                let src = y * fftW + x
+                let dst = output.position(x, y)
+                output[dst] = fftOutput[src]
+                output[dst + 1] = fftOutput[src + fftWH]
+                output[dst + 2] = fftOutput[src + fftWH * 2]
+                output[dst + 3] = 1
             }
         }
         return output
