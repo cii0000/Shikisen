@@ -2153,6 +2153,7 @@ final class APasteAction: Action {
                 let colorOwners = rootView.madeColorOwnerWithFindingLine(at: p)
                 ?? rootView.madeColorOwner(at: p, isEnabledLine: false,
                                            isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)),
+                                           isEnabledEmpty: false,
                                            removingUUColor: uuColor)
                 colorOwners.forEach {
                     if $0.uuColor != uuColor {

@@ -3489,6 +3489,7 @@ final class SheetView: View, @unchecked Sendable {
     func sheetColorOwner(at p: Point,
                          isEnabledLine: Bool = true, isEnabledLinePlane: Bool = true,
                          isEnabledAlwaysAnimation: Bool = false,
+                         isEnabledEmpty: Bool = true,
                          removingUUColor: UUColor? = Line.defaultUUColor,
                          scale: Double) -> (isLine: Bool, value: SheetColorOwner) {
         if isEnabledLine,
@@ -3512,7 +3513,7 @@ final class SheetView: View, @unchecked Sendable {
                 return (true, SheetColorOwner(sheetView: self, colorValue: cv))
             }
         } else {
-            return (false, sheetColorOwnerFromPlane(at: p, isEnabledAlwaysAnimation: isEnabledAlwaysAnimation, scale: scale))
+            return (false, sheetColorOwnerFromPlane(at: p, isEnabledAlwaysAnimation: isEnabledAlwaysAnimation, isEnabledEmpty: isEnabledEmpty, scale: scale))
         }
     }
     func sheetColorOwnerFromAnimation(with uuColor: UUColor,
@@ -3543,9 +3544,10 @@ final class SheetView: View, @unchecked Sendable {
     }
     func sheetColorOwnerFromPlane(at p: Point,
                                   isEnabledAlwaysAnimation: Bool = false,
+                                  isEnabledEmpty: Bool = true,
                                   scale: Double) -> SheetColorOwner {
         if let pi = planesView.firstIndex(at: animationView.convert(p, from: node)),
-           model.picture.planes[pi].uuColor != .init(.empty, id: .two) {
+           !isEnabledEmpty || model.picture.planes[pi].uuColor != .init(.empty, id: .two) {
             if model.isEnabledAnimation {
                 if containsSelectedKeyframe(p, scale: scale) || isEnabledAlwaysAnimation {
                     let uuColor = model.picture.planes[pi].uuColor

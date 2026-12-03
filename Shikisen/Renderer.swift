@@ -578,48 +578,48 @@ extension SubMTKView {
 extension SubMTKView: @preconcurrency NodeOwner {}
 
 extension Node {
-    func imageInBounds(backgroundColor: Color? = .background,
-                       _ colorSpace: ColorSpace) -> Image? {
+    func imageInBounds<T>(backgroundColor: Color? = .background,
+                          _ colorSpace: ColorSpace, type: T.Type) -> Image? {
         guard let bounds else { return nil }
         return image(in: bounds, to: bounds.size,
-                     backgroundColor: backgroundColor, colorSpace)
+                     backgroundColor: backgroundColor, colorSpace, type: type)
     }
-    func imageInBounds(to size: Size,
-                       backgroundColor: Color? = .background,
-                       _ colorSpace: ColorSpace) -> Image? {
+    func imageInBounds<T>(to size: Size,
+                          backgroundColor: Color? = .background,
+                          _ colorSpace: ColorSpace, type: T.Type) -> Image? {
         guard let bounds else { return nil }
-        return image(in: bounds, to: size, backgroundColor: backgroundColor, colorSpace)
+        return image(in: bounds, to: size, backgroundColor: backgroundColor, colorSpace,
+                     type: type)
     }
-    func image(in bounds: Rect, to size: Size,
-               backgroundColor: Color? = .background, _ colorSpace: ColorSpace) -> Image? {
-        renderedTexture(in: bounds, to: size,
-                        backgroundColor: backgroundColor, colorSpace)?.image
+    func image<T>(in bounds: Rect, to size: Size,
+                  backgroundColor: Color? = .background, _ colorSpace: ColorSpace,
+                  type: T.Type) -> Image? {
+        texture(in: bounds, to: size, backgroundColor: backgroundColor)?.image?
+            .with(colorSpace, isOpaque: backgroundColor?.opacity ?? 0 == 1,
+                  type: type)
     }
     
-    func renderedTexture(with size: Size, backgroundColor: Color? = .background,
-                         _ colorSpace: ColorSpace,
-                         sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
+    func texture(with size: Size, backgroundColor: Color? = .background,
+                 sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
         guard let bounds = bounds else { return nil }
-        return renderedTexture(in: bounds, to: size,
-                               backgroundColor: backgroundColor, colorSpace,
-                               sampleCount: sampleCount, mipmapped: mipmapped)
+        return texture(in: bounds, to: size,
+                       backgroundColor: backgroundColor,
+                       sampleCount: sampleCount, mipmapped: mipmapped)
     }
-    func renderedTexture(in bounds: Rect, to size: Size,
-                         backgroundColor: Color? = .background,
-                         _ colorSpace: ColorSpace,
-                         sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
+    func texture(in bounds: Rect, to size: Size,
+                 backgroundColor: Color? = .background,
+                 sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
         let transform = Transform(translation: -bounds.origin)
         * Transform(invertedViewportSize: bounds.size)
-        return renderedTexture(to: size, transform: transform,
-                               backgroundColor: backgroundColor, colorSpace,
-                               sampleCount: sampleCount, mipmapped: mipmapped)
+        return texture(to: size, transform: transform,
+                       backgroundColor: backgroundColor,
+                       sampleCount: sampleCount, mipmapped: mipmapped)
     }
-    func renderedTexture(to size: Size, transform: Transform,
-                         backgroundColor: Color? = .background,
-                         _ colorSpace: ColorSpace,
-                         sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
+    func texture(to size: Size, transform: Transform,
+                 backgroundColor: Color? = .background,
+                 sampleCount: Int = 4, mipmapped: Bool = false) -> Texture? {
         let width = Int(size.width), height = Int(size.height)
-        guard width > 0 && height > 0, let cs = colorSpace.cg else { return nil }
+        guard width > 0 && height > 0, let cs = ColorSpace.default.cg else { return nil }
         
         let renderer = Renderer.shared
         let renderstate: Renderstate
@@ -644,11 +644,11 @@ extension Node {
         }
         
         let backgroundColor = if let backgroundColor {
-            backgroundColor
+            backgroundColor.with(.default)
         } else if case .color(let backgroundColor)? = fillType {
-            backgroundColor
+            backgroundColor.with(.default)
         } else {
-            Color(white: 0, opacity: 0, colorSpace)
+            Color(white: 0, opacity: 0, .default)
         }
         
         let rpd: MTLRenderPassDescriptor, mtlTexture: any MTLTexture
@@ -774,25 +774,27 @@ extension CPUNode {
     private static func ctx(size: Size, colorSpace: CGColorSpace?) -> CGContext? {
         .init(data: nil,
               width: Int(size.width), height: Int(size.height),
-              bitsPerComponent: 16, bytesPerRow: 0,
+              bitsPerComponent: 32, bytesPerRow: 0,
               space: colorSpace,
-              bitmapInfo: .premultipliedRGBA16)
+              bitmapInfo: .premultipliedRGBAFloat)
     }
     
-    func imageInBounds(backgroundColor: Color? = nil,
-                       _ colorSpace: ColorSpace) -> Image? {
+    func imageInBounds<T>(backgroundColor: Color? = nil,
+                          _ colorSpace: ColorSpace, type: T.Type) -> Image? {
         guard let bounds else { return nil }
         return image(in: bounds, to: bounds.size,
-                     backgroundColor: backgroundColor, colorSpace)
+                     backgroundColor: backgroundColor, colorSpace, type: type)
     }
-    func imageInBounds(to size: Size,
-                       backgroundColor: Color? = nil,
-                       _ colorSpace: ColorSpace) -> Image? {
+    func imageInBounds<T>(to size: Size,
+                          backgroundColor: Color? = nil,
+                          _ colorSpace: ColorSpace, type: T.Type) -> Image? {
         guard let bounds else { return nil }
-        return image(in: bounds, to: size, backgroundColor: backgroundColor, colorSpace)
+        return image(in: bounds, to: size, backgroundColor: backgroundColor,
+                     colorSpace, type: type)
     }
-    func image(in bounds: Rect, to size: Size, isLinearFloat: Bool = false,
-               backgroundColor: Color? = nil, _ colorSpace: ColorSpace) -> Image? {
+    func image<T>(in bounds: Rect, to size: Size, isLinearFloat: Bool = false,
+                  backgroundColor: Color? = nil, _ colorSpace: ColorSpace,
+                  type: T.Type) -> Image? {
         guard let ctx = Self.ctx(size: size,
                                  colorSpace: colorSpace.toLinear.cg) else { return nil }
         if let backgroundColor {
@@ -807,7 +809,7 @@ extension CPUNode {
         return isLinearFloat ?
         Image(cgImage: cgImage) :
         Image(cgImage: cgImage)
-            .with(colorSpace, isOpaque: backgroundColor?.opacity ?? 0 == 1, type: UInt8.self)
+            .with(colorSpace, isOpaque: backgroundColor?.opacity ?? 0 == 1, type: type)
     }
     func renderInBounds(to size: Size, in ctx: CGContext) {
         guard let bounds else { return }
@@ -1760,7 +1762,7 @@ extension Bloom {
         return (texture, v.bounds)
     }
     func texture(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
-                 startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
+                 startRainbowWidth: Double = 3.0, rainbowWidth: Double = 12.0,
                  intensity: Double = 0.08, renderScale: Double = 1,
                  isUInt16: Bool = true,
                  _ colorSpace: ColorSpace) -> (texture: Texture, bounds: Rect)? {
@@ -1772,7 +1774,7 @@ extension Bloom {
         return (texture, v.bounds)
     }
     func node(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
-              startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
+              startRainbowWidth: Double = 3.0, rainbowWidth: Double = 12.0,
               intensity: Double = 0.08, isUInt16: Bool = true, renderScale: Double = 1,
               _ colorSpace: ColorSpace) -> CPUNode? {
         guard let (image, b) = image(node: node, maskNode: maskNode, color: color,
@@ -1786,7 +1788,7 @@ extension Bloom {
         return .init(path: Path(b), fillType: .image(nImage), blendType: .add)
     }
     func image(node: CPUNode, maskNode: CPUNode? = nil, color: Color,
-               startRainbowWidth: Double = 2.0, rainbowWidth: Double = 9.0,
+               startRainbowWidth: Double = 3.0, rainbowWidth: Double = 12.0,
                intensity: Double = 0.08, renderScale: Double = 1,
                isUInt16: Bool = true,
                _ colorSpace: ColorSpace) -> (image: Image, bounds: Rect)? {
@@ -1821,7 +1823,7 @@ extension Bloom {
         let rainbowWidth = rainbowWidth * renderScale
         let fd = Float(startRainbowWidth), nfd = Float(rainbowWidth)
         func rgbaFrom(radius: Double) -> RGBA {
-            let t = radius / maxRadius
+            let t = (radius / maxRadius).clipped(min: 0, max: 1)
             let rRGBA = RGBA(rainbowT: radius % rainbowWidth / rainbowWidth)
             let a = Double.exp1to0(t, k: 4) * intensity0 * (maxRadius < 1 ? maxRadius : 1)
             let nr = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
@@ -1843,16 +1845,14 @@ extension Bloom {
             kernel[kernelHalfW - x, kernelHalfH] = nRGBA
             kernel[kernelHalfW, kernelHalfH + x] = nRGBA
             kernel[kernelHalfW, kernelHalfH - x] = nRGBA
-            let nRGBA1 = rgbaFrom(radius: min(Double(x) * .sqrt(2) / 0.75,
-                                              maxRadius))
+            let nRGBA1 = rgbaFrom(radius: Double(x) * .sqrt(2) / 0.75)
             let diaRGBA = RGBA(nRGBA1.r * diaA, nRGBA1.g * diaA, nRGBA1.b * diaA, 1)
             kernel[kernelHalfW + x, kernelHalfH + x] = diaRGBA
             kernel[kernelHalfW - x, kernelHalfH - x] = diaRGBA
             kernel[kernelHalfW + x, kernelHalfH - x] = diaRGBA
             kernel[kernelHalfW - x, kernelHalfH + x] = diaRGBA
             if x >= 2 {
-                let nRGBA1 = rgbaFrom(radius: min((Double(x) - 0.5) * .sqrt(2) / 0.75,
-                                                  maxRadius))
+                let nRGBA1 = rgbaFrom(radius: (Double(x) - 0.5) * .sqrt(2) / 0.75)
                 let edgeRGBA = RGBA(nRGBA1.r * edgeA, nRGBA1.g * edgeA, nRGBA1.b * edgeA, 1)
                 kernel[kernelHalfW + x - 1, kernelHalfH + x] = edgeRGBA
                 kernel[kernelHalfW + x, kernelHalfH + x - 1] = edgeRGBA

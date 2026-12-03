@@ -2323,7 +2323,8 @@ final class RootView: View, @unchecked Sendable {
         var size = sheetView.bounds.size.snapped(min: .init(square: 512)) * (2.0 ** 1)
         let bColor = sheetView.model.backgroundUUColor.value
         let baseImage = (sheetView.clonePlayNode ?? sheetView.node)?.cpu
-            .imageInBounds(to: size, backgroundColor: bColor, ColorSpace.export)
+            .imageInBounds(to: size, backgroundColor: bColor, ColorSpace.export,
+                           type: UInt8.self)
         guard let thumbnail1024 = baseImage else { return nil }
         size = size / 4
         let thumbnail256 = thumbnail1024.resize(with: size)
@@ -3602,6 +3603,7 @@ final class RootView: View, @unchecked Sendable {
     func madeColorOwner(at p: Point,
                         isEnabledLine: Bool = true,
                         isEnabledAlwaysAnimation: Bool = false,
+                        isEnabledEmpty: Bool = true,
                         removingUUColor: UUColor? = Line.defaultUUColor) -> [SheetColorOwner] {
         guard let sheetView = madeSheetView(at: p) else {
             return []
@@ -3610,6 +3612,7 @@ final class RootView: View, @unchecked Sendable {
         return [sheetView.sheetColorOwner(at: sheetP,
                                           isEnabledLine: isEnabledLine,
                                           isEnabledAlwaysAnimation: isEnabledAlwaysAnimation,
+                                          isEnabledEmpty: isEnabledEmpty,
                                           removingUUColor: removingUUColor,
                                           scale: screenToWorldScale).value]
     }

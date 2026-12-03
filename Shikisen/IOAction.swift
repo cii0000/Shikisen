@@ -902,7 +902,8 @@ final class IOAction: Action {
                     let nSize = size.width > size.height ?
                     size.snapped(height: 1080).rounded(.down) :
                     size.snapped(max: Size(width: 1200, height: 1920).rounded(.down))
-                    let image = node.image(in: renderings[0].bounds, to: nSize, colorSpace)
+                    let image = node.image(in: renderings[0].bounds, to: nSize, colorSpace,
+                                           type: UInt8.self)
                     return image?.data(.png)?.count ?? 0
                 } else {
                     return nil
@@ -912,7 +913,8 @@ final class IOAction: Action {
                     let nSize = size.width > size.height ?
                     size.snapped(height: 2160).rounded(.down) :
                     size.snapped(max: Size(width: 2160, height: 3840)).rounded(.down)
-                    let image = node.image(in: renderings[0].bounds, to: nSize, colorSpace)
+                    let image = node.image(in: renderings[0].bounds, to: nSize, colorSpace,
+                                           type: UInt8.self)
                     return image?.data(.png)?.count ?? 0
                 } else {
                     return nil
@@ -1018,7 +1020,7 @@ final class IOAction: Action {
                 
                 if let node = renderings[0].renderableMainSheetNode() {
                     if let image = node.image(in: renderings[0].bounds,
-                                              to: size, colorSpace) {
+                                              to: size, colorSpace, type: UInt8.self) {
                         try image.write(.png, to: ioResult.url)
                         try ioResult.setAttributes()
                     }
@@ -1031,8 +1033,8 @@ final class IOAction: Action {
                                   progressHandler: (Double) -> ()) async throws {
                 for (ri, rendering) in renderings.enumerated() {
                     if let node = rendering.renderableMainSheetNode() {
-                        if let image = node.image(in: rendering.bounds, to: size,
-                                                  colorSpace) {
+                        if let image = node.gpu.image(in: rendering.bounds, to: size,
+                                                      colorSpace, type: UInt8.self) {
                             let subIOResult = ioResult.sub(name: "\(ri).png")
                             try image.write(.png, to: subIOResult.url)
                             try subIOResult.setAttributes()
@@ -1176,7 +1178,8 @@ final class IOAction: Action {
                                               in: rendering.bounds)
                         let durBeat = sheet.animation.rendableKeyframeDurBeat(at: ki)
                         let durSec = sheet.animation.sec(fromBeat: durBeat)
-                        if let image = node.image(in: rendering.bounds, to: size, colorSpace) {
+                        if let image = node.image(in: rendering.bounds, to: size,
+                                                  colorSpace, type: UInt8.self) {
                             images.append((image, durSec))
                         }
                         sec += durSec
@@ -1188,7 +1191,7 @@ final class IOAction: Action {
                 } else {
                     if let node = renderings[0].renderableMainSheetNode(),
                        let image = node.image(in: renderings[0].bounds, to: size,
-                                              colorSpace) {
+                                              colorSpace, type: UInt8.self) {
                         images.append((image, Keyframe.defaultDurBeat))
                         
                         progressHandler(Double(ri + 1) / Double(renderings.count))
@@ -1423,7 +1426,8 @@ final class IOAction: Action {
                         let node = CPUNode(children: children + [.init(children: captionNodes)], pose: .init(position: track.sheetOrigin),
                                            path: Path(track.sheetBounds))
                         image = node.image(in: track.renderBounds, to: size,
-                                           backgroundColor: track.backgroundColor, colorSpace)
+                                           backgroundColor: track.backgroundColor,
+                                           colorSpace, type: UInt8.self)
                         oldImage = image
                     } else {
                         image = oldImage
@@ -1907,7 +1911,8 @@ final class IOAction: Action {
                                                            path: Path(sheetBounds),
                                                            fillType: .color(backgroundColor))
                                         .image(in: b, to: keyframeSize,
-                                               backgroundColor: backgroundColor, colorSpace)
+                                               backgroundColor: backgroundColor, colorSpace,
+                                               type: UInt8.self)
                                             else { throw MovieEncoder.ExportingError() }
                                     sb.ks[ki].image = image
                                 }
@@ -2072,7 +2077,8 @@ final class IOAction: Action {
                                                    path: Path(sheetBounds),
                                                    fillType: .color(mainBackgroundColor))
                                 .image(in: b, to: size,
-                                       backgroundColor: mainBackgroundColor, colorSpace)
+                                       backgroundColor: mainBackgroundColor, colorSpace,
+                                       type: UInt8.self)
                             else { throw MovieEncoder.ExportingError() }
                             try await movieEncoder.write(image, dur: 1, timeScale: 60)
                         }

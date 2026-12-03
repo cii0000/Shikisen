@@ -454,10 +454,10 @@ final class Node: @unchecked Sendable {
             color = .background
         }
         isRenderCache = false
-        let texture = renderedTexture(in: bounds, to: bounds.size * 2 * 512 / RootView.baseMinThumbnailWidth,
-                                      backgroundColor: color, ColorSpace.default,
-                                      sampleCount: owner?.sampleCount ?? 1,
-                                      mipmapped: true)
+        let texture = texture(in: bounds, to: bounds.size * 2 * 512 / RootView.baseMinThumbnailWidth,
+                              backgroundColor: color,
+                              sampleCount: owner?.sampleCount ?? 1,
+                              mipmapped: true)
         isRenderCache = true
         cacheTexture = texture
     }

@@ -159,7 +159,7 @@ extension Color {
     static let previous = Color(red: 1, green: 0.5, blue: 0.5, opacity: 0.125)
     static let next = Color(red: 0.2, green: 0.9, blue: 0.35, opacity: 0.125)
     static let disabledText = Color(white: 0.5)
-    static let draftLine = Color(red: 0.1, green: 0.4, blue: 1, opacity: 0.125)
+    static let draftLine = Color(red: 0.1, green: 0.4, blue: 1, opacity: 0.15)
     static let empty = Color(white: 1, opacity: 0)
     
     static let selectedWhite = 0.5
@@ -579,8 +579,10 @@ extension LCHA {
             var newChroma = Color.minChroma
             func bisection(minChroma: Double, maxChroma: Double) {
                 let midChroma = (minChroma + maxChroma) / 2
-                if let rgba = RGBA(LCHA(l, midChroma, h, a), cs).clipped(from: cs) {
-                    newRGBA = rgba
+                if let rgba = RGBA(LCHA(l, midChroma, h, a), cs.toLinear)
+                    .clipped(from: cs.toLinear) {
+                    
+                    newRGBA = cs.isLinear ? rgba : RGBA(LCHA(l, midChroma, h, a), cs)
                     newChroma = midChroma
                     if maxChroma - minChroma <= 0.1 {
                         return
@@ -707,15 +709,16 @@ extension RGBA: Interpolatable {
     }
 }
 extension RGBA {
+    static let rainbowInterpolation
+    = LinearInterpolation(keys: [.init(RGBA(0.10, 0.00, 0.30, 1), t: 0.00),
+                                 .init(RGBA(0.00, 0.00, 0.90, 1), t: 0.20),
+                                 .init(RGBA(0.00, 0.60, 0.85, 1), t: 0.35),
+                                 .init(RGBA(0.30, 0.90, 0.20, 1), t: 0.50),
+                                 .init(RGBA(1.00, 0.90, 0.00, 1), t: 0.60),
+                                 .init(RGBA(0.95, 0.20, 0.00, 1), t: 0.70),
+                                 .init(RGBA(0.40, 0.00, 0.00, 1), t: 0.95)])
     init(rainbowT: Double) {
-        self = LinearInterpolation(keys: [.init(RGBA(0.10, 0.00, 0.30, 1), t: 0.00),
-                                          .init(RGBA(0.00, 0.00, 0.80, 1), t: 0.20),
-                                          .init(RGBA(0.00, 0.60, 0.80, 1), t: 0.30),
-                                          .init(RGBA(0.00, 0.90, 0.20, 1), t: 0.40),
-                                          .init(RGBA(1.00, 0.95, 0.00, 1), t: 0.60),
-                                          .init(RGBA(0.95, 0.20, 0.00, 1), t: 0.85),
-                                          .init(RGBA(0.40, 0.00, 0.00, 1), t: 1.00)])
-        .value(atT: rainbowT)
+        self = Self.rainbowInterpolation.value(atT: rainbowT, isLoop: true)
     }
 }
 

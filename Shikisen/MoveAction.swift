@@ -2783,7 +2783,7 @@ final class MoveLineAction: DragEventAction {
                                      fillType: .color(.background))]
                     }
                     rootView.node.append(child: node)
-                case .move:
+                case .move, .warp:
                     let niv = line.nearestIndexValue(at: animationP)
                     
                     let length = line.length()
@@ -2798,8 +2798,6 @@ final class MoveLineAction: DragEventAction {
                             type = .warp
                         }
                     }
-                case .warp:
-                    break
                 case .straight:
                     self.lineView = lineView
                     let fp = sheetView.animationView

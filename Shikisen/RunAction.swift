@@ -163,7 +163,8 @@ final class RunAction: InputKeyEventAction {
                                         let node = sheet.node(in: bounds)
                                         let image = node.image(in: bounds,
                                                                to: Size(square: size), backgroundColor: sheet.backgroundUUColor.value,
-                                                               .sRGB)
+                                                               .sRGB,
+                                                               type: UInt8.self)
                                         let subIOResult = ioResult.sub(name: "\(size).png")
                                         try image?.write(.png, to: subIOResult.url)
                                         try subIOResult.setAttributes()

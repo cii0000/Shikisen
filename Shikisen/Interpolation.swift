@@ -237,7 +237,7 @@ extension Interpolatable {
     }
 }
 
-struct LinearInterpolation<Value: Interpolatable> {
+struct LinearInterpolation<Value: Interpolatable & Sendable>: Sendable {
     struct Key {
         var t: Double, value: Value
         
@@ -247,17 +247,38 @@ struct LinearInterpolation<Value: Interpolatable> {
         }
     }
     
-    var keys = [Key]()
+    var keys = [Key](), maxT = 1.0
     
-    func value(atT t: Double) -> Value {
+    func value(atT t: Double, isLoop: Bool) -> Value {
         precondition(!keys.isEmpty)
-        if t <= keys.first!.t { return keys.first!.value }
-        if t >= keys.last!.t { return keys.last!.value }
+        if isLoop {
+            if t <= keys.first!.t {
+                let preKey = keys.last!, nextKey = keys.first!
+                let preT = -(maxT - preKey.t), nextT = max(0, nextKey.t)
+                if t >= preT && t <= nextT && nextT > preT {
+                    let localT = (t - preT) / (nextT - preT)
+                    return Value.linear(preKey.value, nextKey.value, t: localT)
+                }
+                return keys.first!.value
+            }
+            if t >= keys.last!.t {
+                let preKey = keys.last!, nextKey = keys.first!
+                let preT = preKey.t, nextT = max(0, nextKey.t) + maxT
+                if t >= preT && t <= nextT && nextT > preT {
+                    let localT = (t - preT) / (nextT - preT)
+                    return Value.linear(preKey.value, nextKey.value, t: localT)
+                }
+                return keys.last!.value
+            }
+        } else {
+            if t <= keys.first!.t { return keys.first!.value }
+            if t >= keys.last!.t { return keys.last!.value }
+        }
         for i in 0 ..< keys.count - 1 {
-            let key = keys[i], nextKey = keys[i + 1]
-            if t >= key.t && t <= nextKey.t && nextKey.t > key.t {
-                let localT = (t - key.t) / (nextKey.t - key.t)
-                return Value.linear(key.value, nextKey.value, t: localT)
+            let preKey = keys[i], nextKey = keys[i + 1]
+            if t >= preKey.t && t <= nextKey.t && nextKey.t > preKey.t {
+                let localT = (t - preKey.t) / (nextKey.t - preKey.t)
+                return Value.linear(preKey.value, nextKey.value, t: localT)
             }
         }
         return keys.last!.value

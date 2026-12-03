@@ -473,7 +473,7 @@ final class SubMTKView: MTKView, MTKViewDelegate, @preconcurrency NSServicesMenu
         colorPixelFormat = Renderer.pixelFormat
         depthStencilPixelFormat = .stencil8
         colorspace = ColorSpace.default.cg
-        clearColor = rootView.backgroundColor.mtl
+        clearColor = rootView.backgroundColor.with(.default).mtl
         if ColorSpace.default.isHDR {
             (layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = true
         }
@@ -648,7 +648,7 @@ final class SubMTKView: MTKView, MTKViewDelegate, @preconcurrency NSServicesMenu
     
     func setupRootView() {
         rootView.backgroundColorNotifications.append { [weak self] (_, backgroundColor) in
-            self?.clearColor = backgroundColor.mtl
+            self?.clearColor = backgroundColor.with(.default).mtl
             self?.update()
         }
         rootView.cursorNotifications.append { [weak self] (_, cursor) in
