@@ -3200,9 +3200,18 @@ final class MoveZAction: DragEventAction {
         isEditingSheet = rootView.isEditingSheet
     }
     
-    private var sheetView: SheetView?, lineNode = Node(),
-    crossIndexes = [Int](), crossLineIndex = 0,
-    lineIndex = 0, lineView: SheetLineView?, oldSP = Point(),
+    func updateNode() {
+        node.pose = .init(position: oldP - Point(0, Double(beganCrossI) * interval * rootView.screenToWorldScale),
+                          scale: .init(square: rootView.screenToWorldScale))
+        
+        knobNode.pose = .init(position: oldP + Point(0, Double(currentCrossI - beganCrossI) * interval * rootView.screenToWorldScale),
+                              scale: .init(square: rootView.screenToWorldScale))
+    }
+    
+    var interval = 10.0
+    private var sheetView: SheetView?, lineNode = Node(), node = Node(), knobNode = Node(),
+    crossIndexes = [Int](), beganCrossI = 0, currentCrossI = 0,
+    lineIndex = 0, lineView: SheetLineView?, oldP = Point(),
                 isNote = false, noteNode: Node?
     
     func flow(with event: DragEvent) {
@@ -3246,10 +3255,10 @@ final class MoveZAction: DragEventAction {
                         if let lastI = crossIndexes.last {
                             crossIndexes.append(lastI + 1)
                         }
-                        crossLineIndex = crossIndexes.firstIndex(of: li)!
+                        beganCrossI = crossIndexes.firstIndex(of: li)!
                     }
                     
-                    oldSP = event.screenPoint
+                    oldP = p
                     lineNode.path = Path(lineView.model)
                     lineNode.lineType = lineView.node.lineType
                     lineNode.lineWidth = lineView.node.lineWidth
@@ -3296,10 +3305,10 @@ final class MoveZAction: DragEventAction {
                         if let lastI = crossIndexes.last {
                             crossIndexes.append(lastI + 1)
                         }
-                        crossLineIndex = crossIndexes.firstIndex(of: li)!
+                        beganCrossI = crossIndexes.firstIndex(of: li)!
                     }
                     
-                    oldSP = event.screenPoint
+                    oldP = p
                     lineNode = noteNode.clone
                     lineNode.isHidden = false
                     sheetView.scoreView.notesNode.children.insert(lineNode, at: li)
@@ -3310,6 +3319,28 @@ final class MoveZAction: DragEventAction {
             if !isChange {
                 rootView.cursor = .arrowWith(string: "Empty".localized)
             } else {
+                currentCrossI = beganCrossI
+                
+                let path = Path(crossIndexes.count.range
+                    .map { Pathline(Edge(Point(-3, Double($0) * interval),
+                                         Point(3, Double($0) * interval))) }
+                                + [Pathline(Edge(Point(),
+                                                 Point(0, Double(crossIndexes.count - 1) * interval)))])
+                
+                node.children = [Node(path: path,
+                                      lineWidth: 2, lineType: .color(.background)),
+                                 Node(path: path, lineWidth: 1,
+                                      lineType: .color(.content))]
+                node.pose = .init(position: p - Point(0, Double(beganCrossI) * interval * rootView.screenToWorldScale),
+                                  scale: .init(square: rootView.screenToWorldScale))
+                knobNode.path = .init(circleRadius: 4)
+                knobNode.fillType = .color(.content)
+                knobNode.lineWidth = 1
+                knobNode.lineType = .color(.background)
+                knobNode.pose = .init(position: p,
+                                      scale: .init(square: rootView.screenToWorldScale))
+                rootView.node.append(child: node)
+                rootView.node.append(child: knobNode)
                 rootView.cursor = .arrow
             }
         case .changed:
@@ -3318,25 +3349,34 @@ final class MoveZAction: DragEventAction {
                 
                 guard !crossIndexes.isEmpty else { return }
                 
-                let cli = (Int((event.screenPoint.y - oldSP.y) / 10) + crossLineIndex)
+                currentCrossI = (Int(rootView.worldToScreenScale * (p.y - oldP.y) / interval) + beganCrossI)
                     .clipped(min: 0, max: crossIndexes.count - 1)
-                let li = crossIndexes[cli]
+                let li = crossIndexes[currentCrossI]
                     .clipped(min: 0, max: sheetView.linesView.elementViews.count)
                 lineNode.removeFromParent()
                 sheetView.linesView.node.children.insert(lineNode, at: li)
+                
+                knobNode.pose = .init(position: oldP + Point(0, Double(currentCrossI - beganCrossI) * interval * rootView.screenToWorldScale),
+                                      scale: .init(square: rootView.screenToWorldScale))
             } else if let sheetView = sheetView, sheetView.scoreView.model.isEnabled,
                       lineIndex < sheetView.scoreView.model.notes.count {
                 
                 guard !crossIndexes.isEmpty else { return }
                 
-                let cli = (Int((event.screenPoint.y - oldSP.y) / 10) + crossLineIndex)
+                currentCrossI = (Int(rootView.worldToScreenScale * (p.y - oldP.y) / interval) + beganCrossI)
                     .clipped(min: 0, max: crossIndexes.count - 1)
-                let li = crossIndexes[cli]
+                let li = crossIndexes[currentCrossI]
                     .clipped(min: 0, max: sheetView.scoreView.model.notes.count)
                 lineNode.removeFromParent()
                 sheetView.scoreView.notesNode.children.insert(lineNode, at: li)
+                
+                
+                knobNode.pose = .init(position: oldP + Point(0, Double(currentCrossI - beganCrossI) * interval * rootView.screenToWorldScale),
+                                      scale: .init(square: rootView.screenToWorldScale))
             }
         case .ended:
+            node.removeFromParent()
+            knobNode.removeFromParent()
             lineNode.removeFromParent()
             lineView?.node.isHidden = false
             noteNode?.isHidden = false
@@ -3348,7 +3388,7 @@ final class MoveZAction: DragEventAction {
                     
                     guard !crossIndexes.isEmpty else { return }
                     
-                    let cli = (Int((event.screenPoint.y - oldSP.y) / 10) + crossLineIndex)
+                    let cli = (Int(rootView.worldToScreenScale * (p.y - oldP.y) / interval) + beganCrossI)
                         .clipped(min: 0, max: crossIndexes.count - 1)
                     let li = crossIndexes[cli]
                         .clipped(min: 0, max: sheetView.linesView.elementViews.count)
@@ -3363,7 +3403,7 @@ final class MoveZAction: DragEventAction {
                     
                     guard !crossIndexes.isEmpty else { return }
                     
-                    let cli = (Int((event.screenPoint.y - oldSP.y) / 10) + crossLineIndex)
+                    let cli = (Int(rootView.worldToScreenScale * (p.y - oldP.y) / interval) + beganCrossI)
                         .clipped(min: 0, max: crossIndexes.count - 1)
                     let li = crossIndexes[cli]
                         .clipped(min: 0, max: sheetView.scoreView.model.notes.count)

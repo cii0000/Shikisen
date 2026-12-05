@@ -845,35 +845,40 @@ extension ScoreView {
         contentPathlines.append(.init(Rect(x: sx - Sheet.textPadding.width / 2 - 0.125, y: pitchMinY,
                                            width: 0.25, height: pitchMaxY - pitchMinY)))
         
-        let scaleW = 4.0, scaleCW = 8.0
+        let scaleSW = 4.0, scaleCW = 12.0
         let roundedSPitch = pitchRange.start.rounded(.down)
         let deltaPitch = 1 / 16.0
         let pitchR1 = EditGrid.pitchInterval
         var cPitch = roundedSPitch
         while cPitch <= pitchRange.end {
             if cPitch >= pitchRange.start {
-                let py = self.y(fromPitch: cPitch)
-                let plw: Double
-                if cPitch % pitchR1 == 0 {
-                    plw = scaleSet.contains(cPitch.mod(12)) ? 0.5 : 0.25
+                let py = self.y(fromPitch: cPitch), cUnison = cPitch.mod(12)
+                let plw = if cPitch % pitchR1 == 0 {
+                    scaleSet.contains(cUnison) ? 0.5 : 0.25
                 } else {
-                    plw = 0.03125
+                    0.03125
                 }
+                let scaleP = Point(sx - Sheet.textPadding.width / 2, py)
+                let scaleW = cUnison == 0 ? scaleCW : scaleSW
                 let rect = Rect(x: sx, y: py - plw / 2, width: ex - sx, height: plw)
-                let scaleRect = Rect(x: sx - Sheet.textPadding.width / 2 - scaleW / 2, y: py - plw / 2,
-                                     width: scaleW, height: plw)
+                let scaleRect = Rect(scaleP, dx: scaleW / 2, dy: plw)
+                
                 if plw == 0.03125 {
                     fullEditBorderPathlines.append(.init(rect))
-                    fullEditBorderPathlines.append(.init(scaleRect))
                 } else if plw == 0.5 {
                     subBorderPathlines.append(.init(rect))
-                    contentPathlines.append(.init(Rect(x: sx - Sheet.textPadding.width / 2 - scaleW / 2, y: py - lw / 2,
-                                                       width: scaleW, height: lw)))
+                    contentPathlines.append(.init(Rect(scaleP, dx: scaleSW / 2, dy: lw / 2)))
                 } else {
                     borderPathlines.append(.init(rect))
-                    borderPathlines.append(.init(cPitch.mod(12) == 0 ?
-                                                 Rect(x: sx - Sheet.textPadding.width / 2 - scaleCW / 2, y: py - plw * 2 / 2.0, width: scaleCW, height: plw * 2) :
-                                                scaleRect))
+                }
+                if cUnison == 0 {
+                    subBorderPathlines.append(.init(scaleRect))
+                } else {
+                    if plw == 0.03125 {
+                        fullEditBorderPathlines.append(.init(scaleRect))
+                    } else {
+                        borderPathlines.append(.init(scaleRect))
+                    }
                 }
             }
             cPitch += deltaPitch
@@ -889,7 +894,9 @@ extension ScoreView {
                     let py = self.y(fromPitch: pitch)
                     let rect = Rect(x: sx, y: py - plw / 2, width: ex - sx, height: plw)
                     subBorderPathlines.append(.init(rect))
-                    contentPathlines.append(.init(Rect(x: sx - Sheet.textPadding.width / 2 - scaleW / 2, y: py - lw * 0.5 / 2, width: scaleW, height: lw * 0.5)))
+                    contentPathlines.append(.init(Rect(x: sx - Sheet.textPadding.width / 2 - scaleSW / 2,
+                                                       y: py - lw * 0.5 / 2,
+                                                       width: scaleSW, height: lw * 0.5)))
                     pitch += 12
                 }
             }
@@ -2579,17 +2586,17 @@ extension ScoreView {
                 let decayP = decayP(from: note)
                 let releaseP = releaseP(from: note)
                 var dSq = p.distanceSquared(attackP)
-                if dSq < minDSq && (attackP.x == decayP.x ? p.x < attackP.x : true) {
+                if dSq < minDSq && dSq < maxDSq && (attackP.x == decayP.x ? p.x < attackP.x : true) {
                     minDSq = dSq
                     minResult = (noteI, .attack)
                 }
                 dSq = p.distanceSquared(decayP)
-                if dSq < minDSq && (attackP.x == decayP.x ? p.x > attackP.x : true) {
+                if dSq < minDSq && dSq < maxDSq && (attackP.x == decayP.x ? p.x > attackP.x : true) {
                     minDSq = dSq
                     minResult = (noteI, .decay)
                 }
                 dSq = p.distanceSquared(releaseP)
-                if dSq < minDSq {
+                if dSq < minDSq && dSq < maxDSq {
                     minDSq = dSq
                     minResult = (noteI, .release)
                 }
@@ -2602,20 +2609,20 @@ extension ScoreView {
                     let earlyReverbP = earlyReverbP(from: note)
                     let lateReverbP = lateReverbP(from: note)
                     var dSq = earlyReverbP.distanceSquared(p)
-                    if dSq < minDSq && (earlyReverbP.x == lateReverbP.x ? p.x < earlyReverbP.x : true) {
+                    if dSq < minDSq && dSq < maxDSq && (earlyReverbP.x == lateReverbP.x ? p.x < earlyReverbP.x : true) {
                         minDSq = dSq
                         minResult = (noteI, .earlyReverbSec)
                     }
                     
                     dSq = lateReverbP.distanceSquared(p)
-                    if dSq < minDSq && (earlyReverbP.x == lateReverbP.x ? p.x > earlyReverbP.x : true) {
+                    if dSq < minDSq && dSq < maxDSq && (earlyReverbP.x == lateReverbP.x ? p.x > earlyReverbP.x : true) {
                         minDSq = dSq
                         minResult = (noteI, .lateReverbSec)
                     }
                     
                     let releaseReverbP = releaseReverbP(from: note)
                     dSq = releaseReverbP.distanceSquared(p)
-                    if dSq <= minDSq && (lateReverbP.x == releaseReverbP.x ? p.x > lateReverbP.x : true) {
+                    if dSq <= minDSq && dSq < maxDSq && (lateReverbP.x == releaseReverbP.x ? p.x > lateReverbP.x : true) {
                         minDSq = dSq
                         minResult = (noteI, .releaseReverbSec)
                     }

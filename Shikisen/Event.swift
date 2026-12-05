@@ -410,7 +410,6 @@ extension Gesture {
     
     static let cutColor = Self(modifier: [.option, .command], .x)
     static let copyColor = Self(modifier: [.option, .command], .c)
-    static let pasteColor = Self(modifier: [.option, .command], .v)
     
     static let insert = Self(modifier: [.command], .e)
     static let find = Self(modifier: [.command], .f)

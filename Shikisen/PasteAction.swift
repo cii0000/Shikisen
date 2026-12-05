@@ -1539,6 +1539,48 @@ final class APasteAction: Action {
                 sheetView.set(SheetOption(mainFrame: Sheet.defaultBounds))
             }
             return true
+        } else if !rootView.isDefaultUUColor(at: p) {
+            let colorOwners = rootView.colorOwners(at: p, isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)))
+            if !colorOwners.isEmpty {
+                Pasteboard.shared.copiedObjects = [.uuColor(rootView.uuColor(at: p))]
+                var nug = Set<SheetView>()
+                colorOwners.forEach {
+                    if $0.colorValue.isBackground {
+                        $0.uuColor = Sheet.defalutBackgroundUUColor
+                        if !nug.contains($0.sheetView) {
+                            $0.sheetView.newUndoGroup()
+                            $0.sheetView.unselect()
+                        }
+                        $0.captureUUColor()
+                        nug.insert($0.sheetView)
+                    } else if !$0.colorValue.planeIs.isEmpty {
+                        $0.uuColor = .init(.empty, id: .two)
+                        if !nug.contains($0.sheetView) {
+                            $0.sheetView.newUndoGroup()
+                            $0.sheetView.unselect()
+                        }
+                        $0.captureUUColor()
+                        nug.insert($0.sheetView)
+                    } else if !$0.colorValue.keysPlaneIs.isEmpty {
+                        let ki = $0.sheetView.model.animation.index
+                        for v in $0.colorValue.keysPlaneIs {
+                            if ki == v.index {
+                                if !v.value.isEmpty {
+                                    $0.uuColor = .init(.empty, id: .two)
+                                    if !nug.contains($0.sheetView) {
+                                        $0.sheetView.newUndoGroup()
+                                        $0.sheetView.unselect()
+                                    }
+                                    $0.captureUUColor()
+                                    nug.insert($0.sheetView)
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+                return true
+            }
         }
         
         if let sheetView = rootView.sheetView(at: p) {
@@ -2275,16 +2317,29 @@ final class APasteAction: Action {
                                 isRootNewUndoGroup = false
                             }
                             updateUndoGroup(with: sheetView)
-                            sheetView.append(nLines)
-                            if isSelected {
-                                let ki = sheetView.model.animation.index
-                                let li = sheetView.model.picture.lines.count - nLines.count
-                                if updatedNewUndoGroupDic[sheetView]?.keyframeSelections[ki] != nil {
-                                    updatedNewUndoGroupDic[sheetView]?.keyframeSelections[ki]?.lineIs
-                                        .formUnion(li ..< li + nLines.count)
-                                } else {
-                                    updatedNewUndoGroupDic[sheetView]?.keyframeSelections[ki]
-                                    = .init(lineIs: Set(li ..< li + nLines.count))
+                            let bottomLines = nLines.filter { $0.uuColor != Line.defaultUUColor }
+                            if bottomLines.isEmpty {
+                                sheetView.append(nLines)
+                                
+                                if isSelected {
+                                    let li = sheetView.model.picture.lines.count - nLines.count
+                                    updatedNewUndoGroupDic[sheetView]?
+                                        .insert(line: Set(li ..< li + nLines.count),
+                                                atKeyframe: sheetView.model.animation.index)
+                                }
+                            } else {
+                                let topLines = nLines.filter { $0.uuColor == Line.defaultUUColor }
+                                sheetView.insert(bottomLines.enumerated()
+                                    .map { .init(value: $0.element, index: $0.offset) })
+                                sheetView.append(topLines)
+                                if isSelected {
+                                    let li = sheetView.model.picture.lines.count - topLines.count + bottomLines.count
+                                    updatedNewUndoGroupDic[sheetView]?
+                                        .insert(line: Set(0 ..< bottomLines.count),
+                                                atKeyframe: sheetView.model.animation.index)
+                                    updatedNewUndoGroupDic[sheetView]?
+                                        .insert(line: Set(li ..< li + topLines.count),
+                                                atKeyframe: sheetView.model.animation.index)
                                 }
                             }
                         }
@@ -2329,15 +2384,10 @@ final class APasteAction: Action {
                             updateUndoGroup(with: sheetView)
                             sheetView.append(nPlanes)
                             if isSelected {
-                                let ki = sheetView.model.animation.index
                                 let pi = sheetView.model.picture.planes.count - nPlanes.count
-                                if updatedNewUndoGroupDic[sheetView]?.keyframeSelections[ki] != nil {
-                                    updatedNewUndoGroupDic[sheetView]?.keyframeSelections[ki]?.planeIs
-                                        .formUnion(pi ..< pi + nPlanes.count)
-                                } else {
-                                    updatedNewUndoGroupDic[sheetView]?.keyframeSelections[ki]
-                                    = .init(planeIs: Set(pi ..< pi + nPlanes.count))
-                                }
+                                updatedNewUndoGroupDic[sheetView]?
+                                    .insert(plane: Set(pi ..< pi + nPlanes.count),
+                                            atKeyframe: sheetView.model.animation.index)
                             }
                         }
                     }

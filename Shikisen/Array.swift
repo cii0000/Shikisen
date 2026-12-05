@@ -360,3 +360,13 @@ extension Dictionary where Value: RangeReplaceableCollection {
         }
     }
 }
+
+extension Dictionary {
+    mutating func insert<T: Hashable>(_ element: T, forKey key: Key) where Value == Set<T> {
+        if self[key] != nil {
+            self[key]!.insert(element)
+        } else {
+            self[key] = Value([element])
+        }
+    }
+}

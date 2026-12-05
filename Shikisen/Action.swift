@@ -325,7 +325,7 @@ final class RootAction: Action {
         case .cutColor: CutColorAction(self)
         case .copy: CopyAction(self)
         case .copyColor: CopyColorAction(self)
-        case .paste, .pasteColor: PasteAction(self)
+        case .paste: PasteAction(self)
         case .insert: InsertAction(self)
         case .find: FindAction(self)
         case .changeToDraft: ChangeToDraftAction(self)

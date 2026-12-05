@@ -251,7 +251,10 @@ final class LookUpAction: InputKeyEventAction {
             } else {
                 ""
             }
-            rootView.show((line.controls.count == 2 ? "Straight Line".localized : "Line".localized) + "\n\t\("Length".localized):  \(line.length().string(digitsCount: 4))\n\t\("Index".localized): \(li)" + interStr, at: p)
+            rootView.show((line.controls.count == 2 ? "Straight Line".localized : "Line".localized)
+                          + "\n\t\("Index".localized): \(li)"
+                          + "\n\t\("Length".localized): \(line.length().string(digitsCount: 4))"
+                          + interStr, at: p)
         } else if let sheetView = rootView.sheetView(at: p),
                   let (textView, _, i, _) = sheetView.textTuple(at: sheetView.convertFromWorld(p), scale: rootView.screenToWorldScale) {
             
@@ -374,9 +377,15 @@ final class LookUpAction: InputKeyEventAction {
                   let sheetView = rootView.sheetView(at: p),
                   let (pi, plane) = sheetView.planeTuple(at: sheetView.convertFromWorld(p)) {
             let rgba = plane.uuColor.value.rgba
-            let csStr = plane.uuColor.value.colorSpace == .default ? "" : "\n\t\("Color Space".localized): \(plane.uuColor.value.colorSpace)"
+            let csStr = plane.uuColor.value.colorSpace == .default ?
+            "" :
+            "\n\t\("Color Space".localized): \(plane.uuColor.value.colorSpace)"
             let bloomStr = plane.uuColor.value.bloom.isDrawable ? " " + "Bloom".localized : ""
-            rootView.show("Color".localized + "\n\t\("Area".localized):  \(plane.topolygon.area.string(digitsCount: 4))\n\tsRGB: \(rgba.r) \(rgba.g) \(rgba.b)" + bloomStr + "\n\t\("Index".localized): \(pi)" + csStr, at: p)
+            rootView.show("Color".localized
+                          + "\n\t\("Index".localized): \(pi)"
+                          + "\n\t\("Area".localized):  \(plane.topolygon.area.string(digitsCount: 4))"
+                          + "\n\tsRGB: \(rgba.r) \(rgba.g) \(rgba.b)" + bloomStr
+                          + csStr, at: p)
         } else if let sheetView = rootView.sheetView(at: p) {
             let b = rootView.sheetFrame(with: rootView.sheetPosition(at: p)).bounds
             var sampless = rootView.currentSampless(at: rootView.sheetPosition(at: p))

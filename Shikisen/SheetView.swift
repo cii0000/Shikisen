@@ -66,7 +66,8 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
     func pointNodes() -> [Node] {
         if case .line(let line) = node.path.pathlines.first?.elements.first,
            case .color(let color) = node.lineType {
-            let pointColor: Color = color.lightness < 30 ? .lightPoint : .darkPoint
+            let pointColor: Color = color.lightness < 50 ?
+            color.with(addLightness: 10) : color.with(addLightness: -10)
             return line.mainControlSequence.map {
                 let pointNode = Node.point.clone
                 pointNode.pose.position = $0.point
@@ -88,7 +89,8 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
                                 uuColor.value)
         
         if case .color(let color) = node.lineType {
-            let pointColor: Color = color.lightness < 30 ? .lightPoint : .darkPoint
+            let pointColor: Color = color.lightness < 50 ?
+            color.with(addLightness: 10) : color.with(addLightness: -10)
             pointNode.children.forEach { $0.fillType = .color(pointColor) }
         }
         
@@ -1759,6 +1761,7 @@ final class SheetView: View, @unchecked Sendable {
         animationView.node.pose = keyframePose
         otherTopNode.pose = keyframePose
         animationView.previousNextNode.pose = keyframePose
+        animationView.bloomNode.pose = keyframePose
         mainFrameNode.pose = keyframePose
         if keyframePose.isIdentity {
             keyframePoseNode.path = .init()
@@ -3546,8 +3549,7 @@ final class SheetView: View, @unchecked Sendable {
                                   isEnabledAlwaysAnimation: Bool = false,
                                   isEnabledEmpty: Bool = true,
                                   scale: Double) -> SheetColorOwner {
-        if let pi = planesView.firstIndex(at: animationView.convert(p, from: node)),
-           !isEnabledEmpty || model.picture.planes[pi].uuColor != .init(.empty, id: .two) {
+        if let pi = planesView.firstIndex(at: animationView.convert(p, from: node)) {
             if model.isEnabledAnimation {
                 if containsSelectedKeyframe(p, scale: scale) || isEnabledAlwaysAnimation {
                     let uuColor = model.picture.planes[pi].uuColor
@@ -5436,8 +5438,8 @@ final class SheetView: View, @unchecked Sendable {
         
         if isEnabledLine {
             let linesView = isDraft ? self.draftLinesView : self.linesView
-            var removeLines = [Line](), splitedLines = [Line]()
-            var removeLineIndexes = [Int]()
+            var removeLines = [Line](), insertLines = [IndexValue<Line>]()
+            var removeLineIs = [Int](), di = 0
             let nSplitLines: [Line], nd: Double
             if d > 0 {
                 let snlb = nlb.outset(by: d + 0.0001)
@@ -5465,11 +5467,13 @@ final class SheetView: View, @unchecked Sendable {
                                  distance: nd) {
                     switch splitedLine {
                     case .around(let line):
-                        removeLineIndexes.append(i)
+                        removeLineIs.append(i)
                         removeLines.append(line)
+                        di -= 1
                     case .split((let aRemoveLines, var aSplitLines)):
-                        removeLineIndexes.append(i)
+                        removeLineIs.append(i)
                         removeLines += aRemoveLines
+                        di -= 1
                         if !aSplitLines.isEmpty {
                             let idI: Int
                             if aSplitLines.count == 1 {
@@ -5494,26 +5498,26 @@ final class SheetView: View, @unchecked Sendable {
                                 }
                             }
                             
-                            splitedLines += aSplitLines
+                            insertLines += aSplitLines.enumerated()
+                                .map { .init(value: $0.element, index: $0.offset + i + di + 1) }
+                            di += aSplitLines.count
                         }
                     }
                 }
             }
-            if isRemove && (!removeLineIndexes.isEmpty || !splitedLines.isEmpty) {
+            if isRemove && (!removeLineIs.isEmpty || !insertLines.isEmpty) {
                 updateUndoGroup()
-                if !removeLineIndexes.isEmpty {
+                if !removeLineIs.isEmpty {
                     if isDraft {
-                        self.removeDraftLines(at: removeLineIndexes)
+                        self.removeDraftLines(at: removeLineIs)
                     } else {
-                        self.removeLines(at: removeLineIndexes)
+                        self.removeLines(at: removeLineIs)
                     }
                 }
                 if isDraft {
-                    insertDraft(splitedLines.enumerated().map {
-                        IndexValue(value: $0.element, index: $0.offset)
-                    })
+                    insertDraft(insertLines)
                 } else {
-                    append(splitedLines)
+                    insert(insertLines)
                 }
             }
             ssValue.lines = removeLines

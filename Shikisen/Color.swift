@@ -178,9 +178,6 @@ extension Color {
     static let mainFrame = Color(white: 0, opacity: 0.95)
     static let content = Color(lightness: 10)
     
-    static let lightPoint = Color(white: 0.4)
-    static let darkPoint = Color(white: 0.2)
-    
     static let interpolated = Color(white: 0.5)
     static let subInterpolated = Color(white: 0.75, opacity: 0.25)
     static let warning = Color(red: 1, green: 0.5, blue: 0)
@@ -280,6 +277,12 @@ extension Color {
     func with(lightness: Double) -> Self {
         var color = self
         color.lightness = lightness
+        return color
+    }
+    func with(addLightness: Double) -> Self {
+        var color = self
+        color.lightness = (color.lightness + addLightness)
+            .clipped(min: 0, max: Color.whiteLightness)
         return color
     }
     func with(chroma: Double) -> Self {

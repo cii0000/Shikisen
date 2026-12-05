@@ -1010,6 +1010,21 @@ extension SheetSelection {
             }
         }
     }
+    
+    mutating func insert(line lineIs: Set<Int>, atKeyframe ki: Int) {
+        if keyframeSelections[ki] != nil {
+            keyframeSelections[ki]?.lineIs.formUnion(lineIs)
+        } else {
+            keyframeSelections[ki] = .init(lineIs: lineIs)
+        }
+    }
+    mutating func insert(plane planeIs: Set<Int>, atKeyframe ki: Int) {
+        if keyframeSelections[ki] != nil {
+            keyframeSelections[ki]?.lineIs.formUnion(planeIs)
+        } else {
+            keyframeSelections[ki] = .init(lineIs: planeIs)
+        }
+    }
 }
 extension SheetSelection: Protobuf {
     init(_ pb: PBSheetSelection) throws {
