@@ -67,7 +67,7 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         if case .line(let line) = node.path.pathlines.first?.elements.first,
            case .color(let color) = node.lineType {
             let pointColor: Color = color.lightness < 50 ?
-            color.with(addLightness: 10) : color.with(addLightness: -10)
+            color.with(addLightness: 20) : color.with(addLightness: -20)
             return line.mainControlSequence.map {
                 let pointNode = Node.point.clone
                 pointNode.pose.position = $0.point
@@ -90,7 +90,7 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         if case .color(let color) = node.lineType {
             let pointColor: Color = color.lightness < 50 ?
-            color.with(addLightness: 10) : color.with(addLightness: -10)
+            color.with(addLightness: 20) : color.with(addLightness: -20)
             pointNode.children.forEach { $0.fillType = .color(pointColor) }
         }
         

@@ -1819,13 +1819,15 @@ extension Bloom {
                                          .sRGBLinear) else { return nil }
         let centerP = Point(Double(kernelW) / 2, Double(kernelH) / 2)
         let rgba = RGBA(color.with(.sRGBLinear).lcha, .sRGBLinear)
-        let startRainbowWidth = startRainbowWidth * renderScale
-        let rainbowWidth = rainbowWidth * renderScale
-        let fd = Float(startRainbowWidth), nfd = Float(rainbowWidth)
+        let dfd = startRainbowWidth * renderScale
+        let dnfd = rainbowWidth * renderScale
+        let fd = Float(dfd), nfd = Float(dnfd)
         func rgbaFrom(radius: Double) -> RGBA {
             let t = (radius / maxRadius).clipped(min: 0, max: 1)
-            let rRGBA = RGBA(rainbowT: radius % rainbowWidth / rainbowWidth)
-            let a = Double.exp1to0(t, k: 4) * intensity0 * (maxRadius < 1 ? maxRadius : 1)
+            let rRGBA = RGBA(rainbowT: radius % dnfd / dnfd)
+            let a = (Double.linear(1, 0, t: min(1 , radius / min(dfd, maxRadius))) * 0.5
+                     + Double.exp1to0(t, k: 2) * 0.5)
+            * intensity0 * (maxRadius < 1 ? maxRadius : 1)
             let nr = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
                                            newMax: rRGBA.r) * rgba.r
             let ng = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
