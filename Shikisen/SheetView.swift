@@ -67,13 +67,18 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         if case .line(let line) = node.path.pathlines.first?.elements.first,
            case .color(let color) = node.lineType {
             let pointColor: Color = color.lightness < 50 ?
-            color.with(addLightness: 20) : color.with(addLightness: -20)
-            return line.mainControlSequence.map {
+            color.with(addLightness: 20).with(opacity: 1) :
+            color.with(addLightness: -20).with(opacity: 1)
+            let nodes = line.mainControlSequence.map {
                 let pointNode = Node.point.clone
                 pointNode.pose.position = $0.point
+                
                 pointNode.fillType = .color(pointColor)
                 return pointNode
             }
+            nodes.first!.pose.scale = .init(square: 1.5)
+            nodes.last!.pose.scale = .init(square: 1.5)
+            return nodes
         } else {
             return []
         }
@@ -90,7 +95,8 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         if case .color(let color) = node.lineType {
             let pointColor: Color = color.lightness < 50 ?
-            color.with(addLightness: 20) : color.with(addLightness: -20)
+            color.with(addLightness: 20).with(opacity: 1) :
+            color.with(addLightness: -20).with(opacity: 1)
             pointNode.children.forEach { $0.fillType = .color(pointColor) }
         }
         
@@ -5471,6 +5477,11 @@ final class SheetView: View, @unchecked Sendable {
                         removeLines.append(line)
                         di -= 1
                     case .split((let aRemoveLines, var aSplitLines)):
+                        for i in aSplitLines.count.range {
+                            if aSplitLines[i].isSplitted {
+                                aSplitLines[i].uuColor = Line.splittableUUColor
+                            }
+                        }
                         removeLineIs.append(i)
                         removeLines += aRemoveLines
                         di -= 1
@@ -5783,6 +5794,10 @@ final class SheetView: View, @unchecked Sendable {
             || backgroundUUColor != nil {
             newUndoGroup()
             unselect()
+            
+            if let cv = splittedLineColorValue(atKis: kis, withClipping: cb) {
+                set(cv)
+            }
             if !appendPKVs.isEmpty {
                 append(appendPKVs)
             }
@@ -5819,6 +5834,9 @@ final class SheetView: View, @unchecked Sendable {
                 newUndoGroup()
             }
             unselect()
+            if let cv = splittedLineColor(withClipping: cb) {
+                set(cv)
+            }
             append(planes)
             return true
         case .planeValue(let planeValue):
@@ -5826,6 +5844,9 @@ final class SheetView: View, @unchecked Sendable {
                 newUndoGroup()
             }
             unselect()
+            if let cv = splittedLineColor(withClipping: cb) {
+                set(cv)
+            }
             set(planeValue)
             return true
         case .none:
@@ -5836,6 +5857,9 @@ final class SheetView: View, @unchecked Sendable {
                     newUndoGroup()
                 }
                 unselect()
+                if let cv = splittedLineColor(withClipping: cb) {
+                    set(cv)
+                }
                 if !model.picture.planes.isEmpty {
                     removePlanes(at: .init(model.picture.planes.count.range))
                 }
@@ -5845,6 +5869,24 @@ final class SheetView: View, @unchecked Sendable {
                 return false
             }
         }
+    }
+    func splittedLineColorValue(atKis kis: [Int], withClipping cb: Rect?) -> ColorValue? {
+        let ivs = kis.compactMap {
+            let lis = animationView.elementViews[$0].linesView
+                .elementViews.enumerated().compactMap {
+                    (cb == nil || $0.element.node.bounds?.intersects(cb!) ?? false)
+                    && $0.element.uuColor == Line.splittableUUColor ? $0.offset : nil
+            }
+            return lis.isEmpty ? nil : IndexValue(value: lis, index: $0)
+        }
+        return ivs.isEmpty ? nil : .init(uuColor: Line.splittedUUColor, keysLineIs: ivs)
+    }
+    func splittedLineColor(withClipping cb: Rect?) -> ColorValue? {
+        let lis = model.picture.lines.enumerated().compactMap {
+            (cb == nil || $0.element.node.bounds?.intersects(cb!) ?? false)
+            && $0.element.uuColor == Line.splittableUUColor ? $0.offset : nil
+        }
+        return lis.isEmpty ? nil : .init(uuColor: Line.splittedUUColor, lineIs: lis)
     }
     
     func cutColorsAll(with path: Path?) -> Bool {
@@ -5861,6 +5903,7 @@ final class SheetView: View, @unchecked Sendable {
         if isRemoveBackground || !removePlaneValues.isEmpty {
             newUndoGroup()
             unselect()
+            
             if !removePlaneValues.isEmpty {
                 let planes = removePlaneValues.map { $0.element.model }
                 Pasteboard.shared.copiedObjects

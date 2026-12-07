@@ -517,6 +517,9 @@ extension Line {
     static let defaultLineWidth = 1.0
     static let maxLineWidth = 1000000.0
     static let defaultUUColor = UU(Color.content, id: .one)
+    static let splittableLineWidth = 0.25
+    static let splittableUUColor = UU(Color(white: 0, opacity: 0.5), id: .three)
+    static let splittedUUColor = UU(Color.empty, id: .four)
 }
 extension Line {
     init(edge: Edge, pressures: [Double] = [],
@@ -1149,6 +1152,13 @@ extension Line {
     }
     func size(atMain i: Int) -> Double {
         size * mainPressure(at: i)
+    }
+    
+    var isSplittable: Bool {
+        uuColor == Line.splittableUUColor
+    }
+    var isSplitted: Bool {
+        uuColor == Line.splittedUUColor
     }
     
     struct BezierSequence: Sequence, IteratorProtocol {

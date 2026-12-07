@@ -360,6 +360,7 @@ extension Gesture {
 extension Gesture {
     static let drawLine = Self(.penDrag)
     static let drawStraightLine = Self(modifier: [.shift], .drag)
+    static let drawColorLine = Self(modifier: [.shift, .control, .option], .drag)
     
     static let lassoCut = Self(modifier: [.command], .drag)
     static let selectVersion = Self(modifier: [.shift, .command], .drag)
@@ -534,7 +535,8 @@ struct ActionList {
 extension ActionList {
     static let `default` = ActionList([
         [.init(name: "Draw Line".localized, .drawLine),
-         .init(name: "Draw Straight Line".localized, .drawStraightLine)],
+         .init(name: "Draw Straight Line".localized, .drawStraightLine),
+         .init(name: "Draw Color Line".localized, .drawColorLine)],
         
         [.init(name: "Lasso Cut".localized, .lassoCut),
          .init(name: "Select Version".localized, .selectVersion)],

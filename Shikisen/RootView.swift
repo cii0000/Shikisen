@@ -1247,7 +1247,6 @@ final class RootView: View, @unchecked Sendable {
         sheetView.animationView.editGrid = editGrid
     }
     
-    var sheetLineWidth: Double { Line.defaultLineWidth }
     var sheetTextSize: Double { pov.log2Scale > 2 ? 100.0 : Font.defaultSize }
     
     var runningNodes = [(origin: Point, node: Node)]()
@@ -3617,30 +3616,34 @@ final class RootView: View, @unchecked Sendable {
                                           scale: screenToWorldScale).value]
     }
     func madeColorOwnersWithSelection(at p: Point,
+                                      isEnabledLine: Bool = true,
                                       isEnabledLinePlane: Bool = true,
                                       removingUUColor: UUColor? = Line.defaultUUColor) -> (firstUUColor: UUColor,
                                                                                            owners: [SheetColorOwner])? {
-        guard let sheetView = madeSheetView(at: p) else {
-            return nil
-        }
+        guard let sheetView = madeSheetView(at: p) else { return nil }
         
         let sheetP = sheetView.convertFromWorld(p)
-        let (isLine, topOwner) = sheetView.sheetColorOwner(at: sheetP,
-                                                           isEnabledLinePlane: isEnabledLinePlane,
-                                                           removingUUColor: removingUUColor,
-                                                           scale: screenToWorldScale)
-        let uuColor = topOwner.uuColor
-        
-        if topOwner.sheetView.containsSelectedLineOrPlane(sheetP, scale: screenToWorldScale) {
+        if sheetView.containsSelectedLineOrPlane(sheetP, scale: screenToWorldScale) {
+            let (isLine, topOwner) = sheetView.sheetColorOwner(at: sheetP,
+                                                               isEnabledLine: isEnabledLine,
+                                                               isEnabledLinePlane: isEnabledLinePlane,
+                                                               removingUUColor: nil,
+                                                               scale: screenToWorldScale)
             var colorOwners = [SheetColorOwner]()
             for co in sheetView.sheetColorOwnerWithSelection(isLine: isLine) {
                 colorOwners.append(co)
             }
-            return (uuColor, sheetView.sheetColorOwnerWithSelection(isLine: isLine))
+            return (topOwner.uuColor, sheetView.sheetColorOwnerWithSelection(isLine: isLine))
         } else {
+            let sheetP = sheetView.convertFromWorld(p)
+            let (_, topOwner) = sheetView.sheetColorOwner(at: sheetP,
+                                                          isEnabledLine: isEnabledLine,
+                                                          isEnabledLinePlane: isEnabledLinePlane,
+                                                          removingUUColor: removingUUColor,
+                                                          scale: screenToWorldScale)
             let colorOwners: [SheetColorOwner] = if let co = sheetView
-                .sheetColorOwner(with: uuColor) { [co] } else { [] }
-            return (uuColor, colorOwners)
+                .sheetColorOwner(with: topOwner.uuColor) { [co] } else { [] }
+            return (topOwner.uuColor, colorOwners)
         }
     }
     func madeColorOwnerWithFindingLine(at p: Point) -> [SheetColorOwner]? {

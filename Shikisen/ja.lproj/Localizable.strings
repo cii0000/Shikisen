@@ -18,6 +18,7 @@
 
 "Draw Line" = "線を引く";
 "Draw Straight Line" = "直線を引く";
+"Draw Color Line" = "塗り分け線を引く";
 
 "Lasso Cut" = "囲みカット";
 "Select Version" = "バージョン選択";

@@ -2164,15 +2164,17 @@ final class APasteAction: Action {
         case .border(let border):
             updateBorder(with: border)
         case .uuColor(let uuColor):
-            guard phase == .began || (event == nil ? false : (event!.time - beganTime > validUUColorTime)) else { return }
+            guard phase == .began
+                    || (event == nil ?
+                        false : (event!.time - beganTime > validUUColorTime)) else { return }
             if let sheetView = rootView.sheetView(at: p),
                sheetView.selectedFrame(scale: rootView.screenToWorldScale)?
                 .contains(sheetView.convertFromWorld(p)) ?? false,
                sheetView.containsSelectedLineOrPlane(sheetView.convertFromWorld(p),
                                                      scale: rootView.screenToWorldScale),
                let (_, owners) = rootView.madeColorOwnersWithSelection(at: p,
-                                                                       isEnabledLinePlane: false,
-                                                                       removingUUColor: uuColor) {
+                                                                       isEnabledLine: true,
+                                                                       removingUUColor: nil) {
                 let ownerDic = owners.reduce(into: [SheetView: [SheetColorOwner]]()) {
                     if $0[$1.sheetView] == nil {
                         $0[$1.sheetView] = [$1]
@@ -2193,10 +2195,9 @@ final class APasteAction: Action {
                 }
             } else if let _ = rootView.madeSheetView(at: shp) {
                 let colorOwners = rootView.madeColorOwnerWithFindingLine(at: p)
-                ?? rootView.madeColorOwner(at: p, isEnabledLine: false,
+                ?? rootView.madeColorOwner(at: p, isEnabledLine: true,
                                            isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)),
-                                           isEnabledEmpty: false,
-                                           removingUUColor: uuColor)
+                                           isEnabledEmpty: false)
                 colorOwners.forEach {
                     if $0.uuColor != uuColor {
                         let oldUUColor = $0.uuColor
@@ -2901,8 +2902,8 @@ final class APasteAction: Action {
                                               scale: rootView.screenToWorldScale)
                 || sheetView.containsSelectedPlane(sheetView.convertFromWorld(p)),
                let (_, owners) = rootView.madeColorOwnersWithSelection(at: p,
-                                                                       isEnabledLinePlane: false,
-                                                                       removingUUColor: uuColor) {
+                                                                       isEnabledLine: true,
+                                                                       removingUUColor: nil) {
                 let ownerDic = owners.reduce(into: [SheetView: [SheetColorOwner]]()) {
                     if $0[$1.sheetView] == nil {
                         $0[$1.sheetView] = [$1]
@@ -2926,8 +2927,9 @@ final class APasteAction: Action {
                 rootView.updateSelectedFrame()
             } else if let _ = rootView.madeSheetView(at: shp) {
                 let colorOwners = rootView.madeColorOwnerWithFindingLine(at: p)
-                ?? rootView.madeColorOwner(at: p, isEnabledLine: false,
+                ?? rootView.madeColorOwner(at: p, isEnabledLine: true,
                                            isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)),
+                                           isEnabledEmpty: false,
                                            removingUUColor: uuColor)
                 colorOwners.forEach {
                     if $0.uuColor != uuColor {

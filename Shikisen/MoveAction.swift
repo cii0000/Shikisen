@@ -2883,6 +2883,11 @@ final class MoveLineAction: DragEventAction {
                             
                             line.controls[pointIndex].point = isSnapped ? snapP : np - snapDP
                             line.controls[pointIndex].weight = 0.5
+                            
+                            if line.isSplitted {
+                                line.uuColor = Line.splittableUUColor
+                            }
+                            
                             lineView.model = line
                             
                             node.children = line.mainControlSequence.flatMap {
@@ -2960,6 +2965,10 @@ final class MoveLineAction: DragEventAction {
                             }
                             
                             rootView.cursor = .arrowWith(string: "(\(line.controls[0].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(line.controls[0].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))\n(\(line.controls[1].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(line.controls[1].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))")
+                        }
+                        
+                        if line.isSplitted {
+                            line.uuColor = Line.splittableUUColor
                         }
                         
                         lineView.model = line
@@ -3050,8 +3059,12 @@ final class MoveLineAction: DragEventAction {
                             }
                         }
                         
+                        if nLine.isSplitted {
+                            nLine.uuColor = Line.splittableUUColor
+                        }
+                        
                         lineView.model = nLine
-                        lineView.node.lineType = isSnapStraight ? .color(.selected) : .color(.content)
+                        lineView.node.lineType = isSnapStraight ? .color(.selected) : .color(beganLine.uuColor.value)
                         
                         rootView.cursor = .arrowWith(string: "(\(nLine.controls[fol1].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(nLine.controls[fol1].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))")
                     }

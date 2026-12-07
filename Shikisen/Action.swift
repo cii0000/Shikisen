@@ -240,6 +240,7 @@ final class RootAction: Action {
         switch gesture {
         case .drawLine: DrawLineAction(self)
         case .drawStraightLine: DrawStraightLineAction(self)
+        case .drawColorLine: DrawColorLineAction(self)
         case .lassoCut: LassoCutAction(self)
         case .selectByRange: SelectByRangeAction(self)
         case .unselectByRange: UnselectByRangeAction(self)

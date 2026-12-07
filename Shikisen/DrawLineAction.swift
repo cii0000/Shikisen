@@ -46,6 +46,20 @@ final class DrawStraightLineAction: DragEventAction {
         action.updateNode()
     }
 }
+final class DrawColorLineAction: DragEventAction {
+    let action: LineAction
+    
+    init(_ rootAction: RootAction) {
+        action = LineAction(rootAction)
+    }
+    
+    func flow(with event: DragEvent) {
+        action.drawColorLine(with: event)
+    }
+    func updateNode() {
+        action.updateNode()
+    }
+}
 final class LassoCutAction: DragEventAction {
     let action: LineAction
     
@@ -131,7 +145,7 @@ final class LineAction: Action {
             }
         }
     }
-    func updateClipBoundsAndIndexRange(at p: Point) {
+    func updateClipBoundsAndIndexRange(at p: Point, lineWidth: Double) {
         let shp = rootView.sheetPosition(at: p)
         nearestShps = [shp] + rootView.aroundSheetPositions(atCenter: shp)
         
@@ -143,7 +157,7 @@ final class LineAction: Action {
         centerOrigin = cb.origin
         centerBounds = Rect(origin: Point(), size: cb.size)
         
-        clipBounds = nearestB.inset(by: rootView.sheetLineWidth) - cb.origin
+        clipBounds = nearestB.inset(by: lineWidth) - cb.origin
         centerSHP = shp
     }
     
@@ -547,6 +561,24 @@ final class LineAction: Action {
         rootView.closeAllPanels(at: p)
         
         drawLine(with: event, isStraight: true)
+    }
+    func drawColorLine(with event: DragEvent) {
+        guard isEditingSheet else {
+            rootAction.keepOut(with: event)
+            return
+        }
+        
+        let p = rootView.convertScreenToWorld(event.screenPoint)
+        
+        if isStopPlaying || rootAction.isPlaying(with: event) {
+            rootAction.stopPlaying(with: event)
+            isStopPlaying = true
+            return
+        }
+        rootView.closeAllPanels(at: p)
+        
+        drawLine(with: event, isStraight: false,
+                 lineWidth: Line.splittableLineWidth, uuColor: Line.splittableUUColor)
     }
     
     nonisolated
@@ -986,7 +1018,10 @@ final class LineAction: Action {
     private(set) var beganLineColor: Color?, beganSheetID: UUID?, beganAnimationRootIndex = 0
     var lineWidth = 1.0
     
-    func drawLine(with event: DragEvent, isStraight: Bool) {
+    func drawLine(with event: DragEvent, isStraight: Bool,
+                  lineWidth: Double = Line.defaultLineWidth,
+                  uuColor: UUColor = Line.defaultUUColor) {
+        let isSplit = uuColor == Line.splittableUUColor
         let p = rootView.convertScreenToWorld(event.screenPoint)
         switch event.phase {
         case .began:
@@ -995,7 +1030,7 @@ final class LineAction: Action {
             DragEvent.disableMouseCoalescing()
             rootView.node.owner?.displaySyncEnabled = false
             
-            updateClipBoundsAndIndexRange(at: p)
+            updateClipBoundsAndIndexRange(at: p, lineWidth: lineWidth)
             
             rootView.unselectAndNewUndoGroupIfNeeded()
             for sheetValue in rootView.sheetViewValues {
@@ -1008,13 +1043,12 @@ final class LineAction: Action {
             }
             
             let sheetView = rootView.sheetView(at: centerSHP)
-            lineWidth = rootView.sheetLineWidth
-            * (sheetView?.keyframePose.scale.width ?? 1)
+            self.lineWidth = lineWidth * (sheetView?.keyframePose.scale.width ?? 1)
             
             let tempLineNode = Node(pose: Pose(position: centerOrigin),
                                     path: Path(),
                                     lineWidth: lineWidth,
-                                    lineType: .color(Line.defaultUUColor.value))
+                                    lineType: .color(uuColor.value))
             self.tempLineNode = tempLineNode
             rootView.node.insert(child: tempLineNode,
                                      at: rootView.accessoryNodeIndex)
@@ -1067,12 +1101,14 @@ final class LineAction: Action {
                         isEnabledPressure = self.isEnabledPressure, lineWidth = self.lineWidth
                     
                     DispatchQueue.global().async { [weak self] in
-                        let (tempLine, isSnapStraight) = Self.line(from: events,
-                                                                   isEnabledPressure: isEnabledPressure,
+                        var (tempLine, isSnapStraight) = Self.line(from: events,
+                                                                   isEnabledPressure: isEnabledPressure && !isSplit,
                                                                    firstSnapLines: snapLines,
                                                                    lastSnapLines: snapLines,
                                                                    clipBounds: clipBounds,
                                                                    isStraight: isStraight)
+                        tempLine.uuColor = uuColor
+                        tempLine.size = lineWidth
                         let path = Path(tempLine)
                         let (linePathData, linePathBufferVertexCounts) = path.linePointsDataWith(lineWidth: lineWidth)
                         
@@ -1115,12 +1151,14 @@ final class LineAction: Action {
                                         worldToScreenScale: rootView.worldToScreenScale,
                                         screenToWorldScale: rootView.screenToWorldScale,
                                         phase: .ended))
-            let tempLine = Self.line(from: drawLineEvents,
-                                     isEnabledPressure: isEnabledPressure,
+            var tempLine = Self.line(from: drawLineEvents,
+                                     isEnabledPressure: isEnabledPressure && !isSplit,
                                      firstSnapLines: snapLines,
                                      lastSnapLines: snapLines,
                                      clipBounds: clipBounds,
                                      isStraight: isStraight).line
+            tempLine.uuColor = uuColor
+            tempLine.size = lineWidth
             
             guard !(tempLine.length() * rootView.worldToScreenScale < (event.isTablet ? 0.1 : 2) &&
                   event.time - beganTime < 3),
@@ -1156,9 +1194,18 @@ final class LineAction: Action {
                 if sheetView.model.isEnabledAnimation, sheetView.id == beganSheetID,
                    beganAnimationRootIndex != sheetView.model.animation.rootIndex {
                     
-                    sheetView.append(tempLine, atRoot: beganAnimationRootIndex)
+                    if uuColor == Line.splittableUUColor {
+                        sheetView.insertKeyLines([.init([.init(tempLine, at: 0)],
+                                                        at: beganAnimationRootIndex)])
+                    } else {
+                        sheetView.append(tempLine, atRoot: beganAnimationRootIndex)
+                    }
                 } else {
-                    sheetView.append(tempLine)
+                    if uuColor == Line.splittableUUColor {
+                        sheetView.insert([.init(tempLine, at: 0)])
+                    } else {
+                        sheetView.append(tempLine)
+                    }
                 }
             } else {
                 var isWorldNewUndoGroup = true
@@ -1179,7 +1226,12 @@ final class LineAction: Action {
                                     sheetView.newUndoGroup()
                                     sheetView.unselect()
                                 }
-                                sheetView.append(nLines)
+                                if uuColor == Line.splittableUUColor {
+                                    sheetView.insert(nLines.enumerated()
+                                        .map { IndexValue($0.element, at: $0.offset) })
+                                } else {
+                                    sheetView.append(nLines)
+                                }
                             }
                         }
                     }
@@ -1217,7 +1269,7 @@ final class LineAction: Action {
             rootView.closeLookingUp()
             
             if isEditingSheet {
-                updateClipBoundsAndIndexRange(at: p)
+                updateClipBoundsAndIndexRange(at: p, lineWidth: lassoPathNodeLineWidth)
                 
                 if let sheetView {
                     if isScore {
