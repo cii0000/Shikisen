@@ -1841,11 +1841,11 @@ final class IOAction: Action {
                             (f0.row * columnCount + f0.column)
                                 .distance(f1.row * columnCount + f1.column)
                         }
-                        static func linear(_ f0: Self, _ f1: Self,
-                                           t: Double, columnCount: Double) -> [Self] {
+                        static func lerp(_ f0: Self, _ f1: Self,
+                                         t: Double, columnCount: Double) -> [Self] {
                             let startV = f0.row * columnCount + f0.column
                             let endV = f1.row * columnCount + f1.column
-                            let v = Double.linear(startV, endV, t: t)
+                            let v = Double.lerp(startV, endV, t: t)
                             let row = (v / columnCount).rounded(.down)
                             let column = v - row * columnCount
                             return if column > columnCount - 1 {
@@ -2011,9 +2011,9 @@ final class IOAction: Action {
                                         let oRC = kr.rowColumn, nRC = rowColumn(at: ki)
                                         if oRC.row != nRC.row {
                                             let rcs = RowColumn
-                                                .linear(oRC, nRC, t: t,
+                                                .lerp(oRC, nRC, t: t,
                                                         columnCount: Double(columnCount))
-                                            let b = Rect.linear(oRect,
+                                            let b = Rect.lerp(oRect,
                                                                 rect(at: ki), t: t)
                                             func nRect(at rc: RowColumn) -> Rect {
                                                 var r = rect(at: rc)
@@ -2031,7 +2031,7 @@ final class IOAction: Action {
                                                             in: nRect(at: rcs[0]))
                                             }
                                         } else {
-                                            let rect = Rect.linear(oRect,
+                                            let rect = Rect.lerp(oRect,
                                                                    rect(at: ki), t: t)
                                             bitmap.draw(kr.image, in: rect)
                                         }

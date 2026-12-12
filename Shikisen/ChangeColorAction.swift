@@ -134,7 +134,7 @@ final class ChangeColorAction: Action {
                                        splitCount count: Int = whiteLightnessSplitCount, isReversed: Bool = false) -> [Color] {
         let rCount = 1 / Double(count)
         return (0 ... count).map {
-            let t = Double.linear(isReversed ? maxLightness : Color.minLightness,
+            let t = Double.lerp(isReversed ? maxLightness : Color.minLightness,
                                   isReversed ? Color.minLightness : maxLightness,
                                   t: Double($0) * rCount)
             return Color(lightness: t, unclipChroma: chroma, hue: hue)
@@ -615,7 +615,7 @@ final class ChangeColorAction: Action {
             let p = lightnessNode.convertFromWorld(wp)
             let t = (p.y / maxLightnessHeight).clipped(min: 0, max: 1)
             let volm = (scoreResult?.isStereo ?? false) ?
-            Double.linear(Volm.minVolm, Volm.maxVolm, t: t).rounded(decimalPlaces: 4) : Double.linear(0, 1, t: t)
+            Double.lerp(Volm.minVolm, Volm.maxVolm, t: t).rounded(decimalPlaces: 4) : Double.lerp(0, 1, t: t)
             
             let db = Volm.db(fromVolm: volm)
             let ddb = db - Volm.db(fromVolm: beganVolm)
@@ -1195,7 +1195,7 @@ final class ChangeColorAction: Action {
             
             let lightnessP = lightnessNode.convertFromWorld(p)
             let t = (lightnessP.y / maxLightnessHeight).clipped(min: 0, max: 1)
-            let volm = Double.linear(0, 1, t: t)
+            let volm = Double.lerp(0, 1, t: t)
             let volmScale = beganVolm == 0 ? 0 : volm / beganVolm
             func newVolm(from otherVolm: Double, _ volmRange: ClosedRange<Double>) -> Double {
                 if beganVolm == otherVolm {
@@ -1370,7 +1370,7 @@ final class ChangeColorAction: Action {
             }
             let t = (lightnessP.y / maxLightnessHeight).clipped(min: 0, max: 1)
             let lightness = isSnappedLightness ? Color.whiteLightness :
-                Double.linear(Color.minLightness,
+                Double.lerp(Color.minLightness,
                               maxLightness,
                               t: t)
             
@@ -1625,7 +1625,7 @@ final class ChangeColorAction: Action {
         case .changed:
             let lightnessP = lightnessNode.convertFromWorld(p)
             let t = (lightnessP.y / maxLightnessHeight).clipped(min: 0, max: 1)
-            let opacity = Double.linear(0, 1, t: t)
+            let opacity = Double.lerp(0, 1, t: t)
             
             var uuColor = beganMainUUColor
             uuColor.value.opacity = opacity
@@ -1695,7 +1695,7 @@ final class ChangeColorAction: Action {
             let lightnessP = lightnessNode.convertFromWorld(p)
             let xt = lightnessP.x.clipped(min: 10, max: 40, newMin: 1, newMax: 0)
             let t = (lightnessP.y / maxLightnessHeight).clipped(min: 0, max: 1)
-            let radius = Double.linear(0, Bloom.maxRadius, t: t * t)
+            let radius = Double.lerp(0, Bloom.maxRadius, t: t * t)
             let interference = xt
             
             var uuColor = beganMainUUColor

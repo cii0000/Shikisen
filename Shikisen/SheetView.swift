@@ -89,7 +89,7 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         node.lineType = .color(isSelected && !isHiddenSelected ?
                                (uuColor == Line.defaultUUColor ?
                                 .selected :
-                                    .linear(.selected, uuColor.value,
+                                    .lerp(.selected, uuColor.value,
                                             t: uuColor.value.lightness / 100 * 0.5)) :
                                 uuColor.value)
         
@@ -981,6 +981,17 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                 topD = knobW * 2
             } else {
                 topD = 0
+            }
+            
+            if keyframe.type != .normal {
+                let tw = keyframe.type == .split ? knobW * 2 : knobW
+                let pathline = Pathline(Rect(x: kx - nKnobW / 2,
+                                             y: sy + knobW / 2,
+                                             width: nKnobW, height: tw))
+                if iSet.contains(i) {
+                    selectedPathlines.append(pathline)
+                }
+                contentPathlines.append(pathline)
             }
             
             let bottomD = 0.0
@@ -3099,7 +3110,7 @@ final class SheetView: View, @unchecked Sendable {
         volumeColor = if isPeak {
             .warning
         } else if lufs > Audio.limitLufs {
-            .linear(.content, .loudnessWarning,
+            .lerp(.content, .loudnessWarning,
                     t: lufs.clipped(min: Audio.limitLufs, max: Audio.limitLufs + 6, newMin: 0.25, newMax: 1))
         } else {
             Color(white: lufs.clipped(min: Audio.limitLufs - 6, max: Audio.limitLufs, newMin: 1, newMax: 0))

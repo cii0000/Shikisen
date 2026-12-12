@@ -397,7 +397,7 @@ struct LoudnessCurve {
             let pitchVolum = items[i]
             if pitch < pitchVolum.pitch {
                 let t = (pitch - item.pitch) / (pitchVolum.pitch - item.pitch)
-                return .linear(item.volm, pitchVolum.volm, t: t)
+                return .lerp(item.volm, pitchVolum.volm, t: t)
             }
             item = pitchVolum
         }

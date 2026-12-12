@@ -555,8 +555,11 @@ final class MoveAnimationAction: DragEventAction {
                     let durBeat = animationView.model.beatRange.length
                     let beat = animationView.beat(atX: beganKeyframeX + sheetP.x - beganSheetP.x, interval: interval)
                         .clipped(min: 0, max: durBeat)
+                    let type = InterpolationKeyType(rawValue: .init(-(event.screenPoint.y - beganSP.y) / 30)
+                        .clipped(min: 0, max: 2)) ?? .normal
                     let oldBeat = animationView.model.keyframes[keyframeIndex].beat
-                    if oldBeat != beat && !beganKeyframeOptions.isEmpty {
+                    let oldType = animationView.model.keyframes[keyframeIndex].type
+                    if (oldBeat != beat || oldType != type) && !beganKeyframeOptions.isEmpty {
                         let rootBeatIndex = animationView.model.rootBeatIndex
                         
                         let dBeat = beat - beganKeyframeBeat
@@ -584,6 +587,8 @@ final class MoveAnimationAction: DragEventAction {
                         kos.forEach {
                             sheetView.binder[keyPath: sheetView.keyPath].animation
                                 .keyframes[$0.key].beat = $0.value.beat + nDBeat
+                            sheetView.binder[keyPath: sheetView.keyPath].animation
+                                .keyframes[$0.key].type = type
                         }
                         
                         sheetView.rootBeatIndex = rootBeatIndex

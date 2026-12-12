@@ -491,7 +491,7 @@ extension Pathline {
             let count = max(16, Int(arc.radius * dAngle * quality))
             let rCount = 1 / Double(count)
             for i in 1 ... count {
-                let theta = Double.linear(arc.startAngle, arc.endAngle,
+                let theta = Double.lerp(arc.startAngle, arc.endAngle,
                                           t: Double(i) * rCount)
                 let p = arc.centerPosition.movedWith(distance: arc.radius,
                                                      angle: theta)
@@ -1267,7 +1267,7 @@ extension Path {
             if count > 0 {
                 let rCount = 1 / Double(count)
                 for i in 0 ..< count {
-                    let theta = Double.linear(arc.startAngle, arc.endAngle,
+                    let theta = Double.lerp(arc.startAngle, arc.endAngle,
                                               t: Double(i) * rCount)
                     let unitP = PolarPoint(1, theta).rectangular
                     let p = arc.centerPosition
@@ -1429,7 +1429,7 @@ extension Path {
             let count = c.isNaN ? 1 : max(1, Int(c))
             let rCount = 1 / Double(count)
             for i in 0 ..< count {
-                let theta = Double.linear(arc.startAngle, arc.endAngle,
+                let theta = Double.lerp(arc.startAngle, arc.endAngle,
                                           t: Double(i) * rCount)
                 let unitP = PolarPoint(1, theta).rectangular
                 let p = arc.centerPosition + unitP * arc.radius
@@ -1572,7 +1572,7 @@ extension Path {
         }
         func append(from m: Int, t: Double) {
             guard m < colors.count else { return }
-            let rgba = Color.linear(colors[m - 1], colors[m], t: t).rgba.premultipliedAlpha
+            let rgba = Color.lerp(colors[m - 1], colors[m], t: t).rgba.premultipliedAlpha
             rgbas.append(rgba)
         }
         
@@ -1788,7 +1788,7 @@ extension Path {
                     let count = c.isNaN ? 2 : Int(c.clipped(min: 2, max: 32))
                     let rCount = 1 / Double(count)
                     for i in 0 ..< count {
-                        let t = Double.linear(preT, nextT,
+                        let t = Double.lerp(preT, nextT,
                                               t: Double(i) * rCount)
                         append(from: k, t: t)
                         append(from: k, t: t)
@@ -1931,7 +1931,7 @@ extension Path {
             let count = c.isNaN ? 1 : max(1, Int(c))
             let rCount = 1 / Double(count)
             for i in 0 ..< count {
-                let theta = Double.linear(arc.startAngle, arc.endAngle,
+                let theta = Double.lerp(arc.startAngle, arc.endAngle,
                                           t: Double(i) * rCount)
                 let unitP = PolarPoint(1, theta).rectangular
                 let p = arc.centerPosition + unitP * arc.radius

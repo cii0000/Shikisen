@@ -210,9 +210,12 @@ final class LookUpAction: InputKeyEventAction {
             } else {
                 let fpb = sheetView.model.animation.fpb
                 let beat = sheetView.model.animation.keyframes[ki].beat
+                let type = sheetView.model.animation.keyframes[ki].type
                 let beatStr = sheetView.timeString(fromBeat: beat) + (fpb == nil || !(Rational(fpb!) * beat).isInteger ? " (" + "Rounding error".localized + ")" : "")
                 rootView.show("Keyframe".localized
-                              + "\n\t\("Beat".localized): \(beatStr)" + "\n\t\("Index".localized): \(ki)",
+                              + "\n\t\("Index".localized): \(ki)"
+                              + "\n\t\("Beat".localized): \(beatStr)"
+                              + "\n\t\("Type".localized): \(type.displayString)",
                               at: p)
             }
         } else if let sheetView = rootView.sheetView(at: p),

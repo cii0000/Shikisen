@@ -78,14 +78,17 @@ extension Double {
 }
 
 extension Float: Interpolatable {
-    static func linear(_ f0: Float, _ f1: Float, t: Float) -> Float {
+    func mid(_ other: Float) -> Float {
+        (self + other) / 2
+    }
+    static func lerp(_ f0: Float, _ f1: Float, t: Float) -> Float {
         f0 * (1 - t) + f1 * t
     }
-    static func linear(_ f0: Float, _ f1: Float, t: Double) -> Float {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         let t = Float(t)
         return f0 * (1 - t) + f1 * t
     }
-    static func integralLinear(_ f0: Float, _ f1: Float,
+    static func integralLerp(_ f0: Float, _ f1: Float,
                                a: Double, b: Double) -> Float {
         let a = Float(a), b = Float(b)
         let f01 = f1 - f0
@@ -94,90 +97,67 @@ extension Float: Interpolatable {
         return fb - fa
     }
     
-    /// Catmull-Rom spline
-    static func firstSpline(_ f1: Float,
-                            _ f2: Float, _ f3: Float, t: Double) -> Float {
-        let t = Float(t)
-        let a = f1 - 2 * f2 + f3
-        let b = -3 * f1 + 4 * f2 - f3
-        let c = 2 * f1
-        return (a * t * t + b * t + c) / 2
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        Float(s.firstInterpolatedValue(Double(f1), Double(f2), Double(f3)))
     }
-    /// Catmull-Rom spline
-    static func spline(_ f0: Float, _ f1: Float,
-                       _ f2: Float, _ f3: Float, t: Double) -> Float {
-        let t = Float(t)
-        let a = -f0 + 3 * f1 - 3 * f2 + f3
-        let b = 2 * f0 - 5 * f1 + 4 * f2 - f3
-        let c = -f0 + f2
-        let d = 2 * f1
-        return (a * t * t * t + b * t * t + c * t + d) / 2
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        Float(s.interpolatedValue(Double(f0), Double(f1), Double(f2), Double(f3)))
     }
-    /// Catmull-Rom spline
-    static func lastSpline(_ f0: Float, _ f1: Float,
-                           _ f2: Float, t: Double) -> Float {
-        let t = Float(t)
-        let a = f0 - 2 * f1 + f2
-        let b = -f0 + f2
-        let c = 2 * f1
-        return (a * t * t + b * t + c) / 2
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        Float(s.lastInterpolatedValue(Double(f0), Double(f1), Double(f2)))
     }
 }
 
 extension Double: Interpolatable {
-    static func linear(_ f0: Double, _ f1: Double, t: Double) -> Double {
+    func mid(_ other: Double) -> Double {
+        (self + other) / 2
+    }
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         f0 * (1 - t) + f1 * t
     }
-    static func integralLinear(_ f0: Double, _ f1: Double,
+    static func integralLerp(_ f0: Double, _ f1: Double,
                                a: Double, b: Double) -> Double {
         let f01 = f1 - f0
         let fa = a * (f01 * a / 2 + f0)
         let fb = b * (f01 * b / 2 + f0)
         return fb - fa
     }
-    static func expLinear(_ f0: Double, _ f1: Double, t: Double) -> Double {
+    static func expLerp(_ f0: Double, _ f1: Double, t: Double) -> Double {
         let t = (2 ** (t + 1)).clipped(min: 2, max: 4, newMin: 0, newMax: 1)
         return f0 * (1 - t) + f1 * t
     }
     
-    /// Catmull-Rom spline
-    static func firstSpline(_ f1: Double,
-                            _ f2: Double, _ f3: Double, t: Double) -> Double {
-        let a = f1 - 2 * f2 + f3
-        let b = -3 * f1 + 4 * f2 - f3
-        let c = 2 * f1
-        return (a * t * t + b * t + c) / 2
+    static func catmullRomSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
+                                 alpha: Double = 0.5, t: Double) -> Self {
+        if alpha == 0 {
+            let a = -f0 + 3 * f1 - 3 * f2 + f3
+            let b = 2 * f0 - 5 * f1 + 4 * f2 - f3
+            let c = -f0 + f2
+            let d = 2 * f1
+            return (a * (t * t * t) + b * (t * t) + c * t + d) * 0.5
+        } else {
+            let t0 = 0.0
+            let t1 = t0 + f0.distance(f1) ** alpha
+            let t2 = t1 + f1.distance(f2) ** alpha
+            let t3 = t2 + f2.distance(f3) ** alpha
+            let u = t1 + t * (t2 - t1)
+            let a1 = Self.lerp(f0, f1, t: t0 == t1 ? 0 : (u - t0) / (t1 - t0))
+            let a2 = Self.lerp(f1, f2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
+            let a3 = Self.lerp(f2, f3, t: t2 == t3 ? 0 : (u - t2) / (t3 - t2))
+            let b1 = Self.lerp(a1, a2, t: t0 == t2 ? 0 : (u - t0) / (t2 - t0))
+            let b2 = Self.lerp(a2, a3, t: t1 == t3 ? 0 : (u - t1) / (t3 - t1))
+            return .lerp(b1, b2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
+        }
     }
-    /// Catmull-Rom spline
-    static func spline(_ f0: Double, _ f1: Double,
-                       _ f2: Double, _ f3: Double, t: Double) -> Double {
-        let a = -f0 + 3 * f1 - 3 * f2 + f3
-        let b = 2 * f0 - 5 * f1 + 4 * f2 - f3
-        let c = -f0 + f2
-        let d = 2 * f1
-        return (a * t * t * t + b * t * t + c * t + d) / 2
+    
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        s.firstInterpolatedValue(f1, f2, f3)
     }
-    /// Catmull-Rom spline
-    static func lastSpline(_ f0: Double, _ f1: Double,
-                           _ f2: Double, t: Double) -> Double {
-        let a = f0 - 2 * f1 + f2
-        let b = -f0 + f2
-        let c = 2 * f1
-        return (a * t * t + b * t + c) / 2
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        s.interpolatedValue(f0, f1, f2, f3)
     }
-}
-extension Double: MonoInterpolatable {
-    static func firstMonospline(_ f1: Double, _ f2: Double, _ f3: Double,
-                                with ms: Monospline) -> Double {
-        return ms.firstInterpolatedValue(f1, f2, f3)
-    }
-    static func monospline(_ f0: Double, _ f1: Double, _ f2: Double, _ f3: Double,
-                           with ms: Monospline) -> Double {
-        return ms.interpolatedValue(f0, f1, f2, f3)
-    }
-    static func lastMonospline(_ f0: Double, _ f1: Double, _ f2: Double,
-                               with ms: Monospline) -> Double {
-        return ms.lastInterpolatedValue(f0, f1, f2)
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        s.lastInterpolatedValue(f0, f1, f2)
     }
 }
 extension Double {
@@ -202,18 +182,6 @@ extension Double {
     }
     func cubeRoot() -> Double {
         .cbrt(self)
-    }
-    
-    func mid(_ other: Double) -> Double {
-        (self + other) / 2
-    }
-    
-    func distance(_ other: Double) -> Double {
-        abs(other - self)
-    }
-    func distanceSquared(_ other: Double) -> Double {
-        let d = other - self
-        return d * d
     }
     
     mutating func round(decimalPlaces: Int) {
@@ -410,7 +378,7 @@ extension Double {
         } else if min < max ? self >= max : self <= max {
             return newMax
         } else {
-            return Double.linear(newMin, newMax, t: (self - min) / (max - min))
+            return Double.lerp(newMin, newMax, t: (self - min) / (max - min))
         }
     }
     func clippedEaseInOut(min: Double, max: Double,
@@ -420,7 +388,7 @@ extension Double {
         } else if min < max ? self >= max : self <= max {
             return newMax
         } else {
-            return Double.linear(newMin, newMax,
+            return Double.lerp(newMin, newMax,
                                  t: ((self - min) / (max - min)).easeInOut())
         }
     }
@@ -601,6 +569,20 @@ extension Double {
     }
 }
 
+protocol DistanceCalculable {
+    func distance(_ other: Self) -> Double
+    func distanceSquared(_ other: Self) -> Double
+}
+extension Double: DistanceCalculable {
+    func distance(_ other: Double) -> Double {
+        abs(other - self)
+    }
+    func distanceSquared(_ other: Double) -> Double {
+        let d = other - self
+        return d * d
+    }
+}
+
 extension Range where Bound == Int {
     init?(_ v: Range<Double>) {
         let l = v.lowerBound.rounded(.up), u = v.upperBound.rounded(.down)
@@ -626,7 +608,7 @@ extension Float {
         } else if min < max ? self >= max : self <= max {
             return newMax
         } else {
-            return Float.linear(newMin, newMax, t: (self - min) / (max - min))
+            return Float.lerp(newMin, newMax, t: (self - min) / (max - min))
         }
     }
     

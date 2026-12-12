@@ -101,7 +101,7 @@ struct Color {
     init(white: Double, opacity: Double = 1,
          _ colorSpace: ColorSpace = .default, bloom: Bloom = .init()) {
         
-        let lightness = Double.linear(Color.minLightness, Color.whiteLightness,
+        let lightness = Double.lerp(Color.minLightness, Color.whiteLightness,
                                       t: white)
         self.init(lightness: lightness,
                   unclipChroma: 0, hue: 0,
@@ -229,7 +229,7 @@ extension Color {
         get { lcha.l.clipped(min: Color.minLightness,
                              max: Color.whiteLightness,
                              newMin: 0, newMax: 1) }
-        set { lcha.l = Double.linear(Color.minLightness, Color.whiteLightness,
+        set { lcha.l = Double.lerp(Color.minLightness, Color.whiteLightness,
                                      t: newValue) }
     }
     var tint: PolarPoint {
@@ -330,7 +330,7 @@ extension Color {
         return n
     }
     func rgbaBlend(_ other: Self) -> Self {
-        .init(.linear(rgba, other.rgba, t: 0.5), colorSpace, bloom: bloom)
+        .init(.lerp(rgba, other.rgba, t: 0.5), colorSpace, bloom: bloom)
     }
 }
 extension Color {
@@ -363,105 +363,59 @@ extension Color: Hashable {
     }
 }
 extension Color: Interpolatable {
-    static func rgbLinear(_ f0: Color, _ f1: Color, t: Double) -> Color {
-        .init(RGBA.linear(f0.rgba, f1.rgba, t: t), f0.colorSpace,
-              bloom: Bloom.linear(f0.bloom, f1.bloom, t: t))
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(.lerp(f0.rgba, f1.rgba, t: t),
+              f0.colorSpace,
+              bloom: .lerp(f0.bloom, f1.bloom, t: t))
     }
-    static func rgbFirstSpline(_ f1: Color, _ f2: Color, _ f3: Color, t: Double) -> Color {
-        .init(RGBA.firstSpline(f1.rgba, f2.rgba, f3.rgba, t: t), f1.colorSpace,
-              bloom: Bloom.firstSpline(f1.bloom, f2.bloom, f3.bloom, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(.firstSpline(f1.rgba, f2.rgba, f3.rgba, s),
+              f1.colorSpace,
+              bloom: .firstSpline(f1.bloom, f2.bloom, f3.bloom, s))
     }
-    static func rgbSpline(_ f0: Color, _ f1: Color, _ f2: Color, _ f3: Color, t: Double) -> Color {
-        .init(RGBA.spline(f0.rgba, f1.rgba, f2.rgba, f3.rgba, t: t), f1.colorSpace,
-              bloom: Bloom.spline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(.spline(f0.rgba, f1.rgba, f2.rgba, f3.rgba, s),
+              f1.colorSpace,
+              bloom: .spline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, s))
     }
-    static func rgbLastSpline(_ f0: Color, _ f1: Color, _ f2: Color, t: Double) -> Color {
-        .init(RGBA.lastSpline(f0.rgba, f1.rgba, f2.rgba, t: t), f1.colorSpace,
-              bloom: Bloom.lastSpline(f0.bloom, f1.bloom, f2.bloom, t: t))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(.lastSpline(f0.rgba, f1.rgba, f2.rgba, s),
+              f1.colorSpace,
+              bloom: .lastSpline(f0.bloom, f1.bloom, f2.bloom, s))
     }
     
-    static func linear(_ f0: Color, _ f1: Color, t: Double) -> Color {
-        let lightness = Double.linear(f0.lightness, f1.lightness, t: t)
-        let a = Double.linear(f0.a, f1.a, t: t)
-        let b = Double.linear(f0.b, f1.b, t: t)
-        let opacity = Double.linear(f0.opacity, f1.opacity, t: t)
-        let bloom = Bloom.linear(f0.bloom, f1.bloom, t: t)
-        return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f0.colorSpace, bloom: bloom)
+    static func lerpLab(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(lightness: .lerp(f0.lightness, f1.lightness, t: t),
+              a: .lerp(f0.a, f1.a, t: t),
+              b: .lerp(f0.b, f1.b, t: t),
+              opacity: .lerp(f0.opacity, f1.opacity, t: t),
+              f0.colorSpace,
+              bloom: .lerp(f0.bloom, f1.bloom, t: t))
     }
-    static func firstSpline(_ f1: Color, _ f2: Color, _ f3: Color,
-                            t: Double) -> Color {
-        let lightness = Double.firstSpline(f1.lightness,
-                                           f2.lightness, f3.lightness, t: t)
-        let a = Double.firstSpline(f1.a, f2.a, f3.a, t: t)
-        let b = Double.firstSpline(f1.b, f2.b, f3.b, t: t)
-        let opacity = Double.firstSpline(f1.opacity,
-                                         f2.opacity, f3.opacity, t: t)
-        let bloom = Bloom.firstSpline(f1.bloom, f2.bloom, f3.bloom, t: t)
-        return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace, bloom: bloom)
+    static func firstSplineLab(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(lightness: .firstSpline(f1.lightness, f2.lightness, f3.lightness, s),
+              a: .firstSpline(f1.a, f2.a, f3.a, s),
+              b: .firstSpline(f1.b, f2.b, f3.b, s),
+              opacity: .firstSpline(f1.opacity, f2.opacity, f3.opacity, s),
+              f1.colorSpace,
+              bloom: .firstSpline(f1.bloom, f2.bloom, f3.bloom, s))
     }
-    static func spline(_ f0: Color, _ f1: Color, _ f2: Color, _ f3: Color,
-                       t: Double) -> Color {
-        let lightness = Double.spline(f0.lightness, f1.lightness,
-                                      f2.lightness, f3.lightness, t: t)
-        let a = Double.spline(f0.a, f1.a, f2.a, f3.a, t: t)
-        let b = Double.spline(f0.b, f1.b, f2.b, f3.b, t: t)
-        let opacity = Double.spline(f0.opacity, f1.opacity,
-                                    f2.opacity, f3.opacity, t: t)
-        let bloom = Bloom.spline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, t: t)
-        return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace, bloom: bloom)
+    static func splineLab(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
+                          _ s: Spline) -> Self {
+        .init(lightness: .spline(f0.lightness, f1.lightness, f2.lightness, f3.lightness, s),
+              a: .spline(f0.a, f1.a, f2.a, f3.a, s),
+              b: .spline(f0.b, f1.b, f2.b, f3.b, s),
+              opacity: .spline(f0.opacity, f1.opacity, f2.opacity, f3.opacity, s),
+              f1.colorSpace,
+              bloom: .spline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, s))
     }
-    static func lastSpline(_ f0: Color, _ f1: Color, _ f2: Color,
-                           t: Double) -> Color {
-        let lightness = Double.lastSpline(f0.lightness, f1.lightness,
-                                          f2.lightness, t: t)
-        let a = Double.lastSpline(f0.a, f1.a, f2.a, t: t)
-        let b = Double.lastSpline(f0.b, f1.b, f2.b, t: t)
-        let opacity = Double.lastSpline(f0.opacity, f1.opacity,
-                                        f2.opacity, t: t)
-        let bloom = Bloom.lastSpline(f0.bloom, f1.bloom, f2.bloom, t: t)
-        return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace, bloom: bloom)
-    }
-}
-extension Color: MonoInterpolatable {
-    static func firstMonospline(_ f1: Color, _ f2: Color, _ f3: Color,
-                                with ms: Monospline) -> Color {
-        let lightness = Double.firstMonospline(f1.lightness,
-                                               f2.lightness, f3.lightness, with: ms)
-        let a = Double.firstMonospline(f1.a, f2.a, f3.a, with: ms)
-        let b = Double.firstMonospline(f1.b, f2.b, f3.b, with: ms)
-        let opacity = Double.firstMonospline(f1.opacity,
-                                         f2.opacity, f3.opacity, with: ms)
-        let bloom = Bloom.firstMonospline(f1.bloom, f2.bloom, f3.bloom, with: ms)
-        return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace, bloom: bloom)
-    }
-    static func monospline(_ f0: Color, _ f1: Color, _ f2: Color, _ f3: Color,
-                           with ms: Monospline) -> Color {
-        let lightness = Double.monospline(f0.lightness, f1.lightness,
-                                          f2.lightness, f3.lightness, with: ms)
-        let a = Double.monospline(f0.a, f1.a, f2.a, f3.a, with: ms)
-        let b = Double.monospline(f0.b, f1.b, f2.b, f3.b, with: ms)
-        let opacity = Double.monospline(f0.opacity, f1.opacity,
-                                    f2.opacity, f3.opacity, with: ms)
-        let bloom = Bloom.monospline(f0.bloom, f1.bloom, f2.bloom, f3.bloom, with: ms)
-        return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace, bloom: bloom)
-    }
-    static func lastMonospline(_ f0: Color, _ f1: Color, _ f2: Color,
-                           with ms: Monospline) -> Color {
-        let lightness = Double.lastMonospline(f0.lightness, f1.lightness,
-                                          f2.lightness, with: ms)
-        let a = Double.lastMonospline(f0.a, f1.a, f2.a, with: ms)
-        let b = Double.lastMonospline(f0.b, f1.b, f2.b, with: ms)
-        let opacity = Double.lastMonospline(f0.opacity, f1.opacity,
-                                        f2.opacity, with: ms)
-        let bloom = Bloom.lastMonospline(f0.bloom, f1.bloom, f2.bloom, with: ms)
-        return Color(lightness: lightness, a: a, b: b, opacity: opacity,
-                     f1.colorSpace, bloom: bloom)
+    static func lastSplineLab(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(lightness: .lastSpline(f0.lightness, f1.lightness, f2.lightness, s),
+              a: .lastSpline(f0.a, f1.a, f2.a, s),
+              b: .lastSpline(f0.b, f1.b, f2.b, s),
+              opacity: .lastSpline(f0.opacity, f1.opacity, f2.opacity, s),
+              f1.colorSpace,
+              bloom: .lastSpline(f0.bloom, f1.bloom, f2.bloom, s))
     }
 }
 
@@ -492,31 +446,17 @@ extension Bloom: Protobuf {
     }
 }
 extension Bloom: Interpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(radius: .linear(f0.radius, f1.radius, t: t))
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(radius: .lerp(f0.radius, f1.radius, t: t))
     }
-    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(radius: .firstSpline(f1.radius, f2.radius, f3.radius, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(radius: .firstSpline(f1.radius, f2.radius, f3.radius, s))
     }
-    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(radius: .spline(f0.radius, f1.radius, f2.radius, f3.radius, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(radius: .spline(f0.radius, f1.radius, f2.radius, f3.radius, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, t: Double) -> Self {
-        .init(radius: .lastSpline(f0.radius, f1.radius, f2.radius, t: t))
-    }
-}
-extension Bloom: MonoInterpolatable {
-    static func firstMonospline(_ f1: Self,
-                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(radius: .firstMonospline(f1.radius, f2.radius, f3.radius, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(radius: .monospline(f0.radius, f1.radius, f2.radius, f3.radius, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) -> Self {
-        .init(radius: .lastMonospline(f0.radius, f1.radius, f2.radius, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(radius: .lastSpline(f0.radius, f1.radius, f2.radius, s))
     }
 }
 
@@ -678,50 +618,42 @@ extension RGBA {
     }
 }
 extension RGBA: Interpolatable {
-    static func linear(_ f0: RGBA, _ f1: RGBA, t: Double) -> RGBA {
-        let r = Float.linear(f0.r, f1.r, t: t)
-        let g = Float.linear(f0.g, f1.g, t: t)
-        let b = Float.linear(f0.b, f1.b, t: t)
-        let a = Float.linear(f0.a, f1.a, t: t)
-        return RGBA(r, g, b, a)
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(.lerp(f0.r, f1.r, t: t),
+              .lerp(f0.g, f1.g, t: t),
+              .lerp(f0.b, f1.b, t: t),
+              .lerp(f0.a, f1.a, t: t))
     }
-    static func firstSpline(_ f1: RGBA, _ f2: RGBA,
-                            _ f3: RGBA, t: Double) -> RGBA {
-        let r = Float.firstSpline(f1.r, f2.r, f3.r, t: t)
-        let g = Float.firstSpline(f1.g, f2.g, f3.g, t: t)
-        let b = Float.firstSpline(f1.b, f2.b, f3.b, t: t)
-        let a = Float.firstSpline(f1.a, f2.a, f3.a, t: t)
-        return RGBA(r, g, b, a)
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(.firstSpline(f1.r, f2.r, f3.r, s),
+              .firstSpline(f1.g, f2.g, f3.g, s),
+              .firstSpline(f1.b, f2.b, f3.b, s),
+              .firstSpline(f1.a, f2.a, f3.a, s))
     }
-    static func spline(_ f0: RGBA, _ f1: RGBA,
-                       _ f2: RGBA, _ f3: RGBA,
-                       t: Double) -> RGBA {
-        let r = Float.spline(f0.r, f1.r, f2.r, f3.r, t: t)
-        let g = Float.spline(f0.g, f1.g, f2.g, f3.g, t: t)
-        let b = Float.spline(f0.b, f1.b, f2.b, f3.b, t: t)
-        let a = Float.spline(f0.a, f1.a, f2.a, f3.a, t: t)
-        return RGBA(r, g, b, a)
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(.spline(f0.r, f1.r, f2.r, f3.r, s),
+              .spline(f0.g, f1.g, f2.g, f3.g, s),
+              .spline(f0.b, f1.b, f2.b, f3.b, s),
+              .spline(f0.a, f1.a, f2.a, f3.a, s))
     }
-    static func lastSpline(_ f0: RGBA, _ f1: RGBA,
-                           _ f2: RGBA, t: Double) -> RGBA {
-        let r = Float.lastSpline(f0.r, f1.r, f2.r, t: t)
-        let g = Float.lastSpline(f0.g, f1.g, f2.g, t: t)
-        let b = Float.lastSpline(f0.b, f1.b, f2.b, t: t)
-        let a = Float.lastSpline(f0.a, f1.a, f2.a, t: t)
-        return RGBA(r, g, b, a)
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(.lastSpline(f0.r, f1.r, f2.r, s),
+              .lastSpline(f0.g, f1.g, f2.g, s),
+              .lastSpline(f0.b, f1.b, f2.b, s),
+              .lastSpline(f0.a, f1.a, f2.a, s))
     }
 }
 extension RGBA {
-    static let rainbowInterpolation
-    = LinearInterpolation(keys: [.init(RGBA(0.10, 0.00, 0.30, 1), t: 0.00),
-                                 .init(RGBA(0.00, 0.00, 0.90, 1), t: 0.20),
-                                 .init(RGBA(0.00, 0.60, 0.85, 1), t: 0.35),
-                                 .init(RGBA(0.30, 0.90, 0.20, 1), t: 0.50),
-                                 .init(RGBA(1.00, 0.90, 0.00, 1), t: 0.60),
-                                 .init(RGBA(0.95, 0.20, 0.00, 1), t: 0.70),
-                                 .init(RGBA(0.40, 0.00, 0.00, 1), t: 0.95)])
+    static let rainbowLerper = Lerper(keys: [.init(RGBA(0.10, 0.00, 0.30, 1), t: 0.00),
+                                             .init(RGBA(0.00, 0.00, 0.90, 1), t: 0.20),
+                                             .init(RGBA(0.00, 0.60, 0.85, 1), t: 0.35),
+                                             .init(RGBA(0.30, 0.90, 0.20, 1), t: 0.50),
+                                             .init(RGBA(1.00, 0.90, 0.00, 1), t: 0.60),
+                                             .init(RGBA(0.95, 0.20, 0.00, 1), t: 0.70),
+                                             .init(RGBA(0.40, 0.00, 0.00, 1), t: 0.95)],
+                                      isLoop: true)
     init(rainbowT: Double) {
-        self = Self.rainbowInterpolation.value(atT: rainbowT, isLoop: true)
+        self = Self.rainbowLerper.value(atT: rainbowT)
     }
 }
 

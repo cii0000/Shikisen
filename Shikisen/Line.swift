@@ -165,74 +165,25 @@ extension Line: Protobuf {
     }
 }
 extension Line.Control: Interpolatable {
-    static func linear(_ f0: Line.Control, _ f1: Line.Control,
-                       t: Double) -> Line.Control {
-        let point = Point.linear(f0.point, f1.point, t: t)
-        let weight = Double.linear(f0.weight, f1.weight, t: t)
-        let pressure = Double.linear(f0.pressure, f1.pressure, t: t)
-        return Line.Control(point: point, weight: weight, pressure: pressure)
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(point: .lerp(f0.point, f1.point, t: t),
+              weight: .lerp(f0.weight, f1.weight, t: t),
+              pressure: .lerp(f0.pressure, f1.pressure, t: t))
     }
-    static func firstSpline(_ f1: Line.Control,
-                            _ f2: Line.Control, _ f3: Line.Control,
-                            t: Double) -> Line.Control {
-        let point = Point.firstSpline(f1.point,
-                                      f2.point, f3.point, t: t)
-        let weight = Double.firstSpline(f1.weight,
-                                        f2.weight, f3.weight, t: t)
-        let pressure = Double.firstSpline(f1.pressure,
-                                          f2.pressure, f3.pressure, t: t)
-        return Line.Control(point: point, weight: weight, pressure: pressure)
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(point: .firstSpline(f1.point, f2.point, f3.point, s),
+              weight: .firstSpline(f1.weight, f2.weight, f3.weight, s),
+              pressure: .firstSpline(f1.pressure, f2.pressure, f3.pressure, s))
     }
-    static func spline(_ f0: Line.Control, _ f1: Line.Control,
-                       _ f2: Line.Control, _ f3: Line.Control,
-                       t: Double) -> Line.Control {
-        let point = Point.spline(f0.point, f1.point,
-                                 f2.point, f3.point, t: t)
-        let weight = Double.spline(f0.weight, f1.weight,
-                                   f2.weight, f3.weight, t: t)
-        let pressure = Double.spline(f0.pressure, f1.pressure,
-                                     f2.pressure, f3.pressure, t: t)
-        return Line.Control(point: point, weight: weight, pressure: pressure)
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(point: .spline(f0.point, f1.point, f2.point, f3.point, s),
+              weight: .spline(f0.weight, f1.weight, f2.weight, f3.weight, s),
+              pressure: .spline(f0.pressure, f1.pressure, f2.pressure, f3.pressure, s))
     }
-    static func lastSpline(_ f0: Line.Control, _ f1: Line.Control,
-                           _ f2: Line.Control,
-                           t: Double) -> Line.Control {
-        let point = Point.lastSpline(f0.point, f1.point,
-                                     f2.point, t: t)
-        let weight = Double.lastSpline(f0.weight, f1.weight,
-                                       f2.weight, t: t)
-        let pressure = Double.lastSpline(f0.pressure, f1.pressure,
-                                         f2.pressure, t: t)
-        return Line.Control(point: point, weight: weight, pressure: pressure)
-    }
-}
-extension Line.Control: MonoInterpolatable {
-    static func firstMonospline(_ f1: Line.Control,
-                                _ f2: Line.Control, _ f3: Line.Control,
-                                with ms: Monospline) -> Line.Control {
-        let point = Point.firstMonospline(f1.point, f2.point, f3.point, with: ms)
-        let weight = Double.firstMonospline(f1.weight, f2.weight, f3.weight, with: ms)
-        let pressure = Double.firstMonospline(f1.pressure, f2.pressure, f3.pressure, with: ms)
-        return Line.Control(point: point, weight: weight, pressure: pressure)
-    }
-    static func monospline(_ f0: Line.Control, _ f1: Line.Control,
-                           _ f2: Line.Control, _ f3: Line.Control,
-                           with ms: Monospline) -> Line.Control {
-        let point = Point.monospline(f0.point, f1.point,
-                                 f2.point, f3.point, with: ms)
-        let weight = Double.monospline(f0.weight, f1.weight,
-                                   f2.weight, f3.weight, with: ms)
-        let pressure = Double.monospline(f0.pressure, f1.pressure,
-                                     f2.pressure, f3.pressure, with: ms)
-        return Line.Control(point: point, weight: weight, pressure: pressure)
-    }
-    static func lastMonospline(_ f0: Line.Control, _ f1: Line.Control,
-                               _ f2: Line.Control,
-                               with ms: Monospline) -> Line.Control {
-        let point = Point.lastMonospline(f0.point, f1.point, f2.point, with: ms)
-        let weight = Double.lastMonospline(f0.weight, f1.weight, f2.weight, with: ms)
-        let pressure = Double.lastMonospline(f0.pressure, f1.pressure, f2.pressure, with: ms)
-        return Line.Control(point: point, weight: weight, pressure: pressure)
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(point: .lastSpline(f0.point, f1.point, f2.point, s),
+              weight: .lastSpline(f0.weight, f1.weight, f2.weight, s),
+              pressure: .lastSpline(f0.pressure, f1.pressure, f2.pressure, s))
     }
 }
 extension Line.Control {
@@ -252,55 +203,41 @@ extension Line.Control {
     }
 }
 extension Line: Interpolatable {
-    static func linear(_ f0: Line, _ f1: Line, t: Double) -> Line {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         let fs = interpolatable([f0, f1])
         let f0 = fs[0], f1 = fs[1]
-        let size = Double.linear(f0.size, f1.size, t: t)
-        let controls = [Control].linear(f0.controls, f1.controls, t: t)
+        let size = Double.lerp(f0.size, f1.size, t: t)
+        let controls = [Control].lerp(f0.controls, f1.controls, t: t)
         let uuColor = f0.uuColor == f1.uuColor ?
-        f0.uuColor :
-        UUColor.linear(f0.uuColor, f1.uuColor, t: t)
-        return Line(controls: controls, size: size, interID: f0.interID,
-                    uuColor: uuColor)
+        f0.uuColor : UUColor.lerp(f0.uuColor, f1.uuColor, t: t)
+        return Line(controls: controls, size: size, interID: f0.interID, uuColor: uuColor)
     }
-    static func firstSpline(_ f1: Line,
-                            _ f2: Line, _ f3: Line, t: Double) -> Line {
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         let fs = interpolatable([f1, f2, f3])
         let f1 = fs[0], f2 = fs[1], f3 = fs[2]
-        let size = Double.firstSpline(f1.size, f2.size, f3.size, t: t)
-        let controls = [Control].firstSpline(f1.controls,
-                                             f2.controls, f3.controls, t: t)
+        let size = Double.firstSpline(f1.size, f2.size, f3.size, s)
+        let controls = [Control].firstSpline(f1.controls, f2.controls, f3.controls, s)
         let uuColor = f1.uuColor == f2.uuColor && f2.uuColor == f3.uuColor ?
-        f1.uuColor :
-        UUColor.firstSpline(f1.uuColor, f2.uuColor, f3.uuColor, t: t)
-        return Line(controls: controls, size: size, interID: f1.interID,
-                    uuColor: uuColor)
+        f1.uuColor : UUColor.firstSpline(f1.uuColor, f2.uuColor, f3.uuColor, s)
+        return Line(controls: controls, size: size, interID: f1.interID, uuColor: uuColor)
     }
-    static func spline(_ f0: Line, _ f1: Line,
-                       _ f2: Line, _ f3: Line, t: Double) -> Line {
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         let fs = interpolatable([f0, f1, f2, f3])
         let f0 = fs[0], f1 = fs[1], f2 = fs[2], f3 = fs[3]
-        let size = Double.spline(f0.size, f1.size, f2.size, f3.size, t: t)
-        let controls = [Control].spline(f0.controls, f1.controls,
-                                        f2.controls, f3.controls, t: t)
+        let size = Double.spline(f0.size, f1.size, f2.size, f3.size, s)
+        let controls = [Control].spline(f0.controls, f1.controls, f2.controls, f3.controls, s)
         let uuColor = f0.uuColor == f1.uuColor && f1.uuColor == f2.uuColor && f2.uuColor == f3.uuColor ?
-        f1.uuColor :
-        UUColor.spline(f0.uuColor, f1.uuColor, f2.uuColor, f3.uuColor, t: t)
-        return Line(controls: controls, size: size, interID: f1.interID,
-                    uuColor: uuColor)
+        f1.uuColor : UUColor.spline(f0.uuColor, f1.uuColor, f2.uuColor, f3.uuColor, s)
+        return Line(controls: controls, size: size, interID: f1.interID, uuColor: uuColor)
     }
-    static func lastSpline(_ f0: Line, _ f1: Line,
-                           _ f2: Line, t: Double) -> Line {
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
         let fs = interpolatable([f0, f1, f2])
         let f0 = fs[0], f1 = fs[1], f2 = fs[2]
-        let size = Double.lastSpline(f0.size, f1.size, f2.size, t: t)
-        let controls = [Control].lastSpline(f0.controls, f1.controls,
-                                            f2.controls, t: t)
+        let size = Double.lastSpline(f0.size, f1.size, f2.size, s)
+        let controls = [Control].lastSpline(f0.controls, f1.controls, f2.controls, s)
         let uuColor = f0.uuColor == f1.uuColor && f1.uuColor == f2.uuColor ?
-        f1.uuColor :
-        UUColor.lastSpline(f0.uuColor, f1.uuColor, f2.uuColor, t: t)
-        return Line(controls: controls, size: size, interID: f1.interID,
-                    uuColor: uuColor)
+        f1.uuColor : UUColor.lastSpline(f0.uuColor, f1.uuColor, f2.uuColor, s)
+        return Line(controls: controls, size: size, interID: f1.interID, uuColor: uuColor)
     }
     
     private func control(at i: Int, maxCount: Int) -> Control {
@@ -327,7 +264,7 @@ extension Line: Interpolatable {
             let ncs: [Control] = (0 ..< count).map { i in
                 let t = Double(i) / Double(count - 1)
                 let p = edge.position(atT: t)
-                let pre = Double.linear(controls.first!.pressure,
+                let pre = Double.lerp(controls.first!.pressure,
                                         controls.last!.pressure, t: t)
                 return Control(point: p, weight: 0.5, pressure: pre)
             }
@@ -463,47 +400,6 @@ extension Line: Interpolatable {
         }
     }
 }
-extension Line: MonoInterpolatable {
-    static func firstMonospline(_ f1: Line, _ f2: Line,
-                                _ f3: Line, with ms: Monospline) -> Line {
-        let fs = interpolatable([f1, f2, f3])
-        let f1 = fs[0], f2 = fs[1], f3 = fs[2]
-        let size = Double.firstMonospline(f1.size, f2.size, f3.size, with: ms)
-        let controls = [Control].firstMonospline(f1.controls,
-                                                 f2.controls, f3.controls, with: ms)
-        let uuColor =  f1.uuColor == f2.uuColor && f2.uuColor == f3.uuColor ?
-        f1.uuColor :
-        UUColor.firstMonospline(f1.uuColor, f2.uuColor, f3.uuColor, with: ms)
-        return Line(controls: controls, size: size, interID: f1.interID, uuColor: uuColor)
-    }
-    static func monospline(_ f0: Line, _ f1: Line, _ f2: Line, _ f3: Line,
-                           with ms: Monospline) -> Line {
-        let fs = interpolatable([f0, f1, f2, f3])
-        let f0 = fs[0], f1 = fs[1], f2 = fs[2], f3 = fs[3]
-        let size = Double.monospline(f0.size, f1.size, f2.size, f3.size, with: ms)
-        let controls = [Control].monospline(f0.controls, f1.controls,
-                                            f2.controls, f3.controls, with: ms)
-        let uuColor =  f0.uuColor == f1.uuColor && f1.uuColor == f2.uuColor && f2.uuColor == f3.uuColor ?
-        f1.uuColor :
-        UUColor.monospline(f0.uuColor, f1.uuColor, f2.uuColor, f3.uuColor, with: ms)
-        return Line(controls: controls, size: size,
-                    interID: f1.interID, uuColor: uuColor)
-    }
-    static func lastMonospline(_ f0: Line, _ f1: Line,
-                               _ f2: Line, with ms: Monospline) -> Line {
-        let fs = interpolatable([f0, f1, f2])
-        let f0 = fs[0], f1 = fs[1], f2 = fs[2]
-        let size = Double.lastMonospline(f0.size, f1.size, f2.size, with: ms)
-        let controls = [Control].lastMonospline(f0.controls, f1.controls,
-                                                f2.controls, with: ms)
-        let uuColor = f0.uuColor == f1.uuColor && f1.uuColor == f2.uuColor ?
-        f1.uuColor :
-        UUColor.lastMonospline(f0.uuColor, f1.uuColor, f2.uuColor, with: ms)
-        return Line(controls: controls, size: size,
-                    interID: f1.interID, uuColor: uuColor)
-    }
-}
-
 extension Line: AppliableTransform {
     static func * (lhs: Line, rhs: Transform) -> Line {
         Line(controls: lhs.controls.map {
@@ -632,24 +528,24 @@ extension Line {
             case .easeInOut: fatalError("not yet implemented")
             case .easeInSin:
                 beziers.append(.init(p0: preP,
-                                     cp: .init(.linear(preP.x, nextP.x, t: 2 / .pi),
+                                     cp: .init(.lerp(preP.x, nextP.x, t: 2 / .pi),
                                                preP.y),
                                      p1: nextP))
                 pressures.append(vs[i + 1].pressure)
             case .easeOutSin:
                 beziers.append(.init(p0: preP,
-                                     cp: .init(.linear(preP.x, nextP.x, t: 2 / .pi - 1),
+                                     cp: .init(.lerp(preP.x, nextP.x, t: 2 / .pi - 1),
                                                nextP.y),
                                      p1: nextP))
                 pressures.append(vs[i + 1].pressure)
             case .easeInOutSin:
                 let midP = preP.mid(nextP)
                 beziers.append(.init(p0: preP,
-                                     cp: .init(.linear(preP.x, midP.x, t: 2 / .pi),
+                                     cp: .init(.lerp(preP.x, midP.x, t: 2 / .pi),
                                                preP.y),
                                      p1: midP))
                 beziers.append(.init(p0: midP,
-                                     cp: .init(.linear(midP.x, nextP.x, t: 2 / .pi - 1),
+                                     cp: .init(.lerp(midP.x, nextP.x, t: 2 / .pi - 1),
                                                nextP.y),
                                      p1: nextP))
                 pressures.append(vs[i].pressure.mid(vs[i + 1].pressure))
@@ -676,15 +572,13 @@ extension Array where Element == Line.Control {
             return Bezier(p0: self[0].point,
                           cp: self[1].point, p1: self[count - 1].point).bounds
         } else {
-            var connectP = Point.linear(self[1].point, self[2].point,
-                                        t: self[1].weight)
+            var connectP = Point.lerp(self[1].point, self[2].point, t: self[1].weight)
             var b = Bezier(p0: self[0].point,
                            cp: self[1].point,
                            p1: connectP).bounds
             for i in 1 ..< count - 3 {
-                let newConnectP = Point.linear(self[i + 1].point,
-                                               self[i + 2].point,
-                                               t: self[i + 1].weight)
+                let newConnectP = Point.lerp(self[i + 1].point, self[i + 2].point,
+                                             t: self[i + 1].weight)
                 b = b.union(Bezier(p0: connectP,
                                    cp: self[i + 1].point,
                                    p1: newConnectP).bounds)
@@ -743,18 +637,18 @@ extension Line {
                         size: size, interID: interID, uuColor: uuColor)
         } else if startIndex + 1 == endIndex {
             let p0 = bezier(at: startIndex).position(withT: startT)
-            let p1 = Point.linear(controls[startIndex + 1].point,
+            let p1 = Point.lerp(controls[startIndex + 1].point,
                                   connectingPoint(at: startIndex + 1),
                                   t: startT)
-            let p2 = Point.linear(connectingPoint(at: endIndex),
+            let p2 = Point.lerp(connectingPoint(at: endIndex),
                                   controls[endIndex + 1].point,
                                   t: endT)
             let p3 = bezier(at: endIndex).position(withT: endT)
             let pr0 = pressureInterpolation(at: startIndex).position(withT: startT)
-            let pr1 = Double.linear(controls[startIndex + 1].pressure,
+            let pr1 = Double.lerp(controls[startIndex + 1].pressure,
                                     connectingPressure(at: startIndex + 1),
                                     t: startT)
-            let pr2 = Double.linear(connectingPressure(at: endIndex),
+            let pr2 = Double.lerp(connectingPressure(at: endIndex),
                                     controls[endIndex + 1].pressure,
                                     t: endT)
             let pr3 = pressureInterpolation(at: endIndex).position(withT: endT)
@@ -782,11 +676,11 @@ extension Line {
                 cs[0].pressure = fpr
                 cs[0].weight = 0.5
                 cs[1].point
-                    = Point.linear(controls[startIndex + 1].point,
+                    = Point.lerp(controls[startIndex + 1].point,
                                    connectingPoint(at: startIndex + 1),
                                    t: startT)
                 cs[1].pressure
-                    = Double.linear(controls[startIndex + 1].pressure,
+                    = Double.lerp(controls[startIndex + 1].pressure,
                                     connectingPressure(at: startIndex + 1),
                                     t: startT)
                 cs[1].weight = weight0
@@ -802,11 +696,11 @@ extension Line {
                 let weight1 = w1a == 0 ? 0.5 : w1 / w1a
                 cs[cs.count - 3].weight = weight1
                 cs[cs.count - 2].point
-                    = Point.linear(connectingPoint(at: endIndex),
+                    = Point.lerp(connectingPoint(at: endIndex),
                                    controls[endIndex + 1].point,
                                    t: endT)
                 cs[cs.count - 2].pressure
-                    = Double.linear(connectingPressure(at: endIndex),
+                    = Double.lerp(connectingPressure(at: endIndex),
                                     controls[endIndex + 1].pressure,
                                     t: endT)
                 cs[cs.count - 2].weight = 0.5
@@ -870,78 +764,78 @@ extension Line {
     
     mutating func split(t: Double, at i: Int) {
         if controls.count == 2 {
-            controls.insert(Line.Control.linear(controls[0], controls[1],
+            controls.insert(Line.Control.lerp(controls[0], controls[1],
                                                 t: t),
                             at: 1)
         } else if controls.count == 3 {
             let c0 = controls[0], c1 = controls[1], c2 = controls[2]
-            controls[1].point = Point.linear(c0.point, c1.point, t: t)
-            controls[1].pressure = Double.linear(c0.pressure, c1.pressure, t: t)
+            controls[1].point = Point.lerp(c0.point, c1.point, t: t)
+            controls[1].pressure = Double.lerp(c0.pressure, c1.pressure, t: t)
             controls[1].weight = t
             
-            let lc = Line.Control(point: Point.linear(c1.point, c2.point, t: t),
+            let lc = Line.Control(point: Point.lerp(c1.point, c2.point, t: t),
                                   weight: 0.5,
-                                  pressure: Double.linear(c1.pressure,
+                                  pressure: Double.lerp(c1.pressure,
                                                           c2.pressure,
                                                           t: t))
             controls.insert(lc, at: 2)
         } else if i == 0 {
             let c0 = controls[0], c1 = controls[1], c2 = controls[2]
-            controls[1].point = Point.linear(c0.point, c1.point, t: t)
-            controls[1].pressure = Double.linear(c0.pressure, c1.pressure, t: t)
+            controls[1].point = Point.lerp(c0.point, c1.point, t: t)
+            controls[1].pressure = Double.lerp(c0.pressure, c1.pressure, t: t)
             controls[1].weight = t
             
-            let cp = Point.linear(c1.point, c2.point, t: c1.weight)
-            let cpr = Double.linear(c1.pressure, c2.pressure, t: c1.weight)
+            let cp = Point.lerp(c1.point, c2.point, t: c1.weight)
+            let cpr = Double.lerp(c1.pressure, c2.pressure, t: c1.weight)
             let w = c1.weight
             let wa = 1 - w * t
-            let lc = Line.Control(point: Point.linear(c1.point, cp, t: t),
+            let lc = Line.Control(point: Point.lerp(c1.point, cp, t: t),
                                   weight: wa == 0 ? 0.5 : (w - w * t) / wa,
-                                  pressure: Double.linear(c1.pressure, cpr, t: t))
+                                  pressure: Double.lerp(c1.pressure, cpr, t: t))
             controls.insert(lc, at: 2)
         } else if i == controls.count - 3 {
             let c0 = controls[controls.count - 3]
             let c1 = controls[controls.count - 2]
             let c2 = controls[controls.count - 1]
-            let cp = Point.linear(c0.point, c1.point, t: c0.weight)
-            let cpr = Double.linear(c0.pressure, c1.pressure, t: c0.weight)
+            let cp = Point.lerp(c0.point, c1.point, t: c0.weight)
+            let cpr = Double.lerp(c0.pressure, c1.pressure, t: c0.weight)
             
             let w = c0.weight
             let wa = t - t * w + w
             controls[controls.count - 3].weight = wa == 0 ? 0.5 : w / wa
             
             controls[controls.count - 2].point
-                = Point.linear(cp, c1.point, t: t)
+                = Point.lerp(cp, c1.point, t: t)
             controls[controls.count - 2].pressure
-                = Double.linear(cpr, c1.pressure, t: t)
+                = Double.lerp(cpr, c1.pressure, t: t)
             controls[controls.count - 2].weight = t
             
-            let lc = Line.Control(point: Point.linear(c1.point, c2.point, t: t),
+            let lc = Line.Control(point: Point.lerp(c1.point, c2.point, t: t),
                                   weight: 0.5,
-                                  pressure: Double.linear(c1.pressure,
+                                  pressure: Double.lerp(c1.pressure,
                                                           c2.pressure,
                                                           t: t))
             controls.insert(lc, at: controls.count - 1)
         } else {
             let c0 = controls[i], c1 = controls[i + 1], c2 = controls[i + 2]
-            let cp0 = Point.linear(c0.point, c1.point, t: c0.weight)
-            let cpr0 = Double.linear(c0.pressure, c1.pressure, t: c0.weight)
-            let cp1 = Point.linear(c1.point, c2.point, t: c1.weight)
-            let cpr1 = Double.linear(c1.pressure, c2.pressure, t: c1.weight)
+            let cp0 = Point.lerp(c0.point, c1.point, t: c0.weight)
+            let cpr0 = Double.lerp(c0.pressure, c1.pressure, t: c0.weight)
+            let cp1 = Point.lerp(c1.point, c2.point, t: c1.weight)
+            let cpr1 = Double.lerp(c1.pressure, c2.pressure, t: c1.weight)
             
             let w0 = c0.weight
             let wa0 = t - t * w0 + w0
             controls[i].weight = wa0 == 0 ? 0.5 : w0 / wa0
             
-            controls[i + 1].point = Point.linear(cp0, c1.point, t: t)
-            controls[i + 1].pressure = Double.linear(cpr0, c1.pressure, t: t)
+            controls[i + 1].point = Point.lerp(cp0, c1.point, t: t)
+            controls[i + 1].pressure = Double.lerp(cpr0, c1.pressure, t: t)
             controls[i + 1].weight = t
             
             let w1 = c1.weight
             let w1a = 1 - w1 * t
-            let lc = Line.Control(point: Point.linear(c1.point, cp1, t: t),
+            let lc = Line.Control(point: Point.lerp(c1.point, cp1, t: t),
                                   weight: w1a == 0 ? 0.5 : (w1 - w1 * t) / w1a,
-                                  pressure: Double.linear(c1.pressure, cpr1, t: t))
+                                  pressure: Double.lerp(c1.pressure, cpr1, t: t))
             controls.insert(lc, at: i + 2)
         }
     }
@@ -964,7 +858,7 @@ extension Line {
     
     func splited(t: Double) -> (l0: Line, l1: Line) {
         if controls.count == 2 {
-            let midC = Control.linear(controls[0], controls[1], t: t)
+            let midC = Control.lerp(controls[0], controls[1], t: t)
             return (Line(controls: [controls[0], midC], size: size),
                     Line(controls: [midC, controls[1]], size: size))
         }
@@ -1116,11 +1010,11 @@ extension Line {
         size / 2 * controls[controls.count - 1].pressure
     }
     func connectingPoint(at i: Int) -> Point {
-        Point.linear(controls[i].point, controls[i + 1].point,
+        Point.lerp(controls[i].point, controls[i + 1].point,
                      t: controls[i].weight)
     }
     func connectingPressure(at i: Int) -> Double {
-        Double.linear(controls[i].pressure, controls[i + 1].pressure,
+        Double.lerp(controls[i].pressure, controls[i + 1].pressure,
                       t: controls[i].weight)
     }
     func isFirst(at index: Int, t: Double) -> Bool {
@@ -1192,7 +1086,7 @@ extension Line {
                 }
             }
             if i < controls.count - 3 {
-                let connectP = Point.linear(controls[i + 1].point,
+                let connectP = Point.lerp(controls[i + 1].point,
                                             controls[i + 2].point,
                                             t: controls[i + 1].weight)
                 let bezier = Bezier(p0: oldPoint,
@@ -1362,7 +1256,7 @@ extension Line {
         } else if controls.count == 2 {
             let edge = Edge(controls[0].point, controls[1].point)
             let t = edge.nearestT(from: p)
-            let pressure = Double.linear(controls[0].pressure, controls[1].pressure, t: t)
+            let pressure = Double.lerp(controls[0].pressure, controls[1].pressure, t: t)
             return edge.position(atT: t).distanceSquared(p) < (size / 2 * pressure).squared
         } else {
             for (bi, b) in bezierSequence.enumerated() {
@@ -1381,7 +1275,7 @@ extension Line {
         } else if controls.count == 2 {
             let edge = Edge(controls[0].point, controls[1].point)
             let t = edge.nearestT(from: p)
-            let pressure = Double.linear(controls[0].pressure, controls[1].pressure, t: t)
+            let pressure = Double.lerp(controls[0].pressure, controls[1].pressure, t: t)
             return (edge.position(atT: t).distanceSquared(p), pressure)
         } else {
             var minDSq = Double.infinity, minPressure = controls[0].pressure
@@ -2179,7 +2073,7 @@ extension DistanceEdge {
         edge.nearestT(from: p)
     }
     func position(atT t: Double) -> DistancePoint {
-        .init(edge.position(atT: t), .linear(p0.distance, p1.distance, t: t))
+        .init(edge.position(atT: t), .lerp(p0.distance, p1.distance, t: t))
     }
     func nearestPosition(at p: DistancePoint) -> DistancePoint {
         position(atT: nearestT(from: p.point))

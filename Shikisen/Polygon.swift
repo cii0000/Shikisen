@@ -117,17 +117,17 @@ extension Polygon: AppliableTransform {
     }
 }
 extension Polygon: Interpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(points: .linear(f0.points, f1.points, t: t))
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(points: .lerp(f0.points, f1.points, t: t))
     }
-    static func firstSpline(_ f1: Polygon, _ f2: Polygon, _ f3: Polygon, t: Double) -> Polygon {
-        .init(points: .firstSpline(f1.points, f2.points, f3.points, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(points: .firstSpline(f1.points, f2.points, f3.points, s))
     }
-    static func spline(_ f0: Polygon, _ f1: Polygon, _ f2: Polygon, _ f3: Polygon, t: Double) -> Polygon {
-        .init(points: .spline(f0.points, f1.points, f2.points, f3.points, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(points: .spline(f0.points, f1.points, f2.points, f3.points, s))
     }
-    static func lastSpline(_ f0: Polygon, _ f1: Polygon, _ f2: Polygon, t: Double) -> Polygon {
-        .init(points: .lastSpline(f0.points, f1.points, f2.points, t: t))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(points: .lastSpline(f0.points, f1.points, f2.points, s))
     }
 }
 extension Polygon {

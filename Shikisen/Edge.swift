@@ -117,7 +117,7 @@ extension Edge {
         }
     }
     func position(atT t: Double) -> Point {
-        Point.linear(p0, p1, t: t)
+        Point.lerp(p0, p1, t: t)
     }
     func y(atX x: Double) -> Double {
         guard p0.x != p1.x else { return p0.y }

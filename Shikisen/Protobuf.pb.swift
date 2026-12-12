@@ -172,6 +172,44 @@ nonisolated enum PBOrientation: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
+nonisolated enum PBInterpolationKeyType: SwiftProtobuf.Enum, Swift.CaseIterable {
+  typealias RawValue = Int
+  case normal // = 0
+  case split // = 1
+  case stop // = 2
+  case UNRECOGNIZED(Int)
+
+  init() {
+    self = .normal
+  }
+
+  init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .normal
+    case 1: self = .split
+    case 2: self = .stop
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  var rawValue: Int {
+    switch self {
+    case .normal: return 0
+    case .split: return 1
+    case .stop: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  static let allCases: [PBInterpolationKeyType] = [
+    .normal,
+    .split,
+    .stop,
+  ]
+
+}
+
 nonisolated enum PBPreviousNext: SwiftProtobuf.Enum, Swift.CaseIterable {
   typealias RawValue = Int
   case off // = 0
@@ -1584,6 +1622,8 @@ nonisolated struct PBKeyframe: Sendable {
   /// Clears the value of `beat`. Subsequent reads from it will return its default value.
   mutating func clearBeat() {self._beat = nil}
 
+  var type: PBInterpolationKeyType = .normal
+
   var id: PBUUID {
     get {_id ?? PBUUID()}
     set {_id = newValue}
@@ -2117,6 +2157,8 @@ nonisolated struct PBKeyframeOption: Sendable {
   var hasBeat: Bool {self._beat != nil}
   /// Clears the value of `beat`. Subsequent reads from it will return its default value.
   mutating func clearBeat() {self._beat = nil}
+
+  var type: PBInterpolationKeyType = .normal
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3748,6 +3790,10 @@ nonisolated extension PBInterType: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension PBOrientation: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0horizontal\0\u{1}vertical\0")
+}
+
+nonisolated extension PBInterpolationKeyType: SwiftProtobuf._ProtoNameProviding {
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0normal\0\u{1}split\0\u{1}stop\0")
 }
 
 nonisolated extension PBPreviousNext: SwiftProtobuf._ProtoNameProviding {
@@ -6043,7 +6089,7 @@ nonisolated extension PBStringIntPointDic: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBKeyframe"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}picture\0\u{1}draftPicture\0\u{1}beat\0\u{2}\u{4}id\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}picture\0\u{1}draftPicture\0\u{1}beat\0\u{1}type\0\u{2}\u{3}id\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6054,6 +6100,7 @@ nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       case 1: try { try decoder.decodeSingularMessageField(value: &self._picture) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._draftPicture) }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._beat) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.type) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._id) }()
       default: break
       }
@@ -6074,6 +6121,9 @@ nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     try { if let v = self._beat {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
     } }()
+    if self.type != .normal {
+      try visitor.visitSingularEnumField(value: self.type, fieldNumber: 4)
+    }
     try { if let v = self._id {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
@@ -6084,6 +6134,7 @@ nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if lhs._picture != rhs._picture {return false}
     if lhs._draftPicture != rhs._draftPicture {return false}
     if lhs._beat != rhs._beat {return false}
+    if lhs.type != rhs.type {return false}
     if lhs._id != rhs._id {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -6934,7 +6985,7 @@ nonisolated extension PBFinding: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
 
 nonisolated extension PBKeyframeOption: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBKeyframeOption"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}beat\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}beat\0\u{1}type\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6943,6 +6994,7 @@ nonisolated extension PBKeyframeOption: SwiftProtobuf.Message, SwiftProtobuf._Me
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularMessageField(value: &self._beat) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.type) }()
       default: break
       }
     }
@@ -6956,11 +7008,15 @@ nonisolated extension PBKeyframeOption: SwiftProtobuf.Message, SwiftProtobuf._Me
     try { if let v = self._beat {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
     } }()
+    if self.type != .normal {
+      try visitor.visitSingularEnumField(value: self.type, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: PBKeyframeOption, rhs: PBKeyframeOption) -> Bool {
     if lhs._beat != rhs._beat {return false}
+    if lhs.type != rhs.type {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

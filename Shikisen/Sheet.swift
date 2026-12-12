@@ -132,14 +132,17 @@ protocol Picable {
 
 struct KeyframeOption: Hashable {
     var beat = Rational(0)
+    var type = InterpolationKeyType.normal
 }
 extension KeyframeOption: Protobuf {
     init(_ pb: PBKeyframeOption) throws {
         beat = (try? .init(pb.beat)) ?? 0
+        type = (try? .init(pb.type)) ?? .normal
     }
     var pb: PBKeyframeOption {
         .with {
             $0.beat = beat.pb
+            $0.type = type.pb
         }
     }
 }
@@ -160,15 +163,18 @@ struct Keyframe: Picable, Hashable {
     var draftPicture = Picture()
     
     var beat = Rational()
+    var type = InterpolationKeyType.normal
     var id = UUID()
     private(set) var isKey = true
     
     init(picture: Picture = Picture(), draftPicture: Picture = Picture(),
-         beat: Rational = Keyframe.defaultDurBeat, id: UUID = .init()) {
+         beat: Rational = Keyframe.defaultDurBeat,
+         type: InterpolationKeyType = .normal, id: UUID = .init()) {
         
         self.picture = picture
         self.draftPicture = draftPicture
         self.beat = beat
+        self.type = type
         self.id = id
         isKey = (picture.lines.contains { $0.interType != .interpolated }) || picture.isEmpty
     }
@@ -212,7 +218,7 @@ extension Keyframe: AppliableTransform {
     static func * (lhs: Self, rhs: Transform) -> Self {
         .init(picture: lhs.picture * rhs,
               draftPicture: lhs.draftPicture * rhs,
-              beat: lhs.beat, id: lhs.id)
+              beat: lhs.beat, type: lhs.type, id: lhs.id)
     }
 }
 extension Keyframe: Protobuf {
@@ -220,6 +226,7 @@ extension Keyframe: Protobuf {
         picture = (try? Picture(pb.picture)) ?? Picture()
         draftPicture = (try? Picture(pb.draftPicture)) ?? Picture()
         beat = (try? Rational(pb.beat)) ?? 0
+        type = (try? .init(pb.type)) ?? .normal
         id = (try? .init(pb.id)) ?? .init()
         isKey = (picture.lines.contains { $0.interType != .interpolated }) || picture.isEmpty
     }
@@ -228,6 +235,7 @@ extension Keyframe: Protobuf {
             $0.picture = picture.pb
             $0.draftPicture = draftPicture.pb
             $0.beat = beat.pb
+            $0.type = type.pb
             $0.id = id.pb
         }
     }

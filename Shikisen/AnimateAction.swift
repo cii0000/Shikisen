@@ -1093,7 +1093,7 @@ final class InterpolateAction: InputKeyEventAction {
                                     orki + dri : orki - dri
                                 let ki = sheetView.model.animation.index(atRoot: ri)
                                 guard !filledIs.contains(ki) else { continue }
-                                let color = Color.linear(oUUColor.value, nUUColor.value, t: t)
+                                let color = Color.lerp(oUUColor.value, nUUColor.value, t: t)
                                 
                                 let pis = sheetView.model.animation.keyframes[ki].picture.planes.enumerated().compactMap {
                                     $0.element.uuColor == oUUColor || $0.element.uuColor == nUUColor ? $0.offset : nil
@@ -1168,13 +1168,13 @@ final class InterpolateAction: InputKeyEventAction {
                                             let ki = kv.key, t = kv.value
                                             let ls: [Line] = nlis.compactMap {
                                                 guard let ol = olDic[nls[$0].interID] else { return nil }
-                                                var line = Line.linear(ol, nls[$0], t: t)
+                                                var line = Line.lerp(ol, nls[$0], t: t)
                                                 line.interID = nls[$0].interID
                                                 line.interType = .interpolated
                                                 return line
                                             }
                                             let ps = npis.enumerated().map { (opi, npi) in
-                                                var plane = Plane.linear(ops[opi], nps[npi], t: t)
+                                                var plane = Plane.lerp(ops[opi], nps[npi], t: t)
                                                 plane.uuColor = .init(plane.uuColor.value,
                                                                       id: ops[opi].uuColor.id)
                                                 return plane
@@ -1623,10 +1623,10 @@ extension SheetView {
             if kts[fki].keyframe.picture.lines[fli].interType != .key {
                 set(.init(id: id, interType: .key), atLine: fli, at: fki)
             }
-            var keys = [Interpolation.Key(value: kts[fki].keyframe.picture.lines[fli],
-                                          time: 0, type: .spline)]
+            var keys = [Interpolator.Key(kts[fki].keyframe.picture.lines[fli], t: 0,
+                                          kts[fki].keyframe.type)]
             var fromKeyI = 0, ki = fki, dur: Rational = 0
-            var kiAndTimes = [(ki: Int, time: Rational)](), isLastKey = true
+            var kiAndTimes = [(ki: Int, time: Rational)]()
             repeat {
                 let oldTime = kts[ki].time
                 ki = ki + 1 >= kts.count ? 0 : ki + 1
@@ -1639,12 +1639,8 @@ extension SheetView {
                     if kts[ki].keyframe.picture.lines[li].interType != .key {
                         set(.init(id: id, interType: .key), atLine: li, at: ki)
                     }
-                    if isLastKey {
-                        keys[.last].type = .step
-                    }
-                    isLastKey = true
-                    keys.append(.init(value: kts[ki].keyframe.picture.lines[li],
-                                      time: Double(dur), type: .spline))
+                    keys.append(.init(kts[ki].keyframe.picture.lines[li], t: Double(dur),
+                                      kts[ki].keyframe.type))
                     if ki == fromKI {
                         fromKeyI = keys.count - 1
                     }
@@ -1652,7 +1648,6 @@ extension SheetView {
                     if isEnabledKIs.contains(ki) {
                         kiAndTimes.append((ki, dur))
                     }
-                    isLastKey = false
                 }
             } while ki != lki
 
@@ -1669,11 +1664,10 @@ extension SheetView {
                 line = nLine
             }
             
-            let interpolation = Interpolation(keys: keys, duration: Double(dur))
+            let interpolation = Interpolator(keys: keys, maxT: Double(dur), isLoop: isLoop)
             for (ki, time) in kiAndTimes {
                 let kt = kts[ki]
-                if var nLine = interpolation.monoValue(withTime: Double(time),
-                                                       isLoop: isLoop) {
+                if var nLine = interpolation.value(atT: Double(time)) {
                     nLine.interID = id
                     nLine.interType = .interpolated
                     

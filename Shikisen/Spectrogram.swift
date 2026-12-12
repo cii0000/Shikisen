@@ -751,7 +751,7 @@ struct Spectrogram {
             (i, Double(i) / sampleRate)
         }
         let loudnessScales = volmCount.range.map {
-            let fq = Double.linear(Self.minLinearFq, Self.maxLinearFq,
+            let fq = Double.lerp(Self.minLinearFq, Self.maxLinearFq,
                                    t: Double($0) / Double(volmCount))
             let pitch = Pitch.pitch(fromFq: fq)
             return LoudnessCurve.phons40.reverseVolm(fromPitch: pitch)
@@ -815,7 +815,7 @@ struct Spectrogram {
                     (i, Double(i) / sampleRate)
                 }
                 let loudnessScales2 = volmCount2.range.map {
-                    let fq = Double.linear(Self.minLinearFq, Self.maxLinearFq,
+                    let fq = Double.lerp(Self.minLinearFq, Self.maxLinearFq,
                                            t: Double($0) / Double(volmCount2))
                     let pitch = Pitch.pitch(fromFq: fq)
                     return LoudnessCurve.phons40.reverseVolm(fromPitch: pitch)
@@ -851,7 +851,7 @@ struct Spectrogram {
                             Double(volmI).clipped(min: Double(volmCount * 3 / 8),
                                                max: Double(volmCount / 2),
                                                newMin: 0.5, newMax: 1)
-                            chSecVolms[chI][secI][volmI] = Double.linear(tss2[ti2][volmI],
+                            chSecVolms[chI][secI][volmI] = Double.lerp(tss2[ti2][volmI],
                                                                    chSecVolms[chI][secI][volmI], t: t)
                         }
                     }

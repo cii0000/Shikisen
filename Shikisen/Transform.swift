@@ -427,55 +427,25 @@ extension Pose: AppliableTransform {
     }
 }
 extension Pose: Interpolatable {
-    static func linear(_ f0: Pose, _ f1: Pose,
-                       t: Double) -> Pose {
-        let position = Point.linear(f0.position, f1.position, t: t)
-        let scale = Size.linear(f0.scale, f1.scale, t: t)
-        let rotation = Double.linear(f0.rotation, f1.rotation, t: t)
-        return Pose(position: position, scale: scale, rotation: rotation)
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(position: .lerp(f0.position, f1.position, t: t),
+              scale: .lerp(f0.scale, f1.scale, t: t),
+              rotation: .lerp(f0.rotation, f1.rotation, t: t))
     }
-    static func firstSpline(_ f1: Pose,
-                            _ f2: Pose, _ f3: Pose,
-                            t: Double) -> Pose {
-        let position = Point.firstSpline(f1.position, f2.position, f3.position, t: t)
-        let scale = Size.firstSpline(f1.scale, f2.scale, f3.scale, t: t)
-        let rotation = Double.firstSpline(f1.rotation, f2.rotation, f3.rotation, t: t)
-        return Pose(position: position, scale: scale, rotation: rotation)
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(position: .firstSpline(f1.position, f2.position, f3.position, s),
+              scale: .firstSpline(f1.scale, f2.scale, f3.scale, s),
+              rotation: .firstSpline(f1.rotation, f2.rotation, f3.rotation, s))
     }
-    static func spline(_ f0: Pose, _ f1: Pose,
-                       _ f2: Pose, _ f3: Pose,
-                       t: Double) -> Pose {
-        let position = Point.spline(f0.position, f1.position, f2.position, f3.position, t: t)
-        let scale = Size.spline(f0.scale, f1.scale, f2.scale, f3.scale, t: t)
-        let rotation = Double.spline(f0.rotation, f1.rotation, f2.rotation, f3.rotation, t: t)
-        return Pose(position: position, scale: scale, rotation: rotation)
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(position: .spline(f0.position, f1.position, f2.position, f3.position, s),
+              scale: .spline(f0.scale, f1.scale, f2.scale, f3.scale, s),
+              rotation: .spline(f0.rotation, f1.rotation, f2.rotation, f3.rotation, s))
     }
-    static func lastSpline(_ f0: Pose, _ f1: Pose, _ f2: Pose,
-                           t: Double) -> Pose {
-        let position = Point.lastSpline(f0.position, f1.position, f2.position, t: t)
-        let scale = Size.lastSpline(f0.scale, f1.scale, f2.scale, t: t)
-        let rotation = Double.lastSpline(f0.rotation, f1.rotation, f2.rotation, t: t)
-        return Pose(position: position, scale: scale, rotation: rotation)
-    }
-}
-extension Pose: MonoInterpolatable {
-    static func firstMonospline(_ f1: Self,
-                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(position: .firstMonospline(f1.position, f2.position, f3.position, with: ms),
-              scale: .firstMonospline(f1.scale, f2.scale, f3.scale, with: ms),
-              rotation: .firstMonospline(f1.rotation, f2.rotation, f3.rotation, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(position: .monospline(f0.position, f1.position, f2.position, f3.position, with: ms),
-              scale: .monospline(f0.scale, f1.scale, f2.scale, f3.scale, with: ms),
-              rotation: .monospline(f0.rotation, f1.rotation, f2.rotation, f3.rotation, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) -> Self {
-        .init(position: .lastMonospline(f0.position, f1.position, f2.position, with: ms),
-              scale: .lastMonospline(f0.scale, f1.scale, f2.scale, with: ms),
-              rotation: .lastMonospline(f0.rotation, f1.rotation, f2.rotation, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(position: .lastSpline(f0.position, f1.position, f2.position, s),
+              scale: .lastSpline(f0.scale, f1.scale, f2.scale, s),
+              rotation: .lastSpline(f0.rotation, f1.rotation, f2.rotation, s))
     }
 }
 extension Pose {

@@ -192,8 +192,8 @@ final class ASelectVersionAction: Action {
                     let ps = f.intersection(Edge(fp, lp).extendedLast(withDistance: d))
                     if !ps.isEmpty {
                         let np = ps[0]
-                        let nfp = Point.linear(fp, np, t: 0.6)
-                        let nlp = Point.linear(fp, np, t: 0.95)
+                        let nfp = Point.lerp(fp, np, t: 0.6)
+                        let nlp = Point.lerp(fp, np, t: 0.95)
                         let angle = Edge(nfp, nlp).reversed().angle()
                         var pathlines = [Pathline]()
                         pathlines.append(Pathline([nfp, nlp]))

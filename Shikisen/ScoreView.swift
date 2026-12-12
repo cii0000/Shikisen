@@ -1358,11 +1358,11 @@ extension ScoreView {
             var point: Point {
                 .init(x, y)
             }
-            static func linear(_ f0: Self, f1: Self, t: Double) -> Self {
-                .init(.linear(f0.x, f1.x, t: t),
-                      .linear(f0.y, f1.y, t: t),
-                      .linear(f0.h, f1.h, t: t),
-                      .rgbLinear(f0.color, f1.color, t: t))
+            static func lerp(_ f0: Self, f1: Self, t: Double) -> Self {
+                .init(.lerp(f0.x, f1.x, t: t),
+                      .lerp(f0.y, f1.y, t: t),
+                      .lerp(f0.h, f1.h, t: t),
+                      .lerp(f0.color, f1.color, t: t))
             }
         }
         func triangleStrip(_ wps: [LinePoint], isSnap: Bool = false) -> TriangleStrip {
@@ -1647,9 +1647,9 @@ extension ScoreView {
                         let t = nAttackX.clipped(min: preP.x, max: p.x,
                                                  newMin: 0, newMax: 1)
                         ps.insert(.init(nAttackX,
-                                        .linear(preP.y, p.y, t: t),
-                                        .linear(preP.h, p.h, t: t),
-                                        .rgbLinear(preP.color, p.color, t: t)), at: i)
+                                        .lerp(preP.y, p.y, t: t),
+                                        .lerp(preP.h, p.h, t: t),
+                                        .lerp(preP.color, p.color, t: t)), at: i)
                         for j in i.range {
                             ps[j].h *= ps[j].x.clipped(min: ps[0].x, max: attackX,
                                                        newMin: fScale, newMax: 1)
@@ -1675,9 +1675,9 @@ extension ScoreView {
                                 let t = decayX.clipped(min: preP.x, max: p.x,
                                                        newMin: 0, newMax: 1)
                                 ps.insert(.init(decayX,
-                                                .linear(preP.y, p.y, t: t),
-                                                .linear(preP.h, p.h, t: t),
-                                                .rgbLinear(preP.color, p.color, t: t)), at: i)
+                                                .lerp(preP.y, p.y, t: t),
+                                                .lerp(preP.h, p.h, t: t),
+                                                .lerp(preP.color, p.color, t: t)), at: i)
                             }
                             for j in preI ... i {
                                 ps[j].h *= ps[j].x.clipped(min: ps[preI].x, max: decayX,
@@ -1751,7 +1751,7 @@ extension ScoreView {
                 return vs
             }
             
-            var ox = nsx, oy = Double.linear(y(fromPitch: note.firstPitch) + Sheet.tonePadding,
+            var ox = nsx, oy = Double.lerp(y(fromPitch: note.firstPitch) + Sheet.tonePadding,
                                              toneMaxY,
                                              t: t)
             var currentY = oy
@@ -1777,7 +1777,7 @@ extension ScoreView {
                         || currentY - topY > Sheet.tonePadding * 3 / 2.0
                         || (pitIsDic[nBeat]?.count ?? 0) >= 2 {
                         
-                        currentY = Double.linear(topY + Sheet.tonePadding, toneMaxY, t: t)
+                        currentY = Double.lerp(topY + Sheet.tonePadding, toneMaxY, t: t)
                     }
                     let ny = currentY
                     if pitIsDic[nBeat]?.count == 1 {
@@ -1886,10 +1886,10 @@ extension ScoreView {
             var ts: [LinePoint] = [.init(nsx, ny, halfNH * fScale,
                                          Self.color(from: note.pits[0].stereo.with(volm: 0)))]
             let nAttackHalfH = attackX < nsx + nw || attackX == 0 ?
-            halfNH : .linear(halfNH * fScale, halfNH, t: nw / attackW)
+            halfNH : .lerp(halfNH * fScale, halfNH, t: nw / attackW)
             ts.append(.init(min(attackX, nsx + nw), ny, nAttackHalfH, color))
             let nDecalyHalfH = decayX < nsx + nw || decayX == 0 ?
-            sustainHalfH : .linear(halfNH, sustainHalfH, t: (nw - attackW) / decayW)
+            sustainHalfH : .lerp(halfNH, sustainHalfH, t: (nw - attackW) / decayW)
             ts.append(.init(min(decayX, nsx + nw), ny, nDecalyHalfH, color))
             let nlh = attackX >= nsx + nw ? nAttackHalfH : nDecalyHalfH
             ts += [.init(nsx + nw, ny, nlh, color),
@@ -3171,7 +3171,7 @@ extension ScoreView {
             beatSet.formUnion(pitBeatSet)
             let beats = beatSet.sorted()
             
-            var ox = nsx, oy = Double.linear(y(fromPitch: note.firstPitch) + Sheet.tonePadding,
+            var ox = nsx, oy = Double.lerp(y(fromPitch: note.firstPitch) + Sheet.tonePadding,
                                              toneMaxY,
                                              t: t)
             var currentY = oy
@@ -3188,7 +3188,7 @@ extension ScoreView {
                     || currentY - topY > Sheet.tonePadding * 3 / 2.0
                     || (pitIsDic[nBeat]?.count ?? 0) >= 2 {
                     
-                    currentY = Double.linear(topY + Sheet.tonePadding, toneMaxY, t: t)
+                    currentY = Double.lerp(topY + Sheet.tonePadding, toneMaxY, t: t)
                 }
                 let ny = currentY
                 if pitIsDic[nBeat]?.count == 1 {

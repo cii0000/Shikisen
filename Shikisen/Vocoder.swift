@@ -201,8 +201,8 @@ extension EnvelopeMemo {
             } else if isSustain {
                 let nSec = nSec - attackSec
                 aScale = if decaySec > 0 && nSec < decaySec {
-                    isLinearDecay ? .linear(1, sustainAmp, t: nSec * rDecaySec) :
-                    Volm.amp(fromVolm: .linear(1, sustainVolm, t: nSec * rDecaySec))
+                    isLinearDecay ? .lerp(1, sustainAmp, t: nSec * rDecaySec) :
+                    Volm.amp(fromVolm: .lerp(1, sustainVolm, t: nSec * rDecaySec))
                 } else {
                     sustainAmp
                 }
@@ -220,8 +220,8 @@ extension EnvelopeMemo {
             let nSec = sec - releaseStartSec
             return if releaseSec > 0 && nSec < releaseSec {
                 isLinearRelease ?
-                .linear(aScale, 0, t: nSec * rReleaseSec) :
-                Volm.amp(fromVolm: .linear(Volm.volm(fromAmp: aScale), 0, t: nSec * rReleaseSec))
+                .lerp(aScale, 0, t: nSec * rReleaseSec) :
+                Volm.amp(fromVolm: .lerp(Volm.volm(fromAmp: aScale), 0, t: nSec * rReleaseSec))
             } else {
                 0
             }
@@ -232,16 +232,16 @@ extension EnvelopeMemo {
 }
 
 struct Pitbend: Hashable {
-    let pitchInterpolation: Interpolation<Double>
+    let pitchInterpolator: Interpolator<Double>
     let firstPitch: Double, firstFqScale: Double, isEqualAllPitch: Bool
     
-    let stereoInterpolation: Interpolation<Stereo>
+    let stereoLerper: Lerper<Stereo>
     let firstStereo: Stereo, isEqualAllStereo: Bool, isEqualAllPan: Bool
     
-    let overtoneInterpolation: Interpolation<Overtone>
+    let overtoneInterpolator: Interpolator<Overtone>
     let firstOvertone: Overtone, isEqualAllOvertone: Bool
     
-    let spectlopeInterpolation: Interpolation<Spectlope>
+    let spectlopeInterpolator: Interpolator<Spectlope>
     let firstSpectlope: Spectlope, isEqualAllSpectlope: Bool
  
     let pits: [Pit]
@@ -255,63 +255,64 @@ struct Pitbend: Hashable {
         let spectlopes = pits.map { $0.tone.spectlope.with(count: spectlopeCount) }
         let secs = pits.map { Double(Score.sec(fromBeat: $0.beat, tempo: tempo)) }
         let durSec = Double(Score.sec(fromBeat: beatRange.length, tempo: tempo))
-        func interpolation<T: MonoInterpolatable & Equatable>(isAll: Bool, _ vs: [T],
-                                                              _ type: Interpolation<T>.KeyType = .spline) -> Interpolation<T> {
-            guard !isAll else { return .init() }
+        func interpolator<T: Interpolatable>(_ vs: [T]) -> Interpolator<T> {
             var pitKeys = zip(vs, secs).map {
-                Interpolation.Key(value: $0.0, time: $0.1, type: type)
+                Interpolator.Key($0.0, t: $0.1, .normal)
             }
             if pits.first!.beat > 0 {
-                pitKeys.insert(.init(value: pitKeys.first!.value, time: 0, type: type), at: 0)
+                pitKeys.insert(.init(pitKeys.first!.value, t: 0, .normal), at: 0)
             }
             if pits.last!.beat < beatRange.length {
-                pitKeys.append(.init(value: pitKeys.last!.value, time: durSec, type: type))
+                pitKeys.append(.init(pitKeys.last!.value, t: durSec, .normal))
             }
-            return .init(keys: pitKeys, duration: durSec)
+            return .init(keys: pitKeys, maxT: durSec, isMonotone: true)
+        }
+        func lerper<T: Lerpable>(_ vs: [T]) -> Lerper<T> {
+            .init(keys: zip(vs, secs).map { .init($0.0, t: $0.1) }, maxT: durSec)
         }
         
         let firstPitch = pitchs.first!
         self.firstPitch = firstPitch
         firstFqScale = .exp2(firstPitch)
         isEqualAllPitch = pitchs.allSatisfy { $0 == firstPitch }
-        pitchInterpolation = interpolation(isAll: isEqualAllPitch, pitchs)
+        pitchInterpolator = isEqualAllPitch ? .init() : interpolator(pitchs)
         
         let firstStereo = stereos.first!
         self.firstStereo = firstStereo
         isEqualAllStereo = stereos.allSatisfy { $0 == firstStereo }
         let firstPan = firstStereo.pan
         isEqualAllPan = stereos.allSatisfy { $0.pan == firstPan }
-        stereoInterpolation = interpolation(isAll: isEqualAllStereo, stereos, .linear)
+        stereoLerper = isEqualAllStereo ? .init() : lerper(stereos)
         
         let firstOvertone = overtones.first!
         self.firstOvertone = firstOvertone
         isEqualAllOvertone = overtones.allSatisfy { $0 == firstOvertone }
-        overtoneInterpolation = interpolation(isAll: isEqualAllOvertone, overtones)
+        overtoneInterpolator = isEqualAllOvertone ? .init() : interpolator(overtones)
         
         let firstSpectlope = spectlopes.first!
         self.firstSpectlope = firstSpectlope
         isEqualAllSpectlope = spectlopes.allSatisfy { $0 == firstSpectlope }
-        spectlopeInterpolation = interpolation(isAll: isEqualAllSpectlope, spectlopes)
+        spectlopeInterpolator = isEqualAllSpectlope ? .init() : interpolator(spectlopes)
         
         self.pits = pits
         self.secs = secs
     }
     init(pitch: Double, stereo: Stereo, overtone: Overtone, spectlope: Spectlope) {
-        pitchInterpolation = .init()
+        pitchInterpolator = .init()
         firstPitch = pitch
         firstFqScale = .exp2(pitch)
         isEqualAllPitch = true
         
-        stereoInterpolation = .init()
+        stereoLerper = .init()
         firstStereo = stereo.with(id: .zero)
         isEqualAllStereo = true
         isEqualAllPan = true
         
-        overtoneInterpolation = .init()
+        overtoneInterpolator = .init()
         firstOvertone = overtone
         isEqualAllOvertone = true
         
-        spectlopeInterpolation = .init()
+        spectlopeInterpolator = .init()
         firstSpectlope = spectlope
         isEqualAllSpectlope = true
         
@@ -327,7 +328,7 @@ extension Pitbend {
     func pitch(atSec sec: Double) -> Double {
         isEqualAllPitch ?
         firstPitch :
-        pitchInterpolation.monoValueEnabledFirstLast(withT: sec, isLoop: false) ?? 0
+        pitchInterpolator.value(atT: sec) ?? 0
     }
     func fqScale(atSec sec: Double) -> Double {
         isEqualAllPitch ? firstFqScale : .exp2(pitch(atSec: sec))
@@ -336,34 +337,34 @@ extension Pitbend {
     func stereo(atSec sec: Double) -> Stereo {
         isEqualAllStereo ?
         firstStereo :
-        stereoInterpolation.monoValueEnabledFirstLast(withT: sec, isLoop: false) ?? firstStereo
+        stereoLerper.value(atT: sec)
     }
     
     func overtone(atSec sec: Double) -> Overtone {
         isEqualAllOvertone ?
         firstOvertone :
-        overtoneInterpolation.monoValueEnabledFirstLast(withT: sec, isLoop: false) ?? firstOvertone
+        overtoneInterpolator.value(atT: sec) ?? firstOvertone
     }
     
     func spectlope(atSec sec: Double) -> Spectlope {
         isEqualAllSpectlope ?
         firstSpectlope :
-        spectlopeInterpolation.monoValueEnabledFirstLast(withT: sec, isLoop: false) ?? firstSpectlope
+        spectlopeInterpolator.value(atT: sec) ?? firstSpectlope
     }
     
     var containsNoise: Bool {
         isEqualAllSpectlope ?
         firstSpectlope.containsNoise :
-        spectlopeInterpolation.keys.contains { $0.value.containsNoise }
+        spectlopeInterpolator.keys.contains { $0.value.containsNoise }
     }
     var isFullNoise: Bool {
         isEqualAllSpectlope ?
         firstSpectlope.isFullNoise :
-        spectlopeInterpolation.keys.allSatisfy { $0.value.isFullNoise }
+        spectlopeInterpolator.keys.allSatisfy { $0.value.isFullNoise }
     }
     var isOneOvertone: Bool {
         isEqualAllOvertone ?
-        firstOvertone.isOne : overtoneInterpolation.keys.allSatisfy { $0.value.isOne }
+        firstOvertone.isOne : overtoneInterpolator.keys.allSatisfy { $0.value.isOne }
     }
     var isEqualAllWithoutStereo: Bool {
         isEqualAllPitch && isEqualAllOvertone && isEqualAllSpectlope
@@ -980,7 +981,7 @@ extension Rendnote.Item {
                 let samples = clippedStft(vDSP.apply(noiseSamples, spectrogram: noiseSpectrogram))
                 return normarizedWithRMS(from: mainSamples, to: samples)
             } else {
-                let maxSpectlopeFq = pitbend.spectlopeInterpolation.keys
+                let maxSpectlopeFq = pitbend.spectlopeInterpolator.keys
                     .maxValue { $0.value.maxFq } ?? Score.maxFq
                 
                 struct Frame {
@@ -1098,11 +1099,11 @@ extension Rendnote.Item {
                             var nMainSpectrum = [Double](capacity: maxSinCount)
                             for k in maxSinCount.range {
                                 let fq = frames[j].fq * Double(k)
-                                let amp = Double.linear(preSpectrum[k], spectrum[k], t: t)
+                                let amp = Double.lerp(preSpectrum[k], spectrum[k], t: t)
                                 nSpectrum.append(fq > cutStartFq ?
                                 (fq < cutFq ? amp * cutScales[Int(fq) - intCutStartFq] : 0) : amp)
                                 
-                                let mainAmp = Double.linear(preMainSpectrum[k], mainSpectrum[k], t: t)
+                                let mainAmp = Double.lerp(preMainSpectrum[k], mainSpectrum[k], t: t)
                                 nMainSpectrum.append(fq > cutStartFq ?
                                 (fq < cutFq ? mainAmp * cutScales[Int(fq) - intCutStartFq] : 0) : mainAmp)
                             }

@@ -97,6 +97,10 @@
 "Conflict with Timeline" = "タイムラインがあるため追加できません";
 "There is no line on the pasteboard" = "ペーストボードに線がありません";
 
+"Type" = "タイプ";
+"Normal" = "通常";
+"Stop" = "停止";
+
 "Loop" = "ループ";
 
 "Hidden Prev, Hidden Next" = "前を非表示、次を非表示";

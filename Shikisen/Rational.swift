@@ -406,7 +406,7 @@ extension Rational {
     func mid(_ other: Self) -> Self {
         (self + other) / 2
     }
-    static func linear(_ f0: Self, _ f1: Self, t: Self) -> Self {
+    static func lerp(_ f0: Self, _ f1: Self, t: Self) -> Self {
         f0 * (1 - t) + f1 * t
     }
 }

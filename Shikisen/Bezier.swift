@@ -48,9 +48,9 @@ extension BezierInterpolation {
     }
     func split(withT t: Double) -> (b0: BezierInterpolation,
                                     b1: BezierInterpolation) {
-        let x0cx = Double.linear(x0, cx, t: t)
-        let cxx1 = Double.linear(cx, x1, t: t)
-        let x = Double.linear(x0cx, cxx1, t: t)
+        let x0cx = Double.lerp(x0, cx, t: t)
+        let cxx1 = Double.lerp(cx, x1, t: t)
+        let x = Double.lerp(x0cx, cxx1, t: t)
         return (BezierInterpolation(x0: x0, cx: x0cx, x1: x),
                 BezierInterpolation(x0: x, cx: cxx1, x1: x1))
     }
@@ -237,7 +237,7 @@ extension Bezier {
             let d = p0.distance(p1)
             if d > 0 && length <= d {
                 let t = length / d
-                return Point.linear(p0, p1, t: t)
+                return Point.lerp(p0, p1, t: t)
             }
             return nil
         }
@@ -277,9 +277,9 @@ extension Bezier {
         return (Bezier(p0: p0, cp: p0cp, p1: p), Bezier(p0: p, cp: cpp1, p1: p1))
     }
     func split(withT t: Double) -> (b0: Bezier, b1: Bezier) {
-        let p0cp = Point.linear(p0, cp, t: t)
-        let cpp1 = Point.linear(cp, p1, t: t)
-        let p = Point.linear(p0cp, cpp1, t: t)
+        let p0cp = Point.lerp(p0, cp, t: t)
+        let cpp1 = Point.lerp(cp, p1, t: t)
+        let p = Point.lerp(p0cp, cpp1, t: t)
         return (Bezier(p0: p0, cp: p0cp, p1: p),
                 Bezier(p0: p, cp: cpp1, p1: p1))
     }
@@ -780,12 +780,12 @@ extension Bezier3 {
         Bezier3(p0: p0, cp0: p0, cp1: p1, p1: p1)
     }
     func split(withT t: Double) -> (b0: Bezier3, b1: Bezier3) {
-        let b0cp0 = Point.linear(p0, cp0, t: t)
-        let cp0cp1 = Point.linear(cp0, cp1, t: t)
-        let b1cp1 = Point.linear(cp1, p1, t: t)
-        let b0cp1 = Point.linear(b0cp0, cp0cp1, t: t)
-        let b1cp0 = Point.linear(cp0cp1, b1cp1, t: t)
-        let p = Point.linear(b0cp1, b1cp0, t: t)
+        let b0cp0 = Point.lerp(p0, cp0, t: t)
+        let cp0cp1 = Point.lerp(cp0, cp1, t: t)
+        let b1cp1 = Point.lerp(cp1, p1, t: t)
+        let b0cp1 = Point.lerp(b0cp0, cp0cp1, t: t)
+        let b1cp0 = Point.lerp(cp0cp1, b1cp1, t: t)
+        let p = Point.lerp(b0cp1, b1cp0, t: t)
         return (Bezier3(p0: p0, cp0: b0cp0, cp1: b0cp1, p1: p),
                 Bezier3(p0: p, cp0: b1cp0, cp1: b1cp1, p1: p1))
     }

@@ -136,46 +136,63 @@ extension Point: @retroactive AdditiveArithmetic {
     public static let zero = Self.init()
 }
 extension Point: AppliableTransform {
-    static func * (lhs: Point, rhs: Transform) -> Point {
-        Point(lhs.normalizedDouble3 * rhs)
+    static func * (lhs: Self, rhs: Transform) -> Self {
+        .init(lhs.normalizedDouble3 * rhs)
+    }
+}
+extension Point: DistanceCalculable {
+    func distance(_ other: Self) -> Double {
+        (other - self).length()
+    }
+    func distanceSquared(_ other: Self) -> Double {
+        (other - self).lengthSquared()
+    }
+}
+extension Point: Lerpable {
+    func mid(_ other: Self) -> Self {
+        (self + other) / 2
+    }
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        f0 * (1 - t) + f1 * t
     }
 }
 extension Point: Interpolatable {
-    static func linear(_ f0: Point, _ f1: Point, t: Double) -> Point {
-        Point(Double.linear(f0.x, f1.x, t: t),
-              Double.linear(f0.y, f1.y, t: t))
+    static func catmullRomSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
+                                 alpha: Double = 0.5, t: Double) -> Self {
+        if alpha == 0 {
+            let a = -f0 + 3 * f1 - 3 * f2 + f3
+            let b = 2 * f0 - 5 * f1 + 4 * f2 - f3
+            let c = -f0 + f2
+            let d = 2 * f1
+            return (a * (t * t * t) + b * (t * t) + c * t + d) * 0.5
+        } else {
+            let t0 = 0.0
+            let t1 = t0 + f0.distance(f1) ** alpha
+            let t2 = t1 + f1.distance(f2) ** alpha
+            let t3 = t2 + f2.distance(f3) ** alpha
+            let u = t1 + t * (t2 - t1)
+            let a1 = Self.lerp(f0, f1, t: t0 == t1 ? 0 : (u - t0) / (t1 - t0))
+            let a2 = Self.lerp(f1, f2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
+            let a3 = Self.lerp(f2, f3, t: t2 == t3 ? 0 : (u - t2) / (t3 - t2))
+            let b1 = Self.lerp(a1, a2, t: t0 == t2 ? 0 : (u - t0) / (t2 - t0))
+            let b2 = Self.lerp(a2, a3, t: t1 == t3 ? 0 : (u - t1) / (t3 - t1))
+            return .lerp(b1, b2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
+        }
     }
-    static func firstSpline(_ f1: Point,
-                            _ f2: Point, _ f3: Point, t: Double) -> Point {
-        Point(Double.firstSpline(f1.x, f2.x, f3.x, t: t),
-              Double.firstSpline(f1.y, f2.y, f3.y, t: t))
+    
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        spline(2 * f1 - f2, f1, f2, f3, s)
     }
-    static func spline(_ f0: Point, _ f1: Point,
-                       _ f2: Point, _ f3: Point, t: Double) -> Point {
-        Point(Double.spline(f0.x, f1.x, f2.x, f3.x, t: t),
-              Double.spline(f0.y, f1.y, f2.y, f3.y, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        if s.isMonotone {
+            .init(.spline(f0.x, f1.x, f2.x, f3.x, s),
+                  .spline(f0.y, f1.y, f2.y, f3.y, s))
+        } else {
+            catmullRomSpline(f0, f1, f2, f3, t: s.t)
+        }
     }
-    static func lastSpline(_ f0: Point, _ f1: Point,
-                           _ f2: Point, t: Double) -> Point {
-        Point(Double.lastSpline(f0.x, f1.x, f2.x, t: t),
-              Double.lastSpline(f0.y, f1.y, f2.y, t: t))
-    }
-}
-extension Point: MonoInterpolatable {
-    static func firstMonospline(_ f1: Point, _ f2: Point, _ f3: Point,
-                                with ms: Monospline) -> Point {
-        return Point(Double.firstMonospline(f1.x, f2.x, f3.x, with: ms),
-                     Double.firstMonospline(f1.y, f2.y, f3.y, with: ms))
-    }
-    static func monospline(_ f0: Point, _ f1: Point, _ f2: Point, _ f3: Point,
-                           with ms: Monospline) -> Point {
-        return Point(Double.monospline(f0.x, f1.x, f2.x, f3.x, with: ms),
-                     Double.monospline(f0.y, f1.y, f2.y, f3.y, with: ms))
-    }
-    static func lastMonospline(_ f0: Point, _ f1: Point, _ f2: Point,
-                               with ms: Monospline) -> Point {
-        return Point(Double.lastMonospline(f0.x, f1.x, f2.x, with: ms),
-                     Double.lastMonospline(f0.y, f1.y, f2.y, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        spline(f0, f1, f2, 2 * f2 - f1, s)
     }
 }
 extension Point {
@@ -208,19 +225,10 @@ extension Point {
     var isEmpty: Bool {
         x == 0 && y == 0
     }
-    func mid(_ other: Point) -> Point {
-        (self + other) / 2
-    }
     func isApproximatelyEqual(_ other: Point,
                               tolerance: Double = .ulpOfOne) -> Bool {
         x.isApproximatelyEqual(other.x, tolerance: tolerance)
             && y.isApproximatelyEqual(other.y, tolerance: tolerance)
-    }
-    func distance(_ other: Point) -> Double {
-        (other - self).length()
-    }
-    func distanceSquared(_ other: Point) -> Double {
-        (other - self).lengthSquared()
     }
     func angle() -> Double {
         .atan2(y: y, x: x)
@@ -343,7 +351,7 @@ extension Point {
             return ps.last!.y
         }
     }
-    static func linear(_ ps: [Point], t: Double) -> Double {
+    static func lerp(_ ps: [Point], t: Double) -> Double {
         if t <= ps.first!.x {
             return ps.first!.y
         } else if t >= ps.last!.x {
@@ -353,7 +361,7 @@ extension Point {
                 guard ps[i - 1].x < ps[i].x else { continue }
                 if t < ps[i].x {
                     let t = (t - ps[i - 1].x) / (ps[i].x - ps[i - 1].x)
-                    return Double.linear(ps[i - 1].y, ps[i].y, t: t)
+                    return Double.lerp(ps[i - 1].y, ps[i].y, t: t)
                 }
             }
             return ps.last!.y

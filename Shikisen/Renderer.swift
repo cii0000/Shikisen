@@ -1825,7 +1825,7 @@ extension Bloom {
         func rgbaFrom(radius: Double) -> RGBA {
             let t = (radius / maxRadius).clipped(min: 0, max: 1)
             let rRGBA = RGBA(rainbowT: radius % dnfd / dnfd)
-            let a = (Double.linear(1, 0, t: min(1 , radius / min(dfd, maxRadius))) * 0.5
+            let a = (Double.lerp(1, 0, t: min(1 , radius / min(dfd, maxRadius))) * 0.5
                      + Double.exp1to0(t, k: 2) * 0.5)
             * intensity0 * (maxRadius < 1 ? maxRadius : 1)
             let nr = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
@@ -1835,7 +1835,7 @@ extension Bloom {
             let nb = Float(radius).clipped(min: fd, max: nfd, newMin: 1,
                                            newMax: rRGBA.b) * rgba.b
             let na = Float(a) * rgba.a
-            let nRGBA = RGBA.linear(.init(rgba.r, rgba.g, rgba.b, 1),
+            let nRGBA = RGBA.lerp(.init(rgba.r, rgba.g, rgba.b, 1),
                                     .init(nr, ng, nb, 1), t: interference)
             return RGBA(nRGBA.r * na, nRGBA.g * na, nRGBA.b * na, 1)
         }

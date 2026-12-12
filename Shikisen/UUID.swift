@@ -105,41 +105,23 @@ extension UU: Hashable where Value: Hashable {
     }
 }
 extension UU: Sendable where Value: Sendable {}
-extension UU: Interpolatable where Value: Interpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        let value = Value.linear(f0.value, f1.value, t: t)
-        return Self(value)
-    }
-    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self,
-                            t: Double) -> Self {
-        let value = Value.firstSpline(f1.value, f2.value, f3.value, t: t)
-        return Self(value)
-    }
-    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
-                       t: Double) -> Self {
-        let value = Value.spline(f0.value, f1.value, f2.value, f3.value, t: t)
-        return Self(value)
-    }
-    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self,
-                           t: Double) -> Self {
-        let value = Value.lastSpline(f0.value, f1.value, f2.value, t: t)
+extension UU: Lerpable where Value: Lerpable {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        let value = Value.lerp(f0.value, f1.value, t: t)
         return Self(value)
     }
 }
-extension UU: MonoInterpolatable where Value: MonoInterpolatable {
-    static func firstMonospline(_ f1: Self, _ f2: Self, _ f3: Self,
-                                with ms: Monospline) -> Self {
-        let value = Value.firstMonospline(f1.value, f2.value, f3.value, with: ms)
+extension UU: Interpolatable where Value: Interpolatable {
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        let value = Value.firstSpline(f1.value, f2.value, f3.value, s)
         return Self(value)
     }
-    static func monospline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
-                           with ms: Monospline) -> Self {
-        let value = Value.monospline(f0.value, f1.value, f2.value, f3.value, with: ms)
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        let value = Value.spline(f0.value, f1.value, f2.value, f3.value, s)
         return Self(value)
     }
-    static func lastMonospline(_ f0: Self, _ f1: Self, _ f2: Self,
-                               with ms: Monospline) -> Self {
-        let value = Value.lastMonospline(f0.value, f1.value, f2.value, with: ms)
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        let value = Value.lastSpline(f0.value, f1.value, f2.value, s)
         return Self(value)
     }
 }

@@ -174,47 +174,21 @@ extension Size: AppliableTransform {
     }
 }
 extension Size: Interpolatable {
-    static func linear(_ f0: Size, _ f1: Size, t: Double) -> Size {
-        Size(width: Double.linear(f0.width, f1.width, t: t),
-             height: Double.linear(f0.height, f1.height, t: t))
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(width: .lerp(f0.width, f1.width, t: t),
+              height: .lerp(f0.height, f1.height, t: t))
     }
-    static func firstSpline(_ f1: Size,
-                            _ f2: Size, _ f3: Size, t: Double) -> Size {
-        Size(width: Double.firstSpline(f1.width,
-                                       f2.width, f3.width, t: t),
-             height: Double.firstSpline(f1.height,
-                                        f2.height, f3.height, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(width: .firstSpline(f1.width, f2.width, f3.width, s),
+              height: .firstSpline(f1.height, f2.height, f3.height, s))
     }
-    static func spline(_ f0: Size, _ f1: Size,
-                       _ f2: Size, _ f3: Size, t: Double) -> Size {
-        Size(width: Double.spline(f0.width, f1.width,
-                                  f2.width, f3.width, t: t),
-             height: Double.spline(f0.height, f1.height,
-                                   f2.height, f3.height, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(width: .spline(f0.width, f1.width, f2.width, f3.width, s),
+              height: .spline(f0.height, f1.height, f2.height, f3.height, s))
     }
-    static func lastSpline(_ f0: Size, _ f1: Size,
-                           _ f2: Size, t: Double) -> Size {
-        Size(width: Double.lastSpline(f0.width, f1.width,
-                                      f2.width, t: t),
-             height: Double.lastSpline(f0.height, f1.height,
-                                       f2.height, t: t))
-    }
-}
-extension Size: MonoInterpolatable {
-    static func firstMonospline(_ f1: Self,
-                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(width: .firstMonospline(f1.width, f2.width, f3.width, with: ms),
-              height: .firstMonospline(f1.height, f2.height, f3.height, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(width: .monospline(f0.width, f1.width, f2.width, f3.width, with: ms),
-              height: .monospline(f0.height, f1.height, f2.height, f3.height, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) -> Self {
-        .init(width: .lastMonospline(f0.width, f1.width, f2.width, with: ms),
-              height: .lastMonospline(f0.height, f1.height, f2.height, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(width: .lastSpline(f0.width, f1.width, f2.width, s),
+              height: .lastSpline(f0.height, f1.height, f2.height, s))
     }
 }
 extension Size {

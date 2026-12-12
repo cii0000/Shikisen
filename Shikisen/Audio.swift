@@ -1963,7 +1963,7 @@ extension AVAudioPCMBuffer {
             let minI = max(0, p.minI - attackCount)
             for i in (minI ..< p.minI).reversed() {
                 let t = Double(p.minI - i) * rAttackCount
-                let scale = Double.linear(p.scale, 1, t: t)
+                let scale = Double.lerp(p.scale, 1, t: t)
                 scales[i] = min(scale, scales[i])
             }
             for i in p.minI ..< p.maxI {
@@ -1972,7 +1972,7 @@ extension AVAudioPCMBuffer {
             let maxI = min(frameCount - 1, p.maxI + releaseCount)
             for i in p.maxI ... maxI {
                 let t = Double(i - p.maxI) * rReleaseCount
-                let scale = Double.linear(p.scale, 1, t: t)
+                let scale = Double.lerp(p.scale, 1, t: t)
                 scales[i] = min(scale, scales[i])
             }
         }
@@ -2015,7 +2015,7 @@ extension AVAudioPCMBuffer {
             let minI = max(0, p.minI - attackCount)
             for i in (minI ..< p.minI).reversed() {
                 let t = Float(p.minI - i) / Float(attackCount)
-                let scale = Float.linear(p.scale, 1, t: t)
+                let scale = Float.lerp(p.scale, 1, t: t)
                 scales[i] = min(scale, scales[i])
             }
             for i in p.minI ..< p.maxI {
@@ -2024,7 +2024,7 @@ extension AVAudioPCMBuffer {
             let maxI = min(sampleCount - 1, p.maxI + releaseCount)
             for i in p.maxI ... maxI {
                 let t = Float(i - p.maxI) / Float(releaseCount)
-                let scale = Float.linear(p.scale, 1, t: t)
+                let scale = Float.lerp(p.scale, 1, t: t)
                 scales[i] = min(scale, scales[i])
             }
         }

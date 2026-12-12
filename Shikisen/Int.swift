@@ -251,21 +251,17 @@ extension Int {
     }
 }
 extension Int: Interpolatable {
-    static func linear(_ f0: Int, _ f1: Int,
-                       t: Double) -> Int {
-        Int(Double.linear(Double(f0), Double(f1), t: t))
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        Int(Double.lerp(Double(f0), Double(f1), t: t))
     }
-    static func firstSpline(_ f1: Int,
-                            _ f2: Int, _ f3: Int, t: Double) -> Int {
-        Int(Double.firstSpline(Double(f1), Double(f2), Double(f3), t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        Int(Double.firstSpline(Double(f1), Double(f2), Double(f3), s))
     }
-    static func spline(_ f0: Int, _ f1: Int,
-                       _ f2: Int, _ f3: Int, t: Double) -> Int {
-        Int(Double.spline(Double(f0), Double(f1), Double(f2), Double(f3), t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        Int(Double.spline(Double(f0), Double(f1), Double(f2), Double(f3), s))
     }
-    static func lastSpline(_ f0: Int, _ f1: Int,
-                           _ f2: Int, t: Double) -> Int {
-        Int(Double.lastSpline(Double(f0), Double(f1), Double(f2), t: t))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        Int(Double.lastSpline(Double(f0), Double(f1), Double(f2), s))
     }
 }
 extension Int {

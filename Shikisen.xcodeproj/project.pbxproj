@@ -50,7 +50,7 @@
 		23A728C9216CF26A000A7350 /* Rect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A7289E216CF266000A7350 /* Rect.swift */; };
 		23A728CA216CF26A000A7350 /* Timer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A7289F216CF266000A7350 /* Timer.swift */; };
 		23A728CD216CF26A000A7350 /* View.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A728A2216CF266000A7350 /* View.swift */; };
-		23A728CF216CF26A000A7350 /* Interpolation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A728A4216CF267000A7350 /* Interpolation.swift */; };
+		23A728CF216CF26A000A7350 /* Interpolator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A728A4216CF267000A7350 /* Interpolator.swift */; };
 		23A728D0216CF26A000A7350 /* Size.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A728A5216CF267000A7350 /* Size.swift */; };
 		23A728D2216CF26A000A7350 /* Node.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A728A7216CF267000A7350 /* Node.swift */; };
 		23A728D3216CF26A000A7350 /* File.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23A728A8216CF268000A7350 /* File.swift */; };
@@ -139,7 +139,7 @@
 		23A7289E216CF266000A7350 /* Rect.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Rect.swift; sourceTree = "<group>"; };
 		23A7289F216CF266000A7350 /* Timer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Timer.swift; sourceTree = "<group>"; };
 		23A728A2216CF266000A7350 /* View.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = View.swift; sourceTree = "<group>"; };
-		23A728A4216CF267000A7350 /* Interpolation.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Interpolation.swift; sourceTree = "<group>"; };
+		23A728A4216CF267000A7350 /* Interpolator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Interpolator.swift; sourceTree = "<group>"; };
 		23A728A5216CF267000A7350 /* Size.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Size.swift; sourceTree = "<group>"; };
 		23A728A7216CF267000A7350 /* Node.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Node.swift; sourceTree = "<group>"; };
 		23A728A8216CF268000A7350 /* File.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = File.swift; sourceTree = "<group>"; };
@@ -279,7 +279,7 @@
 				23A728AF216CF269000A7350 /* Transform.swift */,
 				23A7288D216CF264000A7350 /* Point.swift */,
 				23A728AD216CF269000A7350 /* Color.swift */,
-				23A728A4216CF267000A7350 /* Interpolation.swift */,
+				23A728A4216CF267000A7350 /* Interpolator.swift */,
 				23A72890216CF264000A7350 /* Real.swift */,
 				23A7289B216CF265000A7350 /* Rational.swift */,
 				23A72898216CF265000A7350 /* Int.swift */,
@@ -427,7 +427,7 @@
 				239A799B22D99A9800876D43 /* InputTextAction.swift in Sources */,
 				23D0D3F02CCF214F006631C4 /* Root.swift in Sources */,
 				234F2A522382798A00107A1D /* UndoAction.swift in Sources */,
-				23A728CF216CF26A000A7350 /* Interpolation.swift in Sources */,
+				23A728CF216CF26A000A7350 /* Interpolator.swift in Sources */,
 				23A728DC216CF26A000A7350 /* RootView.swift in Sources */,
 				2309F28A216F9FBD00A6ACF0 /* ChangeColorAction.swift in Sources */,
 				23DBF642256F3BE500343022 /* App.swift in Sources */,

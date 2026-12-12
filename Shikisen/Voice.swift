@@ -523,56 +523,29 @@ extension Formant {
     }
 }
 extension Formant: Interpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(sprol0: .linear(f0.sprol0, f1.sprol0, t: t),
-              sprol1: .linear(f0.sprol1, f1.sprol1, t: t),
-              sprol2: .linear(f0.sprol2, f1.sprol2, t: t),
-              sprol3: .linear(f0.sprol3, f1.sprol3, t: t))
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(sprol0: .lerp(f0.sprol0, f1.sprol0, t: t),
+              sprol1: .lerp(f0.sprol1, f1.sprol1, t: t),
+              sprol2: .lerp(f0.sprol2, f1.sprol2, t: t),
+              sprol3: .lerp(f0.sprol3, f1.sprol3, t: t))
     }
-    static func firstSpline(_ f1: Self, _ f2: Self,
-                            _ f3: Self, t: Double) -> Self {
-        .init(sprol0: .firstSpline(f1.sprol0, f2.sprol0, f3.sprol0, t: t),
-              sprol1: .firstSpline(f1.sprol1, f2.sprol1, f3.sprol1, t: t),
-              sprol2: .firstSpline(f1.sprol2, f2.sprol2, f3.sprol2, t: t),
-              sprol3: .firstSpline(f1.sprol3, f2.sprol3, f3.sprol3, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(sprol0: .firstSpline(f1.sprol0, f2.sprol0, f3.sprol0, s),
+              sprol1: .firstSpline(f1.sprol1, f2.sprol1, f3.sprol1, s),
+              sprol2: .firstSpline(f1.sprol2, f2.sprol2, f3.sprol2, s),
+              sprol3: .firstSpline(f1.sprol3, f2.sprol3, f3.sprol3, s))
     }
-    static func spline(_ f0: Self, _ f1: Self,
-                       _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(sprol0: .spline(f0.sprol0, f1.sprol0, f2.sprol0, f3.sprol0, t: t),
-              sprol1: .spline(f0.sprol1, f1.sprol1, f2.sprol1, f3.sprol1, t: t),
-              sprol2: .spline(f0.sprol2, f1.sprol2, f2.sprol2, f3.sprol2, t: t),
-              sprol3: .spline(f0.sprol3, f1.sprol3, f2.sprol3, f3.sprol3, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(sprol0: .spline(f0.sprol0, f1.sprol0, f2.sprol0, f3.sprol0, s),
+              sprol1: .spline(f0.sprol1, f1.sprol1, f2.sprol1, f3.sprol1, s),
+              sprol2: .spline(f0.sprol2, f1.sprol2, f2.sprol2, f3.sprol2, s),
+              sprol3: .spline(f0.sprol3, f1.sprol3, f2.sprol3, f3.sprol3, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, t: Double) -> Self {
-        .init(sprol0: .lastSpline(f0.sprol0, f1.sprol0, f2.sprol0, t: t),
-              sprol1: .lastSpline(f0.sprol1, f1.sprol1, f2.sprol1, t: t),
-              sprol2: .lastSpline(f0.sprol2, f1.sprol2, f2.sprol2, t: t),
-              sprol3: .lastSpline(f0.sprol3, f1.sprol3, f2.sprol3, t: t))
-    }
-}
-extension Formant: MonoInterpolatable {
-    static func firstMonospline(_ f1: Self, _ f2: Self,
-                                _ f3: Self, with ms: Monospline) -> Self {
-        .init(sprol0: .firstMonospline(f1.sprol0, f2.sprol0, f3.sprol0, with: ms),
-              sprol1: .firstMonospline(f1.sprol1, f2.sprol1, f3.sprol1, with: ms),
-              sprol2: .firstMonospline(f1.sprol2, f2.sprol2, f3.sprol2, with: ms),
-              sprol3: .firstMonospline(f1.sprol3, f2.sprol3, f3.sprol3, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self,
-                           with ms: Monospline) -> Self {
-        .init(sprol0: .monospline(f0.sprol0, f1.sprol0, f2.sprol0, f3.sprol0, with: ms),
-              sprol1: .monospline(f0.sprol1, f1.sprol1, f2.sprol1, f3.sprol1, with: ms),
-              sprol2: .monospline(f0.sprol2, f1.sprol2, f2.sprol2, f3.sprol2, with: ms),
-              sprol3: .monospline(f0.sprol3, f1.sprol3, f2.sprol3, f3.sprol3, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) ->Self {
-        .init(sprol0: .lastMonospline(f0.sprol0, f1.sprol0, f2.sprol0, with: ms),
-              sprol1: .lastMonospline(f0.sprol1, f1.sprol1, f2.sprol1, with: ms),
-              sprol2: .lastMonospline(f0.sprol2, f1.sprol2, f2.sprol2, with: ms),
-              sprol3: .lastMonospline(f0.sprol3, f1.sprol3, f2.sprol3, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(sprol0: .lastSpline(f0.sprol0, f1.sprol0, f2.sprol0, s),
+              sprol1: .lastSpline(f0.sprol1, f1.sprol1, f2.sprol1, s),
+              sprol2: .lastSpline(f0.sprol2, f1.sprol2, f2.sprol2, s),
+              sprol3: .lastSpline(f0.sprol3, f1.sprol3, f2.sprol3, s))
     }
 }
 
@@ -704,8 +677,8 @@ extension FormantFilter {
         self[i + 1].sdVolm = x
     }
     mutating func formMultiplyEsVolm(to x: Double, t: Double, at i: Int) {
-        self[i].edVolm = .linear(self[i].edVolm, x, t: t)
-        self[i + 1].sdVolm = .linear(self[i + 1].sdVolm, x, t: t)
+        self[i].edVolm = .lerp(self[i].edVolm, x, t: t)
+        self[i + 1].sdVolm = .lerp(self[i + 1].sdVolm, x, t: t)
     }
     mutating func formMultiplyAllVolm(_ x: Double) {
         self = multiplyAllVolm(x)
@@ -1141,7 +1114,7 @@ extension FormantFilter {
             n.fillEsNoise(0.25, at: 4)
             n[5].fillVolm(0.125)
             n[5].fillNoise(1)
-            return .linear(self, n, t: opacity)
+            return .lerp(self, n, t: opacity)
         case .ka, .kj, .kβ, .ke, .ko, .ga, .gj, .gβ, .ge, .go, .kjRes, .kβRes:
             var n = offVolm(from: 4)
             switch phoneme {
@@ -1163,7 +1136,7 @@ extension FormantFilter {
             n[4].fillVolm(0.0625)
             n[4].fillNoise(1)
             n[5].fillVolm(0)
-            return .linear(self, n, t: opacity)
+            return .lerp(self, n, t: opacity)
         case .sa, .sβ, .se, .so, .dza, .dzβ, .dze, .dzo, .ts, .tsRes, .sβRes:
             var n = toNoise(from: 2)
             if phoneme.isDakuon {
@@ -1188,7 +1161,7 @@ extension FormantFilter {
             if phoneme == .ts {
                 n = n.multiplyAllVolm(0.925)
             }
-            return .linear(self, n.multiplyAllVolm(0.85), t: opacity)
+            return .lerp(self, n.multiplyAllVolm(0.85), t: opacity)
         case .ɕ, .ɕSmall, .dʒ, .tɕ, .tɕSmall, .ɕRes, .tɕRes:
             var n = toNoise(from: 2)
             if phoneme.isDakuon {
@@ -1214,7 +1187,7 @@ extension FormantFilter {
             } else if phoneme == .ɕSmall {
                 n = n.multiplyAllVolm(0.8)
             }
-            return .linear(self, n, t: opacity)
+            return .lerp(self, n, t: opacity)
         case .ha, .he, .ho:
             var n = toNoise()
             n[0].sdNoise = 0
@@ -1227,7 +1200,7 @@ extension FormantFilter {
             n[2].fillVolm(0.1)
             n[3].fillNoise(1)
             n[3].fillVolm(0.1)
-            return .linear(self, n, t: opacity)
+            return .lerp(self, n, t: opacity)
         case .ç, .çRes:
             var n = toNoise()
             n[0].sdVolm *= 0.56
@@ -1247,7 +1220,7 @@ extension FormantFilter {
             n.fillEsVolm(0.4, at: 4)
             n[5].fillVolm(0.4)
             n[5].edVolm = 0
-            return .linear(self, n.multiplyAllVolm(0.5), t: opacity)
+            return .lerp(self, n.multiplyAllVolm(0.5), t: opacity)
         case .ɸ, .ɸRes:
             var n = toNoise()
             n[0].sdVolm *= 0.56
@@ -1267,7 +1240,7 @@ extension FormantFilter {
             n.fillEsVolm(0.6, at: 4)
             n[5].fillVolm(0.5)
             n[5].edVolm = 0
-            return .linear(self, n.multiplyAllVolm(0.5), t: opacity)
+            return .lerp(self, n.multiplyAllVolm(0.5), t: opacity)
         default:
             return self
         }
@@ -1385,28 +1358,17 @@ extension FormantFilter: RandomAccessCollection {
     }
 }
 extension FormantFilter: Interpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(formants: .linear(f0.formants, f1.formants, t: t))
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(formants: .lerp(f0.formants, f1.formants, t: t))
     }
-    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(formants: .firstSpline(f1.formants, f2.formants, f3.formants, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(formants: .firstSpline(f1.formants, f2.formants, f3.formants, s))
     }
-    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(formants: .spline(f0.formants, f1.formants, f2.formants, f3.formants, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(formants: .spline(f0.formants, f1.formants, f2.formants, f3.formants, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, t: Double) -> Self {
-        .init(formants: .lastSpline(f0.formants, f1.formants, f2.formants, t: t))
-    }
-}
-extension FormantFilter: MonoInterpolatable {
-    static func firstMonospline(_ f1: Self, _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(formants: .firstMonospline(f1.formants, f2.formants, f3.formants, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(formants: .monospline(f0.formants, f1.formants, f2.formants, f3.formants, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self, _ f2: Self, with ms: Monospline) ->Self {
-        .init(formants: .lastMonospline(f0.formants, f1.formants, f2.formants, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(formants: .lastSpline(f0.formants, f1.formants, f2.formants, s))
     }
 }
 
@@ -1513,7 +1475,7 @@ struct Mora: Hashable {
                 } else if youonFf == nil {
                     kffs.append(.init(preFf, durSec: 0.08, id: id))
                     centerI = kffs.count
-                    var ff1 = FormantFilter.linear(preFf, vowelFf, t: 0.75)
+                    var ff1 = FormantFilter.lerp(preFf, vowelFf, t: 0.75)
                     ff1[1].formMultiplyVolm(0.75)
                     let pitch = previousPitch != nil ? -(pitch - previousPitch!) / 8 : 0
                     kffs.append(.init(ff1, durSec: 0.06, pitch: pitch))
@@ -1618,7 +1580,7 @@ struct Mora: Hashable {
             case .n, .nj:
                 if let preFf = previousFormantFilter, let id = previousID {
                     var ff1 = preFf
-                    ff1[1] = .linear(ff1[1], nFf[1], t: 0.5)
+                    ff1[1] = .lerp(ff1[1], nFf[1], t: 0.5)
                     
                     kffs.append(.init(preFf, durSec: paddingSec * 0.75, id: id))
                     kffs.append(.init(ff1, durSec: paddingSec))
@@ -1631,9 +1593,9 @@ struct Mora: Hashable {
                     kffs.append(.init(vowelFf, durSec: 0))
                 } else {
                     var ff0 = nextFf
-                    ff0[0].pitch = .linear(nFf[0].pitch, nextFf[0].pitch, t: 0.5)
-                    ff0[1].fillVolm(.linear(nFf[1].volm, nextFf[1].volm, t: 0.25))
-                    ff0[1].pitch = .linear(nFf[1].pitch, nextFf[1].pitch, t: 0.75)
+                    ff0[0].pitch = .lerp(nFf[0].pitch, nextFf[0].pitch, t: 0.5)
+                    ff0[1].fillVolm(.lerp(nFf[1].volm, nextFf[1].volm, t: 0.25))
+                    ff0[1].pitch = .lerp(nFf[1].pitch, nextFf[1].pitch, t: 0.75)
                     
                     kffs.append(.init(ff0, durSec: paddingSec))
                     kffs.append(.init(vowelFf, durSec: 0))
@@ -1641,7 +1603,7 @@ struct Mora: Hashable {
             case .ɾ, .ɾj:
                 if let preFf = previousFormantFilter, let id = previousID {
                     var ff1 = preFf
-                    ff1[1] = .linear(ff1[1], nFf[1], t: 0.5)
+                    ff1[1] = .lerp(ff1[1], nFf[1], t: 0.5)
                     
                     kffs.append(.init(preFf, durSec: paddingSec * 0.75, id: id))
                     kffs.append(.init(ff1, durSec: paddingSec))
@@ -1651,16 +1613,16 @@ struct Mora: Hashable {
                 centerI = kffs.count
                 if let youonFf {
                     kffs.append(.init(youonFf, durSec: 0.025))
-                    kffs.append(.init(.linear(youonFf, vowelFf,
+                    kffs.append(.init(.lerp(youonFf, vowelFf,
                                               t: 0.025 / youonDurSec),
                                       durSec: 0.025, pitch: -pitch / 8))
-                    kffs.append(.init(.linear(youonFf, vowelFf,
+                    kffs.append(.init(.lerp(youonFf, vowelFf,
                                               t: 0.05 / youonDurSec),
                                       durSec: youonDurSec - 0.05))
                 } else {
                     var ff0 = nextFf
-                    ff0[1].fillVolm(.linear(nextFf[1].volm, nFf[1].volm, t: 0.75))
-                    ff0[1].pitch = .linear(nextFf[1].pitch, nFf[1].pitch, t: 0.75)
+                    ff0[1].fillVolm(.lerp(nextFf[1].volm, nFf[1].volm, t: 0.75))
+                    ff0[1].pitch = .lerp(nextFf[1].pitch, nFf[1].pitch, t: 0.75)
                     
                     kffs.append(.init(ff0, durSec: 0.025))
                     kffs.append(.init(ff0, durSec: 0.025, pitch: -pitch / 8))
@@ -1673,7 +1635,7 @@ struct Mora: Hashable {
                 let onsetFf = nFf.applyNoise(oph)
                 if let preFf = previousFormantFilter, let id = previousID {
                     var ff0 =  preFf
-                    ff0[1] = .linear(preFf[1], onsetFf[1], t: 0.35)
+                    ff0[1] = .lerp(preFf[1], onsetFf[1], t: 0.35)
                     
                     kffs.append(.init(preFf, durSec: paddingSec * 0.5, id: id))
                     kffs.append(.init(ff0, durSec: paddingSec, pitch: 0))
@@ -1684,7 +1646,7 @@ struct Mora: Hashable {
                 
                 kffs.append(.init(ff0, durSec: onsetDurSec, pitch: pitch))
                 kffs.append(.init(onsetFf, durSec: paddingSec * 2 / 3.0, pitch: pitch))
-                kffs.append(.init(.linear(onsetFf, nextFf, t: 2 / 3.0), durSec: paddingSec / 3, pitch: -pitch / 8))
+                kffs.append(.init(.lerp(onsetFf, nextFf, t: 2 / 3.0), durSec: paddingSec / 3, pitch: -pitch / 8))
                 centerI = kffs.count
                 if let youonFf {
                     kffs.append(.init(youonFf, durSec: youonDurSec))
@@ -1695,7 +1657,7 @@ struct Mora: Hashable {
                 let vowelFf = oph.isVowelReduction ? vowelFf.multiplyAllVolm(0.03125) : vowelFf
                 
                 if let preFf = previousFormantFilter, let id = previousID {
-                    let nnFf = FormantFilter.linear(preFf, nFf, t: 0.75)
+                    let nnFf = FormantFilter.lerp(preFf, nFf, t: 0.75)
                     kffs.append(.init(preFf, durSec: 0.03, id: id))
                     kffs.append(.init(nnFf.multiplyAllVolm(0), durSec: 0.04, pitch: pitch))
                 } else {
@@ -1704,13 +1666,13 @@ struct Mora: Hashable {
                 kffs.append(.init(nFf.multiplyAllVolm(0), durSec: paddingSec * 0.25, pitch: pitch))
                 
                 var ff0 = nFf.applyNoise(oph)
-                ff0[1].pitch = .linear(nFf[1].pitch, nextFf[1].pitch, t: 0.25)
+                ff0[1].pitch = .lerp(nFf[1].pitch, nextFf[1].pitch, t: 0.25)
                 let fScale = switch oph {
                 case .ka: 0.6
                 case .kj, .ke: 0.7
                 default: 1.25
                 }
-                ff0[1].fillVolm(fScale * .linear(nFf[1].volm, nextFf[1].volm, t: 0.75))
+                ff0[1].fillVolm(fScale * .lerp(nFf[1].volm, nextFf[1].volm, t: 0.75))
                 ff0[1].fillNoise(0.75)
                 ff0[1].sdPitch *= 1.25
                 ff0[1].dPitch *= 2
@@ -1718,7 +1680,7 @@ struct Mora: Hashable {
                 
                 kffs.append(.init(ff0, durSec: paddingSec * 0.25, pitch: pitch * 4 / 5))
                 
-                var ff1 = FormantFilter.linear(ff0, nextFf, t: 0.25)
+                var ff1 = FormantFilter.lerp(ff0, nextFf, t: 0.25)
                 ff1[3].edVolm = nextFf[3].edVolm
                 ff1[4] = nextFf[4]
                 ff1[5] = nextFf[5]
@@ -1730,7 +1692,7 @@ struct Mora: Hashable {
                     kffs.append(.init(youonFf, durSec: 0.00625, pitch: -pitch / 4))
                     
                     kffs.append(.init(youonFf, durSec: youonDurSec * 2 / 3))
-                    var ff1 = FormantFilter.linear(youonFf, vowelFf, t: 0.75)
+                    var ff1 = FormantFilter.lerp(youonFf, vowelFf, t: 0.75)
                     ff1[1].formMultiplyVolm(0.75)
                     let pitch = previousPitch != nil ? -(pitch - previousPitch!) / 8 : 0
                     kffs.append(.init(ff1, durSec: youonDurSec / 3, pitch: pitch))
@@ -1751,7 +1713,7 @@ struct Mora: Hashable {
                 case .gj, .ge: 0.7
                 default: 1.25
                 }
-                ff0[1].fillVolm(fScale * .linear(ff0[1].volm, nextFf[1].volm, t: 0.75))
+                ff0[1].fillVolm(fScale * .lerp(ff0[1].volm, nextFf[1].volm, t: 0.75))
                 ff0[1].fillNoise(0.75)
                 ff0[1].sdPitch *= 1.25
                 ff0[1].dPitch *= 2
@@ -1760,7 +1722,7 @@ struct Mora: Hashable {
                 kffs.append(.init(ff0, durSec: paddingSec * 0.35, pitch: pitch * 4 / 5))
                 
                 var ff1 = ff0.mid(nextFf)
-                ff1[1].pitch = .linear(ff0[1].pitch, nextFf[1].pitch, t: 0.25)
+                ff1[1].pitch = .lerp(ff0[1].pitch, nextFf[1].pitch, t: 0.25)
                 ff1[1].fillVolm(ff0[1].volm)
                 
                 kffs.append(.init(ff1, durSec: paddingSec * 0.4, pitch: pitch / 3))
@@ -1777,10 +1739,10 @@ struct Mora: Hashable {
                 if let preFf = previousFormantFilter, let id = previousID {
                     var ff00 = preFf.mid(onsetFf)
                     for i in ff00.count.range {
-                        ff00[i].fillVolm(.linear(preFf[i].volm, onsetFf[i].volm, t: 0.75))
+                        ff00[i].fillVolm(.lerp(preFf[i].volm, onsetFf[i].volm, t: 0.75))
                     }
-                    ff00[0].fillVolm(.linear(preFf[0].volm, onsetFf[0].volm, t: 0.25))
-                    ff00[1].fillVolm(.linear(preFf[1].volm, onsetFf[1].volm, t: 0.25))
+                    ff00[0].fillVolm(.lerp(preFf[0].volm, onsetFf[0].volm, t: 0.25))
+                    ff00[1].fillVolm(.lerp(preFf[1].volm, onsetFf[1].volm, t: 0.25))
                     
                     kffs.append(.init(preFf, durSec: 0.03, id: id))
                     kffs.append(.init(ff00, durSec: 0.02, id: id))
@@ -1794,12 +1756,12 @@ struct Mora: Hashable {
                 kffs.append(.init(onsetFf, durSec: 0.02, pitch: pitch))
                 
                 var ff0 = nextFf
-                ff0[0] = .linear(onsetFf[0], nextFf[0], t: 0.5)
-                ff0[1] = .linear(onsetFf[1], nextFf[1], t: 0.5)
-                ff0[1].fillVolm(.linear(onsetFf[1].volm, nextFf[1].volm, t: 0.75))
+                ff0[0] = .lerp(onsetFf[0], nextFf[0], t: 0.5)
+                ff0[1] = .lerp(onsetFf[1], nextFf[1], t: 0.5)
+                ff0[1].fillVolm(.lerp(onsetFf[1].volm, nextFf[1].volm, t: 0.75))
                 
                 kffs.append(.init(ff0, durSec: 0.015, pitch: pitch * 2 / 3))
-                kffs.append(.init(.linear(ff0, nextFf, t: 0.5), durSec: 0.015, pitch: -pitch / 8))
+                kffs.append(.init(.lerp(ff0, nextFf, t: 0.5), durSec: 0.015, pitch: -pitch / 8))
                 centerI = kffs.count
                 if let youonFf {
                     kffs.append(.init(youonFf, durSec: youonDurSec))
@@ -1816,17 +1778,17 @@ struct Mora: Hashable {
                 kffs.append(.init(onsetFf, durSec: 0.025, pitch: pitch))
                 if let youonFf {
                     centerI = kffs.count
-                    kffs.append(.init(.linear(onsetFf, youonFf, t: 0.5), durSec: 0.025, pitch: -pitch / 8))
+                    kffs.append(.init(.lerp(onsetFf, youonFf, t: 0.5), durSec: 0.025, pitch: -pitch / 8))
                     kffs.append(.init(youonFf, durSec: youonDurSec))
                 } else {
-                    var ff0 = FormantFilter.linear(onsetFf, nextFf, t: 0.75)
+                    var ff0 = FormantFilter.lerp(onsetFf, nextFf, t: 0.75)
                     ff0[3].edVolm = nextFf[3].edVolm
                     ff0[4] = nextFf[4]
                     ff0[5] = nextFf[5]
                     
                     kffs.append(.init(ff0, durSec: 0.02, pitch: pitch * 2 / 3))
                     centerI = kffs.count
-                    kffs.append(.init(.linear(ff0, nextFf, t: 0.5), durSec: 0.025, pitch: -pitch / 8))
+                    kffs.append(.init(.lerp(ff0, nextFf, t: 0.5), durSec: 0.025, pitch: -pitch / 8))
                 }
                 kffs.append(.init(vowelFf, durSec: 0))
             case .ta, .tj, .tβ, .te, .to, .tɕ, .tɕSmall, .ts, .tɕRes, .tsRes:
@@ -1840,7 +1802,7 @@ struct Mora: Hashable {
                 let onsetLastDurSec = 0.02
                 let onsetFf = nFf.applyNoise(oph)
                 if let preFf = previousFormantFilter, let id = previousID {
-                    let nnFf = FormantFilter.linear(preFf, nFf, t: 0.75)
+                    let nnFf = FormantFilter.lerp(preFf, nFf, t: 0.75)
                     kffs.append(.init(preFf, durSec: paddingSec, id: id))
                     kffs.append(.init(nnFf.multiplyAllVolm(0), durSec: offSec, pitch: pitch))
                 } else {
@@ -1854,10 +1816,10 @@ struct Mora: Hashable {
                     kffs.append(.init(vowelFf, durSec: 0))
                 } else {
                     var ff0 = nextFf
-                    ff0[0].pitch = .linear(nFf[0].pitch, nextFf[0].pitch, t: 0.75)
+                    ff0[0].pitch = .lerp(nFf[0].pitch, nextFf[0].pitch, t: 0.75)
                     ff0[1].fillVolm(nextFf[1].volm)
-                    ff0[1].pitch = .linear(nFf[1].pitch, nextFf[1].pitch, t: 0.75)
-                    ff0.formMultiplyEsVolm(.linear(nFf[0].volm, nextFf[0].volm, t: 0.25), at: 0)
+                    ff0[1].pitch = .lerp(nFf[1].pitch, nextFf[1].pitch, t: 0.75)
+                    ff0.formMultiplyEsVolm(.lerp(nFf[0].volm, nextFf[0].volm, t: 0.25), at: 0)
                     
                     kffs.append(.init(ff0, durSec: paddingSec * 2))
                     kffs.append(.init(vowelFf, durSec: 0))
@@ -1865,7 +1827,7 @@ struct Mora: Hashable {
             case .da, .dj, .dβ, .de, .do:
                 if let preFf = previousFormantFilter, let id = previousID {
                     var ff1 = preFf
-                    ff1[1] = .linear(ff1[1], nFf[1], t: 0.5)
+                    ff1[1] = .lerp(ff1[1], nFf[1], t: 0.5)
                     
                     kffs.append(.init(preFf, durSec: paddingSec * 0.75, id: id))
                     kffs.append(.init(ff1, durSec: paddingSec))
@@ -1878,10 +1840,10 @@ struct Mora: Hashable {
                     kffs.append(.init(vowelFf, durSec: 0))
                 } else {
                     var ff0 = nextFf
-                    ff0[0].pitch = .linear(nFf[0].pitch, nextFf[0].pitch, t: 0.75)
+                    ff0[0].pitch = .lerp(nFf[0].pitch, nextFf[0].pitch, t: 0.75)
                     ff0[1].fillVolm(nextFf[1].volm)
-                    ff0[1].pitch = .linear(nFf[1].pitch, nextFf[1].pitch, t: 0.75)
-                    ff0.formMultiplyEsVolm(.linear(nFf[0].volm, nextFf[0].volm, t: 0.25), at: 0)
+                    ff0[1].pitch = .lerp(nFf[1].pitch, nextFf[1].pitch, t: 0.75)
+                    ff0.formMultiplyEsVolm(.lerp(nFf[0].volm, nextFf[0].volm, t: 0.25), at: 0)
                     
                     kffs.append(.init(ff0, durSec: paddingSec * 2))
                     kffs.append(.init(vowelFf, durSec: 0))
@@ -1892,7 +1854,7 @@ struct Mora: Hashable {
                 }
                 kffs.append(.init(nFf, durSec: onsetDurSec, pitch: pitch))
                 kffs.append(.init(nFf, durSec: paddingSec * 0.75, pitch: pitch))
-                kffs.append(.init(.linear(nFf, nextFf, t: 0.75), durSec: paddingSec * 0.25, pitch: -pitch / 8))
+                kffs.append(.init(.lerp(nFf, nextFf, t: 0.75), durSec: paddingSec * 0.25, pitch: -pitch / 8))
                 centerI = kffs.count
                 if let youonFf {
                     kffs.append(.init(youonFf, durSec: youonDurSec))
@@ -1907,8 +1869,8 @@ struct Mora: Hashable {
                 }
                 kffs.append(.init(nFf, durSec: onsetDurSec, pitch: pitch))
                 kffs.append(.init(nFf, durSec: paddingSec * 2 / 3, pitch: pitch))
-                kffs.append(.init(.linear(nFf, nextFf, t: 2 / 3.0), durSec: paddingSec / 6, pitch: pitch / 2))
-                kffs.append(.init(.linear(nFf, nextFf, t: 5 / 6.0), durSec: paddingSec / 6, pitch: -pitch / 2))
+                kffs.append(.init(.lerp(nFf, nextFf, t: 2 / 3.0), durSec: paddingSec / 6, pitch: pitch / 2))
+                kffs.append(.init(.lerp(nFf, nextFf, t: 5 / 6.0), durSec: paddingSec / 6, pitch: -pitch / 2))
                 centerI = kffs.count
                 if let youonFf {
                     kffs.append(.init(youonFf, durSec: youonDurSec))

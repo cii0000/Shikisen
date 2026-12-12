@@ -180,7 +180,7 @@ extension Arc {
         var oldP = startPosition, flag = false
         for i in 0 ..< count {
             let t = Double(i) / Double(count - 1)
-            let a = Double.linear(startAngle, endAngle, t: t)
+            let a = Double.lerp(startAngle, endAngle, t: t)
             let p = centerPosition.movedWith(distance: radius, angle: a)
             handler(Edge(oldP, p), &flag)
             if flag {

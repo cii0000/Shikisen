@@ -349,40 +349,22 @@ extension Stereo: Protobuf {
         }
     }
 }
-extension Stereo: MonoInterpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(volm: .linear(f0.volm, f1.volm, t: t),
-              pan: .linear(f0.pan, f1.pan, t: t))
+extension Stereo: Interpolatable {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(volm: .lerp(f0.volm, f1.volm, t: t),
+              pan: .lerp(f0.pan, f1.pan, t: t))
     }
-    static func firstSpline(_ f1: Self,
-                            _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(volm: .firstSpline(f1.volm, f2.volm, f3.volm, t: t),
-              pan: .firstSpline(f1.pan, f2.pan, f3.pan, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(volm: .firstSpline(f1.volm, f2.volm, f3.volm, s),
+              pan: .firstSpline(f1.pan, f2.pan, f3.pan, s))
     }
-    static func spline(_ f0: Self, _ f1: Self,
-                       _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(volm: .spline(f0.volm, f1.volm, f2.volm, f3.volm, t: t),
-              pan: .spline(f0.pan, f1.pan, f2.pan, f3.pan, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(volm: .spline(f0.volm, f1.volm, f2.volm, f3.volm, s),
+              pan: .spline(f0.pan, f1.pan, f2.pan, f3.pan, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, t: Double) -> Self {
-        .init(volm: .lastSpline(f0.volm, f1.volm, f2.volm, t: t),
-              pan: .lastSpline(f0.pan, f1.pan, f2.pan, t: t))
-    }
-    static func firstMonospline(_ f1: Self,
-                            _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(volm: .firstMonospline(f1.volm, f2.volm, f3.volm, with: ms),
-              pan: .firstMonospline(f1.pan, f2.pan, f3.pan, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                       _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(volm: .monospline(f0.volm, f1.volm, f2.volm, f3.volm, with: ms),
-              pan: .monospline(f0.pan, f1.pan, f2.pan, f3.pan, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, with ms: Monospline) -> Self {
-        .init(volm: .lastMonospline(f0.volm, f1.volm, f2.volm, with: ms),
-              pan: .lastMonospline(f0.pan, f1.pan, f2.pan, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(volm: .lastSpline(f0.volm, f1.volm, f2.volm, s),
+              pan: .lastSpline(f0.pan, f1.pan, f2.pan, s))
     }
 }
 
@@ -431,40 +413,22 @@ extension Overtone {
         }
     }
 }
-extension Overtone: MonoInterpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(evenAmp: .linear(f0.evenAmp, f1.evenAmp, t: t),
-              oddVolm: .linear(f0.oddVolm, f1.oddVolm, t: t))
+extension Overtone: Interpolatable {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(evenAmp: .lerp(f0.evenAmp, f1.evenAmp, t: t),
+              oddVolm: .lerp(f0.oddVolm, f1.oddVolm, t: t))
     }
-    static func firstSpline(_ f1: Self,
-                            _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(evenAmp: .firstSpline(f1.evenAmp, f2.evenAmp, f3.evenAmp, t: t),
-              oddVolm: .firstSpline(f1.oddVolm, f2.oddVolm, f3.oddVolm, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(evenAmp: .firstSpline(f1.evenAmp, f2.evenAmp, f3.evenAmp, s),
+              oddVolm: .firstSpline(f1.oddVolm, f2.oddVolm, f3.oddVolm, s))
     }
-    static func spline(_ f0: Self, _ f1: Self,
-                       _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(evenAmp: .spline(f0.evenAmp, f1.evenAmp, f2.evenAmp, f3.evenAmp, t: t),
-              oddVolm: .spline(f0.oddVolm, f1.oddVolm, f2.oddVolm, f3.oddVolm, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(evenAmp: .spline(f0.evenAmp, f1.evenAmp, f2.evenAmp, f3.evenAmp, s),
+              oddVolm: .spline(f0.oddVolm, f1.oddVolm, f2.oddVolm, f3.oddVolm, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, t: Double) -> Self {
-        .init(evenAmp: .lastSpline(f0.evenAmp, f1.evenAmp, f2.evenAmp, t: t),
-              oddVolm: .lastSpline(f0.oddVolm, f1.oddVolm, f2.oddVolm, t: t))
-    }
-    static func firstMonospline(_ f1: Self,
-                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(evenAmp: .firstMonospline(f1.evenAmp, f2.evenAmp, f3.evenAmp, with: ms),
-              oddVolm: .firstMonospline(f1.oddVolm, f2.oddVolm, f3.oddVolm, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(evenAmp: .monospline(f0.evenAmp, f1.evenAmp, f2.evenAmp, f3.evenAmp, with: ms),
-              oddVolm: .monospline(f0.oddVolm, f1.oddVolm, f2.oddVolm, f3.oddVolm, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) -> Self {
-        .init(evenAmp: .lastMonospline(f0.evenAmp, f1.evenAmp, f2.evenAmp, with: ms),
-              oddVolm: .lastMonospline(f0.oddVolm, f1.oddVolm, f2.oddVolm, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(evenAmp: .lastSpline(f0.evenAmp, f1.evenAmp, f2.evenAmp, s),
+              oddVolm: .lastSpline(f0.oddVolm, f1.oddVolm, f2.oddVolm, s))
     }
 }
 
@@ -595,7 +559,7 @@ extension Spectlope {
             (prePitch, nextPitch) : (nextPitch, prePitch)
             if pitch >= nPrePitch && pitch < nNextPitch {
                 let t = (pitch - nPrePitch) / (nNextPitch - nPrePitch)
-                let nSprol = Sprol.linear(preSprol, nextSprol, t: t)
+                let nSprol = Sprol.lerp(preSprol, nextSprol, t: t)
                 if let nMaxSprol = maxSprol {
                     maxSprol?.volm = max(nMaxSprol.volm, nSprol.volm)
                     maxSprol?.noise = max(nMaxSprol.noise, nSprol.noise)
@@ -622,7 +586,7 @@ extension Spectlope {
             (prePitch, nextPitch) : (nextPitch, prePitch)
             if pitch >= nPrePitch && pitch < nNextPitch {
                 let t = (pitch - nPrePitch) / (nNextPitch - nPrePitch)
-                let nVolm = Double.linear(preVolm, nextVolm, t: t)
+                let nVolm = Double.lerp(preVolm, nextVolm, t: t)
                 maxVolm = if let nMaxVolm = maxVolm {
                     max(nMaxVolm, nVolm)
                 } else {
@@ -651,7 +615,7 @@ extension Spectlope {
             (prePitch, nextPitch) : (nextPitch, prePitch)
             if pitch >= nPrePitch && pitch < nNextPitch {
                 let t = (pitch - nPrePitch) / (nNextPitch - nPrePitch)
-                let nNoise = Double.linear(preNoise, nextNoise, t: t)
+                let nNoise = Double.lerp(preNoise, nextNoise, t: t)
                 maxNoise = if let nMaxNoise = maxNoise {
                     max(nMaxNoise, nNoise)
                 } else {
@@ -749,50 +713,29 @@ extension Spectlope {
         sprols.count / 4
     }
 }
-extension Sprol: MonoInterpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(pitch: .linear(f0.pitch, f1.pitch, t: t),
-              volm: .linear(f0.volm, f1.volm, t: t),
-              noise: .linear(f0.noise, f1.noise, t: t))
+extension Sprol: Interpolatable {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(pitch: .lerp(f0.pitch, f1.pitch, t: t),
+              volm: .lerp(f0.volm, f1.volm, t: t),
+              noise: .lerp(f0.noise, f1.noise, t: t))
     }
-    static func firstSpline(_ f1: Self,
-                            _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(pitch: .firstSpline(f1.pitch, f2.pitch, f3.pitch, t: t),
-              volm: .firstSpline(f1.volm, f2.volm, f3.volm, t: t),
-              noise: .firstSpline(f1.noise, f2.noise, f3.noise, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(pitch: .firstSpline(f1.pitch, f2.pitch, f3.pitch, s),
+              volm: .firstSpline(f1.volm, f2.volm, f3.volm, s),
+              noise: .firstSpline(f1.noise, f2.noise, f3.noise, s))
     }
-    static func spline(_ f0: Self, _ f1: Self,
-                       _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(pitch: .spline(f0.pitch, f1.pitch, f2.pitch, f3.pitch, t: t),
-              volm: .spline(f0.volm, f1.volm, f2.volm, f3.volm, t: t),
-              noise: .spline(f0.noise, f1.noise, f2.noise, f3.noise, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(pitch: .spline(f0.pitch, f1.pitch, f2.pitch, f3.pitch, s),
+              volm: .spline(f0.volm, f1.volm, f2.volm, f3.volm, s),
+              noise: .spline(f0.noise, f1.noise, f2.noise, f3.noise, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, t: Double) -> Self {
-        .init(pitch: .lastSpline(f0.pitch, f1.pitch, f2.pitch, t: t),
-              volm: .lastSpline(f0.volm, f1.volm, f2.volm, t: t),
-              noise: .lastSpline(f0.noise, f1.noise, f2.noise, t: t))
-    }
-    static func firstMonospline(_ f1: Self,
-                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(pitch: .firstMonospline(f1.pitch, f2.pitch, f3.pitch, with: ms),
-              volm: .firstMonospline(f1.volm, f2.volm, f3.volm, with: ms),
-              noise: .firstMonospline(f1.noise, f2.noise, f3.noise, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(pitch: .monospline(f0.pitch, f1.pitch, f2.pitch, f3.pitch, with: ms),
-              volm: .monospline(f0.volm, f1.volm, f2.volm, f3.volm, with: ms),
-              noise: .monospline(f0.noise, f1.noise, f2.noise, f3.noise, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) -> Self {
-        .init(pitch: .lastMonospline(f0.pitch, f1.pitch, f2.pitch, with: ms),
-              volm: .lastMonospline(f0.volm, f1.volm, f2.volm, with: ms),
-              noise: .lastMonospline(f0.noise, f1.noise, f2.noise, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(pitch: .lastSpline(f0.pitch, f1.pitch, f2.pitch, s),
+              volm: .lastSpline(f0.volm, f1.volm, f2.volm, s),
+              noise: .lastSpline(f0.noise, f1.noise, f2.noise, s))
     }
 }
-extension Spectlope: MonoInterpolatable {
+extension Spectlope: Interpolatable {
     func with(count: Int) -> Self {
         let sprols = sprols
         guard sprols.count != count else { return self }
@@ -806,7 +749,7 @@ extension Spectlope: MonoInterpolatable {
         guard sprols.count > 2 else {
             return .init(sprols: count.range.map { i in
                 let t = Double(i) / Double(count - 1)
-                return .linear(sprols[0], sprols[1], t: t)
+                return .lerp(sprols[0], sprols[1], t: t)
             })
         }
         
@@ -819,7 +762,7 @@ extension Spectlope: MonoInterpolatable {
         
         for _ in 0 ..< (count - sprols.count) {
             let ld = ds[.last]
-            nSprols.insert(.linear(nSprols[ld.1], nSprols[ld.1 + 1], t: 0.5), at: ld.1)
+            nSprols.insert(.lerp(nSprols[ld.1], nSprols[ld.1 + 1], t: 0.5), at: ld.1)
             ds.removeLast()
             var nd = ld
             nd.0 /= 2
@@ -845,63 +788,36 @@ extension Spectlope: MonoInterpolatable {
         return .init(sprols: nSprols.sorted(by: { $0.pitch < $1.pitch }))
     }
     
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         let count = max(f0.sprols.count, f1.sprols.count)
         let l0 = f0.with(count: count)
         let l1 = f1.with(count: count)
-        return .init(sprols: .linear(l0.sprols, l1.sprols, t: t))
+        return .init(sprols: .lerp(l0.sprols, l1.sprols, t: t))
     }
-    static func firstSpline(_ f1: Self,
-                            _ f2: Self, _ f3: Self, t: Double) -> Self {
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         let count = max(f1.sprols.count, f2.sprols.count, f3.sprols.count)
         let l1 = f1.with(count: count)
         let l2 = f2.with(count: count)
         let l3 = f3.with(count: count)
-        return .init(sprols: .firstSpline(l1.sprols, l2.sprols, l3.sprols, t: t))
+        return .init(sprols: .firstSpline(l1.sprols, l2.sprols, l3.sprols, s))
     }
-    static func spline(_ f0: Self, _ f1: Self,
-                       _ f2: Self, _ f3: Self, t: Double) -> Self {
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         let count = max(f0.sprols.count, f1.sprols.count, f2.sprols.count, f3.sprols.count)
         let l0 = f0.with(count: count)
         let l1 = f1.with(count: count)
         let l2 = f2.with(count: count)
         let l3 = f3.with(count: count)
-        return .init(sprols: .spline(l0.sprols, l1.sprols, l2.sprols, l3.sprols, t: t))
+        return .init(sprols: .spline(l0.sprols, l1.sprols, l2.sprols, l3.sprols, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, t: Double) -> Self {
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
         let count = max(f0.sprols.count, f1.sprols.count, f2.sprols.count)
         let l0 = f0.with(count: count)
         let l1 = f1.with(count: count)
         let l2 = f2.with(count: count)
-        return .init(sprols: .lastSpline(l0.sprols, l1.sprols, l2.sprols, t: t))
+        return .init(sprols: .lastSpline(l0.sprols, l1.sprols, l2.sprols, s))
     }
-    static func firstMonospline(_ f1: Self,
-                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        let count = max(f1.sprols.count, f2.sprols.count, f3.sprols.count)
-        let l1 = f1.with(count: count)
-        let l2 = f2.with(count: count)
-        let l3 = f3.with(count: count)
-        return .init(sprols: .firstMonospline(l1.sprols, l2.sprols, l3.sprols, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        let count = max(f0.sprols.count, f1.sprols.count, f2.sprols.count, f3.sprols.count)
-        let l0 = f0.with(count: count)
-        let l1 = f1.with(count: count)
-        let l2 = f2.with(count: count)
-        let l3 = f3.with(count: count)
-        return .init(sprols: .monospline(l0.sprols, l1.sprols, l2.sprols, l3.sprols, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) -> Self {
-        let count = max(f0.sprols.count, f1.sprols.count, f2.sprols.count)
-        let l0 = f0.with(count: count)
-        let l1 = f1.with(count: count)
-        let l2 = f2.with(count: count)
-        return .init(sprols: .lastMonospline(l0.sprols, l1.sprols, l2.sprols, with: ms))
-    }
-    
+}
+extension Spectlope {
     static func / (lhs: Self, rhs: Self) -> Self {
         .init(sprols: Swift.min(lhs.count, rhs.count).range.map { lhs.sprols[$0] / rhs.sprols[$0] })
     }
@@ -977,40 +893,22 @@ extension Tone {
         spectlope == Self.defaultOne.spectlope && overtone == Self.defaultOne.overtone
     }
 }
-extension Tone: MonoInterpolatable {
-    static func linear(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        .init(overtone: .linear(f0.overtone, f1.overtone, t: t),
-              spectlope: .linear(f0.spectlope, f1.spectlope, t: t))
+extension Tone: Interpolatable {
+    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
+        .init(overtone: .lerp(f0.overtone, f1.overtone, t: t),
+              spectlope: .lerp(f0.spectlope, f1.spectlope, t: t))
     }
-    static func firstSpline(_ f1: Self,
-                            _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(overtone: .firstSpline(f1.overtone, f2.overtone, f3.overtone, t: t),
-              spectlope: .firstSpline(f1.spectlope, f2.spectlope, f3.spectlope, t: t))
+    static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(overtone: .firstSpline(f1.overtone, f2.overtone, f3.overtone, s),
+              spectlope: .firstSpline(f1.spectlope, f2.spectlope, f3.spectlope, s))
     }
-    static func spline(_ f0: Self, _ f1: Self,
-                       _ f2: Self, _ f3: Self, t: Double) -> Self {
-        .init(overtone: .spline(f0.overtone, f1.overtone, f2.overtone, f3.overtone, t: t),
-              spectlope: .spline(f0.spectlope, f1.spectlope, f2.spectlope, f3.spectlope, t: t))
+    static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
+        .init(overtone: .spline(f0.overtone, f1.overtone, f2.overtone, f3.overtone, s),
+              spectlope: .spline(f0.spectlope, f1.spectlope, f2.spectlope, f3.spectlope, s))
     }
-    static func lastSpline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, t: Double) -> Self {
-        .init(overtone: .lastSpline(f0.overtone, f1.overtone, f2.overtone, t: t),
-              spectlope: .lastSpline(f0.spectlope, f1.spectlope, f2.spectlope, t: t))
-    }
-    static func firstMonospline(_ f1: Self,
-                                _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(overtone: .firstMonospline(f1.overtone, f2.overtone, f3.overtone, with: ms),
-              spectlope: .firstMonospline(f1.spectlope, f2.spectlope, f3.spectlope, with: ms))
-    }
-    static func monospline(_ f0: Self, _ f1: Self,
-                           _ f2: Self, _ f3: Self, with ms: Monospline) -> Self {
-        .init(overtone: .monospline(f0.overtone, f1.overtone, f2.overtone, f3.overtone, with: ms),
-              spectlope: .monospline(f0.spectlope, f1.spectlope, f2.spectlope, f3.spectlope, with: ms))
-    }
-    static func lastMonospline(_ f0: Self, _ f1: Self,
-                               _ f2: Self, with ms: Monospline) -> Self {
-        .init(overtone: .lastMonospline(f0.overtone, f1.overtone, f2.overtone, with: ms),
-              spectlope: .lastMonospline(f0.spectlope, f1.spectlope, f2.spectlope, with: ms))
+    static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(overtone: .lastSpline(f0.overtone, f1.overtone, f2.overtone, s),
+              spectlope: .lastSpline(f0.spectlope, f1.spectlope, f2.spectlope, s))
     }
 }
 
