@@ -150,6 +150,53 @@ extension Double: Interpolatable {
         }
     }
     
+    static func firstCatmullRomSpline(_ f1: Self, _ f2: Self, _ f3: Self,
+                                      t1: Double, t2: Double, t3: Double,
+                                      t: Double, isZeroSlope: Bool) -> Self {
+        let m1 = isZeroSlope ? 0 : (f2 - (2 * f1 - f2)) / (t2 - (2 * t1 - t2)) * (t2 - t1)
+        let m2 = (f3 - f1) / (t3 - t1) * (t2 - t1)
+        return hermite(f1, f2, m1: m1, m2: m2, t: t)
+    }
+    static func catmullRomSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
+                                 t0: Double, t1: Double, t2: Double, t3: Double,
+                                 t: Double) -> Self {
+        let m1 = (f2 - f0) / (t2 - t0) * (t2 - t1)
+        let m2 = (f3 - f1) / (t3 - t1) * (t2 - t1)
+        return hermite(f1, f2, m1: m1, m2: m2, t: t)
+    }
+    static func lastCatmullRomSpline(_ f0: Self, _ f1: Self, _ f2: Self,
+                                     t0: Double, t1: Double, t2: Double,
+                                     t: Double, isZeroSlope: Bool) -> Self {
+        let m1 = (f2 - f0) / (t2 - t0) * (t2 - t1)
+        let m2 = isZeroSlope ? 0 : ((2 * f2 - f1) - f1) / ((2 * t2 - t1) - t1) * (t2 - t1)
+        return hermite(f1, f2, m1: m1, m2: m2, t: t)
+    }
+    static func hermite(_ f1: Self, _ f2: Self, m1: Self, m2: Self, t: Self) -> Self {
+        let t2 = t * t, t3 = t2 * t
+        let h00 = 2 * t3 - 3 * t2 + 1
+        let h10 = t3 - 2 * t2 + t
+        let h01 = -2 * t3 + 3 * t2
+        let h11 = t3 - t2
+        return h00 * f1 + h10 * m1 + h01 * f2 + h11 * m2
+    }
+    static func hermiteLerpT(isZeroM0: Bool, isZeroM1: Bool, t: Self) -> Self {
+        isZeroM0 ?
+        (isZeroM1 ? (3 - 2 * t) * t * t : (2 - t) * t * t) :
+        (isZeroM1 ? t + t * t * (1 - t) : t)
+    }
+    static func hermite00T(t: Self) -> Self {
+        (3 - 2 * t) * t * t
+    }
+    static func hermite10T(t: Self) -> Self {
+        t + t * t * (1 - t)
+    }
+    static func hermite01T(t: Self) -> Self {
+        (2 - t) * t * t
+    }
+    static func hermite11T(t: Self) -> Self {
+        t
+    }
+    
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         s.firstInterpolatedValue(f1, f2, f3)
     }
