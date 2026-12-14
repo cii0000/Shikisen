@@ -157,56 +157,23 @@ extension Point: Lerpable {
     }
 }
 extension Point: Interpolatable {
-    static func catmullRomSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
-                                 alpha: Double = 0.5, t: Double) -> Self {
-        if alpha == 0 {
-            let a = -f0 + 3 * f1 - 3 * f2 + f3
-            let b = 2 * f0 - 5 * f1 + 4 * f2 - f3
-            let c = -f0 + f2
-            let d = 2 * f1
-            return (a * (t * t * t) + b * (t * t) + c * t + d) * 0.5
-        } else {
-            let t0 = 0.0
-            let t1 = t0 + f0.distance(f1) ** alpha
-            let t2 = t1 + f1.distance(f2) ** alpha
-            let t3 = t2 + f2.distance(f3) ** alpha
-            let u = t1 + t * (t2 - t1)
-            let a1 = Self.lerp(f0, f1, t: t0 == t1 ? 0 : (u - t0) / (t1 - t0))
-            let a2 = Self.lerp(f1, f2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
-            let a3 = Self.lerp(f2, f3, t: t2 == t3 ? 0 : (u - t2) / (t3 - t2))
-            let b1 = Self.lerp(a1, a2, t: t0 == t2 ? 0 : (u - t0) / (t2 - t0))
-            let b2 = Self.lerp(a2, a3, t: t1 == t3 ? 0 : (u - t1) / (t3 - t1))
-            return .lerp(b1, b2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
-        }
-    }
-    
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
-        if s.isMonotone {
-            .init(.firstSpline(f1.x, f2.x, f3.x, s),
-                  .firstSpline(f1.y, f2.y, f3.y, s))
-        } else {
-            spline(2 * f1 - f2, f1, f2, f3, s)
-        }
+        s.firstInterpolate(f1, f2, f3)
     }
     static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
-        if s.isMonotone {
-            .init(.spline(f0.x, f1.x, f2.x, f3.x, s),
-                  .spline(f0.y, f1.y, f2.y, f3.y, s))
-        } else {
-            catmullRomSpline(f0, f1, f2, f3, t: s.t)
-//             Point3.catmullRomSpline(Point3(f0.x, f0.y, s.t0 * 512),
-//                                     Point3(f1.x, f1.y, s.t1 * 512),
-//                                     Point3(f2.x, f2.y, s.t2 * 512),
-//                                     Point3(f3.x, f3.y, s.t3 * 512), t: s.t).with2
-        }
+        s.interpolate(f0, f1, f2, f3)
     }
     static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
-        if s.isMonotone {
-            .init(.lastSpline(f0.x, f1.x, f2.x, s),
-                  .lastSpline(f0.y, f1.y, f2.y, s))
-        } else {
-            spline(f0, f1, f2, 2 * f2 - f1, s)
-        }
+        s.lastInterpolate(f0, f1, f2)
+    }
+    
+    static func hermite(_ f1: Self, _ f2: Self, m1: Self, m2: Self, t: Double) -> Self {
+        let t2 = t * t, t3 = t2 * t
+        let h00 = 2 * t3 - 3 * t2 + 1
+        let h10 = t3 - 2 * t2 + t
+        let h01 = -2 * t3 + 3 * t2
+        let h11 = t3 - t2
+        return h00 * f1 + h10 * m1 + h01 * f2 + h11 * m2
     }
 }
 extension Point {
@@ -441,56 +408,6 @@ extension Sequence where Element == Point {
             }
         }
         return minI
-    }
-}
-
-extension Point3: DistanceCalculable {
-    func length() -> Double {
-        .sqrt((self * self).sum())
-    }
-    func lengthSquared() -> Double {
-        (self * self).sum()
-    }
-    func distance(_ other: Self) -> Double {
-        (other - self).length()
-    }
-    func distanceSquared(_ other: Self) -> Double {
-        (other - self).lengthSquared()
-    }
-}
-extension Point3: Lerpable {
-    func mid(_ other: Self) -> Self {
-        (self + other) / 2
-    }
-    static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        f0 * (1 - t) + f1 * t
-    }
-}
-extension Point3 {
-    var with2: Point {
-        .init(x, y)
-    }
-    static func catmullRomSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self,
-                                 alpha: Double = 0.5, t: Double) -> Self {
-        if alpha == 0 {
-            let a = -f0 + 3 * f1 - 3 * f2 + f3
-            let b = 2 * f0 - 5 * f1 + 4 * f2 - f3
-            let c = -f0 + f2
-            let d = 2 * f1
-            return (a * (t * t * t) + b * (t * t) + c * t + d) * 0.5
-        } else {
-            let t0 = 0.0
-            let t1 = t0 + f0.distance(f1) ** alpha
-            let t2 = t1 + f1.distance(f2) ** alpha
-            let t3 = t2 + f2.distance(f3) ** alpha
-            let u = t1 + t * (t2 - t1)
-            let a1 = Self.lerp(f0, f1, t: t0 == t1 ? 0 : (u - t0) / (t1 - t0))
-            let a2 = Self.lerp(f1, f2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
-            let a3 = Self.lerp(f2, f3, t: t2 == t3 ? 0 : (u - t2) / (t3 - t2))
-            let b1 = Self.lerp(a1, a2, t: t0 == t2 ? 0 : (u - t0) / (t2 - t0))
-            let b2 = Self.lerp(a2, a3, t: t1 == t3 ? 0 : (u - t1) / (t3 - t1))
-            return .lerp(b1, b2, t: t1 == t2 ? 0 : (u - t1) / (t2 - t1))
-        }
     }
 }
 

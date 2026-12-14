@@ -265,7 +265,7 @@ struct Pitbend: Hashable {
             if pits.last!.beat < beatRange.length {
                 pitKeys.append(.init(pitKeys.last!.value, t: durSec, .normal))
             }
-            return .init(keys: pitKeys, maxT: durSec, isMonotone: true)
+            return .init(keys: pitKeys, maxT: durSec)
         }
         func lerper<T: Lerpable>(_ vs: [T]) -> Lerper<T> {
             .init(keys: zip(vs, secs).map { .init($0.0, t: $0.1) }, maxT: durSec)

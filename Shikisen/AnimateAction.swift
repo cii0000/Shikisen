@@ -1664,8 +1664,7 @@ extension SheetView {
                 line = nLine
             }
             
-            let interpolation = Interpolator(keys: keys, maxT: Double(dur), isLoop: isLoop,
-                                             isMonotone: true)
+            let interpolation = Interpolator(keys: keys, maxT: Double(dur), isLoop: isLoop)
             for (ki, time) in kiAndTimes {
                 let kt = kts[ki]
                 if var nLine = interpolation.value(atT: Double(time)) {
