@@ -81,7 +81,7 @@ struct HUDItem {
     }
     static func node(string: String, fontSize: Double,
                      rightPaddingRatio: Double) -> (node: Node, bounds: Rect) {
-        let lineWidth = 1.0, cornerRadius = 8.0
+        let lineWidth = 1.0, cornerRadius = Sheet.cornerRadius
         let padding = fontSize / 2 + 1.0, imagePadding = 3.0
         
         func textNode(with string: String, color: Color = .content) -> (size: Size, node: Node)? {
@@ -1258,7 +1258,7 @@ final class RootView: View, @unchecked Sendable {
             let textNode = text.node
             let runningNode = Node(children: [textNode], isHidden: true,
                                   path: Path(textNode.bounds?.inset(by: -10) ?? Rect(),
-                                             cornerRadius: 8),
+                                             cornerRadius: Sheet.cornerRadius),
                                   lineWidth: 1, lineType: .color(.border),
                                   fillType: .color(.background))
             return ($0, runningNode)
@@ -1954,8 +1954,8 @@ final class RootView: View, @unchecked Sendable {
     }
     func show(_ string: String, rects: [Rect], _ orientation: Orientation,
               fontSize: Double = Font.smallSize,
-              margin: Double = 3, padding: Double = 5,
-              textPadding: Double = 3, cornerRadius: Double = 4) {
+              margin: Double = 3, padding: Double = 6,
+              textPadding: Double = 3, cornerRadius: Double = Sheet.cornerRadius) {
         closeLookingUpNode()
         guard !rects.isEmpty else {
             lookingUpString = ""

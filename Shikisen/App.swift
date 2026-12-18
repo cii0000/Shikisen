@@ -3136,7 +3136,7 @@ final class SubNSTrackpadView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         layer?.borderColor = NSColor.gridColor.cgColor
-        layer?.cornerRadius = 5
+        layer?.cornerRadius = Sheet.cornerRadius
         layer?.borderWidth = 1
     }
     required init(coder: NSCoder) {

@@ -15,16 +15,16 @@
 // You should have received a copy of the GNU General Public License
 // along with Shikisen.  If not, see <http://www.gnu.org/licenses/>.
 
-enum InterpolationKeyType: Int8, Hashable {
+enum InterpolatorKeyType: Int8, Hashable {
     case normal, split, stop
 }
 struct Interpolator<Value: Interpolatable & Equatable> {
     struct Key {
         var value: Value
         var t = 0.0
-        var type = InterpolationKeyType.normal
+        var type = InterpolatorKeyType.normal
         
-        init(_ value: Value, t: Double, _ type: InterpolationKeyType = .normal) {
+        init(_ value: Value, t: Double, _ type: InterpolatorKeyType = .normal) {
             self.value = value
             self.t = t
             self.type = type
@@ -33,8 +33,8 @@ struct Interpolator<Value: Interpolatable & Equatable> {
     
     var keys = [Key](), maxT = 1.0, isLoop = false
 }
-extension InterpolationKeyType: Protobuf {
-    init(_ pb: PBInterpolationKeyType) throws {
+extension InterpolatorKeyType: Protobuf {
+    init(_ pb: PBInterpolatorKeyType) throws {
         switch pb {
         case .normal: self = .normal
         case .split: self = .split
@@ -42,7 +42,7 @@ extension InterpolationKeyType: Protobuf {
         case .UNRECOGNIZED: self = .normal
         }
     }
-    var pb: PBInterpolationKeyType {
+    var pb: PBInterpolatorKeyType {
         switch self {
         case .normal: .normal
         case .split: .split
@@ -50,7 +50,7 @@ extension InterpolationKeyType: Protobuf {
         }
     }
 }
-extension InterpolationKeyType {
+extension InterpolatorKeyType {
     var displayString: String {
         switch self {
         case .normal: "Normal".localized
@@ -146,8 +146,8 @@ struct Spline {
         let h1 = t2 - t1
         guard h1 > 0 else { return v1 }
         
-        func slope(_ hPrev: Double, _ hNext: Double,
-                   _ dPrev: Double, _ dNext: Double) -> Double {
+        func steffenSlope(_ hPrev: Double, _ hNext: Double,
+                          _ dPrev: Double, _ dNext: Double) -> Double {
             let p = (dPrev * hNext + dNext * hPrev) / (hPrev + hNext)
             let sign = dPrev.sign == dNext.sign ? dPrev.signValue : 0.0
             return sign * min(abs(dPrev), abs(dNext), 0.5 * abs(p)) * 2
@@ -158,14 +158,14 @@ struct Spline {
         if let v0, let t0, t0 < t1 {
             let h0 = t1 - t0
             let d0 = (v1 - v0) / h0
-            m1 = slope(h0, h1, d0, d1)
+            m1 = steffenSlope(h0, h1, d0, d1)
         } else {
             m1 = isZeroSlope ? 0 : d1
         }
         if let v3, let t3, t2 < t3 {
             let h2 = t3 - t2
             let d2 = (v3 - v2) / h2
-            m2 = slope(h1, h2, d1, d2)
+            m2 = steffenSlope(h1, h2, d1, d2)
         } else {
             m2 = isZeroSlope ? 0 : d1
         }
@@ -190,11 +190,10 @@ struct Spline {
                              t1: Double, t2: Double) -> Point {
             let d = p2 - p1, dt = t2 - t1
             let d2 = d.dot(d)
-            guard d2 > 1e-12, dt > 0 else { return .zero }
+            guard d2 > 0, dt > 0 else { return m1 }
             let dot = (m1 * dt).dot(d)
-            if dot <= 0 { return .zero }
-            let maxDot = 3 * d2
-            return min(1, maxDot / dot) * m1
+            guard dot > 0 else { return m1 }
+            return min(1, 3 * d2 / dot) * m1
         }
         
         var m1, m2: Point
@@ -356,12 +355,8 @@ extension Array: Interpolatable where Element: Interpolatable {
 
 extension Optional: Lerpable where Wrapped: Lerpable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
-        if let f0 {
-            if let f1 {
-                Wrapped.lerp(f0, f1, t: t)
-            } else {
-                nil
-            }
+        if let f0, let f1 {
+            Wrapped.lerp(f0, f1, t: t)
         } else {
             nil
         }
@@ -369,53 +364,41 @@ extension Optional: Lerpable where Wrapped: Lerpable {
 }
 extension Optional: Interpolatable where Wrapped: Interpolatable {
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
-        if let f1 {
-            if let f2 {
-                if let f3 {
-                    Wrapped.firstSpline(f1, f2, f3, s)
-                } else {
-                    Wrapped.lerp(f1, f2, t: s.t)
-                }
+        if let f1, let f2 {
+            if let f3 {
+                Wrapped.firstSpline(f1, f2, f3, s)
             } else {
-                nil
+                Wrapped.lerp(f1, f2, t: s.t)
             }
         } else {
             nil
         }
     }
     static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
-        if let f1 {
-            if let f2 {
-                if let f0 {
-                    if let f3 {
-                        Wrapped.spline(f0, f1, f2, f3, s)
-                    } else {
-                        Wrapped.lastSpline(f0, f1, f2, s)
-                    }
+        if let f1, let f2 {
+            if let f0 {
+                if let f3 {
+                    Wrapped.spline(f0, f1, f2, f3, s)
                 } else {
-                    if let f3 = f3 {
-                        Wrapped.firstSpline(f1, f2, f3, s)
-                    } else {
-                        Wrapped.lerp(f1, f2, t: s.t)
-                    }
+                    Wrapped.lastSpline(f0, f1, f2, s)
                 }
             } else {
-                nil
+                if let f3 = f3 {
+                    Wrapped.firstSpline(f1, f2, f3, s)
+                } else {
+                    Wrapped.lerp(f1, f2, t: s.t)
+                }
             }
         } else {
             nil
         }
     }
     static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self {
-        if let f1 {
-            if let f2 {
-                if let f0 {
-                    Wrapped.lastSpline(f0, f1, f2, s)
-                } else {
-                    Wrapped.lerp(f1, f2, t: s.t)
-                }
+        if let f1, let f2 {
+            if let f0 {
+                Wrapped.lastSpline(f0, f1, f2, s)
             } else {
-                nil
+                Wrapped.lerp(f1, f2, t: s.t)
             }
         } else {
             nil

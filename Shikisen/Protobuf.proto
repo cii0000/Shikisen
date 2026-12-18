@@ -314,7 +314,7 @@ message PBStringIntPointDic {
     repeated PBStringIntPointDicElement value = 1;
 }
 
-enum PBInterpolationKeyType {
+enum PBInterpolatorKeyType {
     normal = 0;
     split = 1;
     stop = 2;
@@ -324,7 +324,7 @@ message PBKeyframe {
     PBPicture picture = 1;
     PBPicture draftPicture = 2;
     PBRational beat = 3;
-    PBInterpolationKeyType type = 4;
+    PBInterpolatorKeyType type = 4;
     PBUUID id = 7;
 }
 
@@ -442,7 +442,7 @@ message PBFinding {
 
 message PBKeyframeOption {
     PBRational beat = 1;
-    PBInterpolationKeyType type = 2;
+    PBInterpolatorKeyType type = 2;
 }
 
 message PBBoolIndexValue {

@@ -594,7 +594,7 @@ extension ActionList {
 extension ActionList {
     func node() -> Node {
         let fontSize = 12.0
-        let padding = fontSize / 2, lineWidth = 1.0, cornerRadius = 8.0
+        let padding = fontSize / 2, lineWidth = 1.0, cornerRadius = Sheet.cornerRadius
         let margin = fontSize / 2 + 1.0, imagePadding = 3.0
         
         func textNode(with string: String, color: Color = .content) -> (size: Size, node: Node)? {

@@ -172,7 +172,7 @@ nonisolated enum PBOrientation: SwiftProtobuf.Enum, Swift.CaseIterable {
 
 }
 
-nonisolated enum PBInterpolationKeyType: SwiftProtobuf.Enum, Swift.CaseIterable {
+nonisolated enum PBInterpolatorKeyType: SwiftProtobuf.Enum, Swift.CaseIterable {
   typealias RawValue = Int
   case normal // = 0
   case split // = 1
@@ -202,7 +202,7 @@ nonisolated enum PBInterpolationKeyType: SwiftProtobuf.Enum, Swift.CaseIterable 
   }
 
   // The compiler won't synthesize support with the UNRECOGNIZED case.
-  static let allCases: [PBInterpolationKeyType] = [
+  static let allCases: [PBInterpolatorKeyType] = [
     .normal,
     .split,
     .stop,
@@ -1622,7 +1622,7 @@ nonisolated struct PBKeyframe: Sendable {
   /// Clears the value of `beat`. Subsequent reads from it will return its default value.
   mutating func clearBeat() {self._beat = nil}
 
-  var type: PBInterpolationKeyType = .normal
+  var type: PBInterpolatorKeyType = .normal
 
   var id: PBUUID {
     get {_id ?? PBUUID()}
@@ -2158,7 +2158,7 @@ nonisolated struct PBKeyframeOption: Sendable {
   /// Clears the value of `beat`. Subsequent reads from it will return its default value.
   mutating func clearBeat() {self._beat = nil}
 
-  var type: PBInterpolationKeyType = .normal
+  var type: PBInterpolatorKeyType = .normal
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3792,7 +3792,7 @@ nonisolated extension PBOrientation: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0horizontal\0\u{1}vertical\0")
 }
 
-nonisolated extension PBInterpolationKeyType: SwiftProtobuf._ProtoNameProviding {
+nonisolated extension PBInterpolatorKeyType: SwiftProtobuf._ProtoNameProviding {
   static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0normal\0\u{1}split\0\u{1}stop\0")
 }
 

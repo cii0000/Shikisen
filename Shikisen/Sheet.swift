@@ -132,7 +132,7 @@ protocol Picable {
 
 struct KeyframeOption: Hashable {
     var beat = Rational(0)
-    var type = InterpolationKeyType.normal
+    var type = InterpolatorKeyType.normal
 }
 extension KeyframeOption: Protobuf {
     init(_ pb: PBKeyframeOption) throws {
@@ -163,13 +163,13 @@ struct Keyframe: Picable, Hashable {
     var draftPicture = Picture()
     
     var beat = Rational()
-    var type = InterpolationKeyType.normal
+    var type = InterpolatorKeyType.normal
     var id = UUID()
     private(set) var isKey = true
     
     init(picture: Picture = Picture(), draftPicture: Picture = Picture(),
          beat: Rational = Keyframe.defaultDurBeat,
-         type: InterpolationKeyType = .normal, id: UUID = .init()) {
+         type: InterpolatorKeyType = .normal, id: UUID = .init()) {
         
         self.picture = picture
         self.draftPicture = draftPicture
@@ -195,9 +195,6 @@ extension Keyframe {
         picture.lines.contains { $0.interType == .interpolated }
     }
     
-//    var isKey: Bool {
-//        (picture.lines.contains { $0.interType != .interpolated }) || isEmpty
-//    }
     func containsInterline(_ id: UUID) -> Bool {
         picture.lines.contains { $0.interID == id }
     }
@@ -207,10 +204,11 @@ extension Keyframe {
     
     var option: KeyframeOption {
         get {
-            .init(beat: beat)
+            .init(beat: beat, type: type)
         }
         set {
             self.beat = newValue.beat
+            self.type = newValue.type
         }
     }
 }
@@ -1180,6 +1178,7 @@ extension Sheet {
     static let defalutBackgroundUUColor = UU(Color.background, id: .zero)
     static let textPadding = Size(width: 16, height: 15)
     static let textPaddingBounds = defaultBounds.inset(by: textPadding)
+    static let cornerRadius = 8.0
     static let beatWidth = 43.0, secPadding = 16.0
     static let timelineHalfHeight = 12.0
     static let knobWidth = 2.0, knobHeight = 12.0, rulerHeight = 4.0

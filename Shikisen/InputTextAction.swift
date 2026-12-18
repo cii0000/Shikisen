@@ -426,7 +426,7 @@ final class LookUpAction: InputKeyEventAction {
                  rects: textView.transformedRects(with: range),
                  at: np, in: textView, in: sheetView)
         } else {
-            show(string: "?",
+            show(string: " ? ",
                  rects: textView.transformedRects(with: range),
                  at: np, in: textView, in: sheetView)
         }
