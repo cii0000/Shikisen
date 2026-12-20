@@ -572,6 +572,17 @@ extension Rect {
         [minXMinYPoint, minXMaxYPoint, maxXMinYPoint, maxXMaxYPoint,
          minXMidYPoint, midXMinYPoint, maxXMidYPoint, midXMaxYPoint]
     }
+    func allPoints(outsetDistance d: Double) -> [Point] {
+        let rd = d / .sqrt(2)
+        return [minXMinYPoint + .init(-rd, -rd),
+                minXMaxYPoint + .init(-rd, rd),
+                maxXMinYPoint + .init(rd, -rd),
+                maxXMaxYPoint + .init(rd, rd),
+                minXMidYPoint + .init(-d, 0),
+                midXMinYPoint + .init(0, -d),
+                maxXMidYPoint + .init(d, 0),
+                midXMaxYPoint + .init(0, d)]
+    }
     var leftEdge: Edge {
         Edge(minXMaxYPoint, minXMinYPoint)
     }

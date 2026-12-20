@@ -28,7 +28,6 @@
 
 "Move" = "移動";
 "Move Z" = "Z移動";
-"Warp" = "ワープ変形";
 
 "Select Time" = "時間選択";
 "Play" = "再生";
@@ -115,6 +114,7 @@
 
 "Line" = "線";
 "Straight Line" = "直線";
+"Line Width" = "線幅";
 "Length" = "長さ";
 "Text" = "テキスト";
 "Border" = "ボーダー";
@@ -139,6 +139,7 @@
 "Rounding error" = "丸め誤差あり";
 "Color Space" = "色空間";
 "Bloom" = "発光";
+"Controls Count" = "コントロール数";
 
 "Interpolation ID" = "補間ID";
 "Interpolation Type" = "補間タイプ";

@@ -67,8 +67,8 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         if case .line(let line) = node.path.pathlines.first?.elements.first,
            case .color(let color) = node.lineType {
             let pointColor: Color = color.lightness < 50 ?
-            color.with(addLightness: 20).with(opacity: 1) :
-            color.with(addLightness: -20).with(opacity: 1)
+            color.with(addLightness: 30).with(opacity: 1) :
+            color.with(addLightness: -30).with(opacity: 1)
             let nodes = line.mainControlSequence.map {
                 let pointNode = Node.point.clone
                 pointNode.pose.position = $0.point
@@ -95,8 +95,8 @@ final class LineView<T: BinderProtocol>: BindableView, @unchecked Sendable {
         
         if case .color(let color) = node.lineType {
             let pointColor: Color = color.lightness < 50 ?
-            color.with(addLightness: 20).with(opacity: 1) :
-            color.with(addLightness: -20).with(opacity: 1)
+            color.with(addLightness: 30).with(opacity: 1) :
+            color.with(addLightness: -30).with(opacity: 1)
             pointNode.children.forEach { $0.fillType = .color(pointColor) }
         }
         
@@ -1695,10 +1695,12 @@ final class SheetView: View, @unchecked Sendable {
         if !isKnob {
             return frameNodes
         }
+        let allPs = rect.allPoints
+        let allRPs = rect.allPoints(outsetDistance: 15 * scale)
+        frameNodes.append(.init(path: .init(zip(allPs, allRPs).map { .init([$0, $1]) }),
+                                lineWidth: scale, lineType: .color(.selected)))
         let cp = rect.centerPoint
-        let knobNodes = [rect.minXMinYPoint, rect.minXMidYPoint, rect.minXMaxYPoint,
-                         rect.midXMinYPoint, rect.midXMaxYPoint,
-                         rect.maxXMinYPoint, rect.maxXMidYPoint, rect.maxXMaxYPoint].map {
+        let knobNodes = (allPs + allRPs).map {
             Node(name: "knob",
                  pose: .init(position: $0, scale: .init(square: scale)),
                  path: Path(circleRadius: 3),
@@ -2037,7 +2039,7 @@ final class SheetView: View, @unchecked Sendable {
         if model.score.isEnabled, let selectedFrame = scoreView.selectedFrame {
             rect += convert(selectedFrame, from: scoreView.node)
         }
-        return rect?.outset(by: 10 * scale)
+        return rect?.outset(by: 24 * scale)
     }
     func updateSelectedColor(isMain: Bool) {
         animationView.timelineNode.children.forEach {
@@ -2121,7 +2123,7 @@ final class SheetView: View, @unchecked Sendable {
         } else {
             let dSq = (Sheet.moveKnobEditDistance * scale).squared
             let edSq = (Sheet.moveKnobEditDistance / 2 * scale).squared
-            return frame.allPoints.contains { $0.distanceSquared(p) < dSq }
+            return (frame.allPoints + frame.allPoints(outsetDistance: 12 * scale)).contains { $0.distanceSquared(p) < dSq }
             || frame.edges.contains { $0.distanceSquared(from: p) < edSq }
         }
     }
@@ -2131,7 +2133,7 @@ final class SheetView: View, @unchecked Sendable {
         let maxEDSq = (Sheet.moveKnobEditDistance / 2 * scale).squared
         var minDSq = Double.infinity
         if !model.score.isEnabled {
-            frame.allPoints.forEach {
+            (frame.allPoints + frame.allPoints(outsetDistance: 12 * scale)).forEach {
                 let dSq = $0.distanceSquared(p)
                 if dSq < minDSq && dSq < maxDSq {
                     minDSq = dSq
@@ -5360,7 +5362,7 @@ final class SheetView: View, @unchecked Sendable {
         } else if textTuple(at: p, scale: scale) != nil {
             animationView.convertFromWorldScale(4 * scale)
         } else {
-            animationView.convertFromWorldScale(40 * scale)
+            animationView.convertFromWorldScale(60 * scale)
         }
         
         let p = animationView.convert(p, from: node)

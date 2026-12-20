@@ -776,6 +776,9 @@ struct Bezier3: Hashable {
     var p0 = Point(), cp0 = Point(), cp1 = Point(), p1 = Point()
 }
 extension Bezier3 {
+    static func hermite(_ p0: Point, _ p1: Point, m0: Point, m1: Point) -> Self {
+        .init(p0: p0, cp0: p0 + m0 / 3, cp1: p1 - m1 / 3, p1: p1)
+    }
     static func linear(_ p0: Point, _ p1: Point) -> Bezier3 {
         Bezier3(p0: p0, cp0: p0, cp1: p1, p1: p1)
     }

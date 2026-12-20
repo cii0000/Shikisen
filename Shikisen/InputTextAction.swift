@@ -256,6 +256,8 @@ final class LookUpAction: InputKeyEventAction {
             }
             rootView.show((line.controls.count == 2 ? "Straight Line".localized : "Line".localized)
                           + "\n\t\("Index".localized): \(li)"
+                          + "\n\t\("Line Width".localized): \(line.size)"
+                          + "\n\t\("Controls Count".localized): \(line.controls.count)"
                           + "\n\t\("Length".localized): \(line.length().string(digitsCount: 4))"
                           + interStr, at: p)
         } else if let sheetView = rootView.sheetView(at: p),

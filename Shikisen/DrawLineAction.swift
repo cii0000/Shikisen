@@ -530,7 +530,10 @@ final class LineAction: Action {
         }
         rootView.closeAllPanels(at: p)
         
-        drawLine(with: event, isStraight: false)
+        if event.phase == .began && rootView.isFullEdit {
+            lineWidth = 0.75 * Line.defaultLineWidth
+        }
+        drawLine(with: event, isStraight: false, lineWidth: lineWidth)
     }
     func drawStraightLine(with event: DragEvent) {
         guard isEditingSheet else {
@@ -560,7 +563,10 @@ final class LineAction: Action {
         }
         rootView.closeAllPanels(at: p)
         
-        drawLine(with: event, isStraight: true)
+        if event.phase == .began && rootView.isFullEdit {
+            lineWidth = 0.5 * Line.defaultLineWidth
+        }
+        drawLine(with: event, isStraight: true, lineWidth: lineWidth)
     }
     func drawColorLine(with event: DragEvent) {
         guard isEditingSheet else {
@@ -577,8 +583,11 @@ final class LineAction: Action {
         }
         rootView.closeAllPanels(at: p)
         
+        if event.phase == .began {
+            lineWidth = Line.splittableLineWidth
+        }
         drawLine(with: event, isStraight: false,
-                 lineWidth: Line.splittableLineWidth, uuColor: Line.splittableUUColor)
+                 lineWidth: lineWidth, uuColor: Line.splittableUUColor)
     }
     
     nonisolated
@@ -1016,7 +1025,7 @@ final class LineAction: Action {
     private var drawLineEvents = [DrawLineEvent](), drawLineEventsCount = 0, snapLines = [Line]()
     var textView: SheetTextView?
     private(set) var beganLineColor: Color?, beganSheetID: UUID?, beganAnimationRootIndex = 0
-    var lineWidth = 1.0
+    var lineWidth = Line.defaultLineWidth
     
     func drawLine(with event: DragEvent, isStraight: Bool,
                   lineWidth: Double = Line.defaultLineWidth,

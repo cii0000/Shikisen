@@ -761,6 +761,37 @@ extension Line {
         }
         return Line(controls: cs, size: size, interID: interID, uuColor: uuColor)
     }
+    func warpedBezierWith(deltaPoint dp: Point, at fl: FirstOrLast?) -> Line {
+        let ll = LinearLine(firstPoint, lastPoint)
+        var dcp = firstPoint, maxDSq = 0.0
+        for c in controls {
+            let dSq = ll.distanceSquared(from: c.point)
+            if dSq >= maxDSq {
+                dcp = c.point
+                maxDSq = dSq
+            }
+        }
+        let cp = 2 * dcp - firstPoint.mid(lastPoint)
+        let bezier = Bezier(p0: firstPoint, cp: cp, p1: lastPoint)
+        let nBezier = switch fl {
+        case .first: Bezier(p0: firstPoint + dp, cp: cp, p1: lastPoint)
+        case .last: Bezier(p0: firstPoint, cp: cp, p1: lastPoint + dp)
+        case nil: Bezier(p0: firstPoint, cp: cp + dp * 2, p1: lastPoint)
+        }
+        
+        let pl = pointsLength
+        var length = 0.0
+        var line = self
+        for i in 0 ..< controls.count {
+            if i > 0 {
+                length += controls[i - 1].point.distance(controls[i].point)
+            }
+            let t = pl == 0 ? 0 : length / pl
+            let bdp = nBezier.position(withT: t) - bezier.position(withT: t)
+            line.controls[i].point += bdp
+        }
+        return line
+    }
     
     mutating func split(t: Double, at i: Int) {
         if controls.count == 2 {
@@ -1008,6 +1039,12 @@ extension Line {
     }
     var lastDistance: Double {
         size / 2 * controls[controls.count - 1].pressure
+    }
+    func point(_ fl: FirstOrLast) -> Point {
+        switch fl {
+        case .first: firstPoint
+        case .last: lastPoint
+        }
     }
     func connectingPoint(at i: Int) -> Point {
         Point.lerp(controls[i].point, controls[i + 1].point,

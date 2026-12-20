@@ -2425,9 +2425,6 @@ final class MoveSheetAction: DragEventAction {
     }
     
     func flow(with event: DragEvent) {
-        flow(with: event, isEnabledWarp: false)
-    }
-    func flow(with event: DragEvent, isEnabledWarp: Bool) {
         guard isEditingSheet else {
             rootAction.keepOut(with: event)
             return
@@ -2444,6 +2441,8 @@ final class MoveSheetAction: DragEventAction {
             if let sheetView = rootView.sheetView(at: shp) {
                 let sheetP = sheetView.convertFromWorld(p)
                 containsSelectedLastLine = sheetView.containsSelectedLastLine(sheetP, scale: rootView.screenToWorldScale)
+                
+                var isCenterAnchor = true
                 
                 let containsSelectedFrame = sheetView.containsSelectedFrame(sheetP,
                                                                             scale: rootView.screenToWorldScale)
@@ -2463,16 +2462,20 @@ final class MoveSheetAction: DragEventAction {
                     self.sheetView = sheetView
                     sheetView.hideSelected()
                     
+                    let cd = 15 * rootView.screenToWorldScale
+                    let rd = 15 / .sqrt(2) * rootView.screenToWorldScale
+                    
                     if containsSelectedFrame,
                         let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
                         
                         typeRect = sheetView.convertToWorld(rect)
                         let rect = rootView.convertWorldToScreen(typeRect)
                         var minDSq = Double.infinity
-                        func update(_ rp: Point, _ type: MoveType) {
+                        func update(_ rp: Point, _ type: MoveType, _ aIsCA: Bool = true) {
                             let dSq = rp.distanceSquared(event.screenPoint)
                             if dSq < minDSq {
                                 self.type = type
+                                isCenterAnchor = aIsCA
                                 minDSq = dSq
                             }
                         }
@@ -2484,6 +2487,14 @@ final class MoveSheetAction: DragEventAction {
                         update(rect.midXMinYPoint, .scaleBottom)
                         update(rect.maxXMidYPoint, .scaleRight)
                         update(rect.midXMaxYPoint, .scaleTop)
+                        update(rect.minXMinYPoint + .init(-rd, -rd), .scaleLeftBottom, false)
+                        update(rect.minXMaxYPoint + .init(-rd, rd), .scaleLeftTop, false)
+                        update(rect.maxXMinYPoint + .init(rd, -rd), .scaleRightBottom, false)
+                        update(rect.maxXMaxYPoint + .init(rd, rd), .scaleRightTop, false)
+                        update(rect.minXMidYPoint + .init(-cd, 0), .scaleLeft, false)
+                        update(rect.midXMinYPoint + .init(0, -cd), .scaleBottom, false)
+                        update(rect.maxXMidYPoint + .init(cd, 0), .scaleRight, false)
+                        update(rect.midXMaxYPoint + .init(0, cd), .scaleTop, false)
                         update(rect.minXMinYPoint.mid(rect.midXMinYPoint), .rotate)
                         update(rect.midXMinYPoint.mid(rect.maxXMinYPoint), .rotate)
                         update(rect.maxXMinYPoint.mid(rect.maxXMidYPoint), .rotate)
@@ -2503,21 +2514,28 @@ final class MoveSheetAction: DragEventAction {
                     }
                 }
                 
-                if type == .move, isEnabledWarp,
-                    let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
-                    typeRect = sheetView.convertToWorld(rect)
-                    type = .warp
-                    var maxDSq = 0.0
-                    let animationP = sheetView.animationView.convertFromWorld(p)
-                    for lineView in sheetView.keyframeView.linesView.elementViews {
-                        if lineView.isSelected {
-                            let nMaxDSq = lineView.model.maxDistanceSquared(at: animationP)
-                            if nMaxDSq > maxDSq {
-                                maxDSq = nMaxDSq
+                if type == .move,
+                   let (lineView, _) = sheetView.lineTuple(at: sheetP,
+                                                           scale: rootView.screenToWorldScale) {
+                    let line = lineView.model
+                    let d = line.minDistanceSquared(at: sheetView.animationView.convertFromWorld(p)).squareRoot()
+                    if d > 10 * rootView.screenToWorldScale,
+                       let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
+                        typeRect = sheetView.convertToWorld(rect)
+                        type = .warp
+                        
+                        var maxDSq = 0.0
+                        let animationP = sheetView.animationView.convertFromWorld(p)
+                        for lineView in sheetView.keyframeView.linesView.elementViews {
+                            if lineView.isSelected {
+                                let nMaxDSq = lineView.model.maxDistanceSquared(at: animationP)
+                                if nMaxDSq > maxDSq {
+                                    maxDSq = nMaxDSq
+                                }
                             }
                         }
+                        warpMaxD = maxDSq.squareRoot()
                     }
-                    warpMaxD = maxDSq.squareRoot()
                 }
                 
                 anchorP = switch type {
@@ -2532,7 +2550,7 @@ final class MoveSheetAction: DragEventAction {
                 case .scaleBottom: typeRect.midXMaxYPoint
                 case .rotate: typeRect.centerPoint
                 }
-                if !isEnabledWarp {
+                if isCenterAnchor {
                     anchorP = typeRect.centerPoint
                 }
                 dTransform = sheetView.animationView.node.worldTransform
@@ -2669,6 +2687,14 @@ final class MoveSheetAction: DragEventAction {
                         sheetView.capture(old: zip(oldContents, contentIs).map { .init(value: $0.0, index: $0.1) })
                     }
                     
+                    let ids = oldLines.filter { $0.interType != .none }.map { $0.interID }
+                    if !ids.isEmpty {
+                        sheetView.interpolation(ids,
+                                                fromRoot: sheetView.rootKeyframeIndex,
+                                                toRoot: sheetView.rootKeyframeIndex,
+                                                isNewUndoGroup: false)
+                    }
+                    
                     if !sheetView.selection.isEmpty, sheetView.selection.lastPosition != nil {
                         var selection = sheetView.selection
                         selection.lastPosition
@@ -2698,13 +2724,15 @@ final class MoveLineAction: DragEventAction {
     }
     
     enum MoveType {
-        case point, move, warp, straight
+        case point, warp, straight
     }
     
-    private var sheetView: SheetView?, lineIndex = 0, pointIndex = 0, rootKeyframeIndex = 0
-    private var beganLine = Line(), beganMainP = Point(), beganAnimationP = Point(),
+    private var sheetView: SheetView?, pointI = 0, rootKeyframeIndex = 0
+    private var beganLIVs = [IndexValue<Line>](), beganFOLs = [FirstOrLast](),
+                beganMainP = Point(), beganAnimationP = Point(),
                 isSnappable = true,
-                lastSnapTime: Double?, snapP = Point(), snapDP = Point(), isEnabledFeedback = true
+                lastSnapTime: Double?, snapP = Point(), snapDP = Point(),
+                isEnabledFeedback = true
     private var lineView: SheetLineView?, lastSnapStraightTime: Double?, nsd = Point()
     private var isSnapStraight = false {
         didSet {
@@ -2730,9 +2758,6 @@ final class MoveLineAction: DragEventAction {
     }
     
     func flow(with event: DragEvent) {
-        flow(with: event, isEnabledWarp: false)
-    }
-    func flow(with event: DragEvent, isEnabledWarp: Bool) {
         guard isEditingSheet else {
             rootAction.keepOut(with: event)
             return
@@ -2745,8 +2770,8 @@ final class MoveLineAction: DragEventAction {
             rootAction.closeLookingUpAndStop(at: p)
             
             if let sheetView = rootView.sheetView(at: p),
-               let (lineView, li) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
-                                                        scale: rootView.screenToWorldScale),
+               let (lineView, lineI) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
+                                                           scale: rootView.screenToWorldScale),
                let pi = lineView.model.mainPointSequence
                 .nearestIndex(at:sheetView.animationView.convertFromWorld(p)) {
                 
@@ -2762,71 +2787,86 @@ final class MoveLineAction: DragEventAction {
                     rootView.updateSelectedFrame()
                 }
                 
-                let line = lineView.model
-                beganLine = line
-                lineIndex = li
-                pointIndex = pi
-                beganMainP = line.mainPoint(at: pi)
+                let beganLine = lineView.model
+                beganLIVs = [.init(value: beganLine, index: lineI)]
+                pointI = pi
+                beganMainP = beganLine.mainPoint(at: pi)
                 beganAnimationP = animationP
                 
-                let d = line.minDistanceSquared(at: animationP).squareRoot()
-                type = if isEnabledWarp {
-                    .warp
-                } else if d < line.size + 0.5 * rootView.screenToWorldScale {
-                    line.controls.count == 2 ? .straight : .point
+                let d = beganLine.minDistanceSquared(at: animationP).squareRoot()
+                type = if d < beganLine.size + 0.5 * rootView.screenToWorldScale {
+                    beganLine.controls.count == 2 ? .straight : .point
                 } else {
-                    line.controls.count == 2 ? .straight : .move
+                    beganLine.controls.count == 2 ? .straight : .warp
                 }
                 
                 switch type {
                 case .point:
-                    node.children = line.mainControlSequence.flatMap {
+                    node.children = beganLine.mainControlSequence.flatMap {
                         let p = sheetView.animationView.convertToWorld($0.point)
-                        return [Node(path: .init(circleRadius: 0.35 * 1.5 * max(line.size * $0.pressure, 0.5),
+                        return [Node(path: .init(circleRadius: 0.35 * 1.5 * max(beganLine.size * $0.pressure, 0.5),
                                                  position: p),
                                      fillType: .color(.content)),
-                                Node(path: .init(circleRadius: 0.35 * max(line.size * $0.pressure, 0.5),
+                                Node(path: .init(circleRadius: 0.35 * max(beganLine.size * $0.pressure, 0.5),
                                                  position: p),
                                      fillType: .color(.background))]
                     }
                     rootView.node.append(child: node)
-                case .move, .warp:
-                    let niv = line.nearestIndexValue(at: animationP)
+                case .warp, .straight:
+                    let niv = beganLine.nearestIndexValue(at: animationP)
                     
-                    let length = line.length()
+                    let length = beganLine.length()
                     if length > 0 {
-                        if line.length(with: .init(startIndexValue: line.firstIndexValue,
+                        if beganLine.length(with: .init(startIndexValue: beganLine.firstIndexValue,
                                                    endIndexValue: niv)) / length < 0.25 {
-                            pointIndex = 0
-                            type = .warp
-                        } else if line.length(with: .init(startIndexValue: niv,
-                                                          endIndexValue: line.lastIndexValue)) / length < 0.25 {
-                            pointIndex = line.mainPointCount - 1
+                            pointI = 0
+                        } else if beganLine.length(with: .init(startIndexValue: niv,
+                                                          endIndexValue: beganLine.lastIndexValue)) / length < 0.25 {
+                            pointI = beganLine.mainPointCount - 1
+                        } else if beganLine.controls.count == 2 {
+                            pointI = 1
                             type = .warp
                         }
                     }
-                case .straight:
-                    self.lineView = lineView
-                    let fp = sheetView.animationView
-                        .convertToWorld(pointIndex == 0 ? line.lastPoint : line.firstPoint)
-                    isSnapStraight = line.firstPoint.x == line.lastPoint.x
-                    || line.firstPoint.y == line.lastPoint.y
-                    let lw = Line.defaultLineWidth
-                    let wb = rootView.worldBoundsInScreen
-                    let b0 = Rect(x: fp.x - lw / 2, y: wb.minY, width: lw, height: wb.height)
-                    let b1 = Rect(x: wb.minX, y: fp.y - lw / 2, width: wb.width, height: lw)
-                    let paths = [Path(b0), Path(b1)]
-                    node.children = paths.map {
-                        Node(path: $0, fillType: .color(.subSelected))
+                    
+                    if type == .straight {
+                        self.lineView = lineView
+                        let fp = sheetView.animationView
+                            .convertToWorld(pointI == 0 ? beganLine.lastPoint : beganLine.firstPoint)
+                        isSnapStraight = beganLine.firstPoint.x == beganLine.lastPoint.x
+                        || beganLine.firstPoint.y == beganLine.lastPoint.y
+                        let lw = Line.defaultLineWidth
+                        let wb = rootView.worldBoundsInScreen
+                        let b0 = Rect(x: fp.x - lw / 2, y: wb.minY, width: lw, height: wb.height)
+                        let b1 = Rect(x: wb.minX, y: fp.y - lw / 2, width: wb.width, height: lw)
+                        let paths = [Path(b0), Path(b1)]
+                        node.children = paths.map {
+                            Node(path: $0, fillType: .color(.subSelected))
+                        }
+                        rootView.node.append(child: node)
+                    } else if pointI == 0 || pointI == beganLine.mainPointCount - 1 {
+                        let p = beganLine.controls[pointI].point
+                        beganLIVs = []
+                        for (li, line) in sheetView.model.picture.lines.enumerated() {
+                            if li == lineI {
+                                beganLIVs.append(.init(value: line, index: li))
+                                beganFOLs.append(pointI == 0 ? .first : .last)
+                            } else if line.firstPoint == p {
+                                beganLIVs.append(.init(value: line, index: li))
+                                beganFOLs.append(.first)
+                            } else if line.lastPoint == p {
+                                beganLIVs.append(.init(value: line, index: li))
+                                beganFOLs.append(.last)
+                            }
+                        }
                     }
-                    rootView.node.append(child: node)
                 }
                 
                 var lines = sheetView.keyframeView.linesView.model
-                lines.remove(at: lineIndex)
+                lines.remove(at: lineI)
                 
-                let nnp = pointIndex == 0 || pointIndex == beganLine.mainPointCount - 1 ?
-                LineAction.snap(pointIndex == 0 ? .first : .last, beganLine,
+                let nnp = pointI == 0 || pointI == beganLine.mainPointCount - 1 ?
+                LineAction.snap(pointI == 0 ? .first : .last, beganLine,
                                 isSnapSelf: true,
                                 distanceScale: 2,
                                 screenToWorldScale: rootView.screenToWorldScale,
@@ -2840,162 +2880,43 @@ final class MoveLineAction: DragEventAction {
                 isEnabledFeedback = true
             }
         case .changed:
-            if let sheetView {
-                if lineIndex < sheetView.linesView.elementViews.count {
-                    let lineView = sheetView.linesView.elementViews[lineIndex]
-                    let animationP = sheetView.animationView.convertFromWorld(p)
-                    
-                    switch type {
-                    case .point:
-                        var line = lineView.model
-                        if pointIndex < line.mainPointCount {
-                            let op = animationP - beganAnimationP + beganMainP
-                            let np = line.mainPoint(withMainCenterPoint: op,
-                                                    at: pointIndex)
-                            
-                            var lines = sheetView.keyframeView.linesView.model
-                            lines.remove(at: lineIndex)
-                            
-                            var nLine = line
-                            nLine.controls[pointIndex].point = np - snapDP
-                            nLine.controls[pointIndex].weight = 0.5
-                            
-                            let nnp = pointIndex == 0 || pointIndex == nLine.mainPointCount - 1 ?
-                            LineAction.snap(pointIndex == 0 ? .first : .last, nLine,
-                                            isSnapSelf: true,
-                                            distanceScale: 2,
-                                            screenToWorldScale: rootView.screenToWorldScale,
-                                            from: lines)?.point :
-                            nil
-                            
-                            if nnp != nil {
-                                if let lastSnapTime = lastSnapTime {
-                                    if event.time - lastSnapTime > 1 {
-                                        if isSnapped {
-                                            snapDP = np - nnp!
-                                        }
-                                        isSnapped = false
-                                    }
-                                } else {
-                                    if !isSnapped {
-                                        lastSnapTime = event.time
-                                        snapP = nnp!
-                                    }
-                                    isSnapped = true
-                                }
-                            } else {
-                                lastSnapTime = nil
-                                isSnapped = false
-                            }
-                            
-                            line.controls[pointIndex].point = isSnapped ? snapP : np - snapDP
-                            line.controls[pointIndex].weight = 0.5
-                            
-                            if line.isSplitted {
-                                line.uuColor = Line.splittableUUColor
-                            }
-                            
-                            lineView.model = line
-                            
-                            node.children = line.mainControlSequence.flatMap {
-                                let p = sheetView.animationView.convertToWorld($0.point)
-                                return [Node(path: .init(circleRadius: 0.35 * 1.5 * max(line.size * $0.pressure, 0.5),
-                                                         position: p),
-                                             fillType: .color(.content)),
-                                        Node(path: .init(circleRadius: 0.35 * max(line.size * $0.pressure, 0.5),
-                                                         position: p),
-                                             fillType: .color(.background))]
-                            }
-                        }
-                    case .warp, .move:
-                        var line = beganLine
-                        if type == .warp && line.controls.count == 2 {
-                            line.controls.insert(line.controls.first!
-                                .mid(line.controls.last!), at: 1)
-                        }
-                        var dp = animationP - beganAnimationP
-                        let np = pointIndex == 0 ? line.firstPoint + dp : (pointIndex == line.mainPointCount - 1 ? line.lastPoint + dp : nil)
-                        var lines = sheetView.keyframeView.linesView.model
-                        lines.remove(at: lineIndex)
-                        
-                        if isSnappable, let np {
-                            let nLine = type == .move ? line * Transform(translation: dp)
-                            : line.warpedWith(deltaPoint: dp - snapDP, at: pointIndex)
-                            let nnp = pointIndex == 0 || pointIndex == line.mainPointCount - 1 ?
-                            LineAction.snap(pointIndex == 0 ? .first : .last, nLine,
-                                            isSnapSelf: line.controls.count != 2,
-                                            distanceScale: 2,
-                                            screenToWorldScale: rootView.screenToWorldScale,
-                                            from: lines)?.point :
-                            nil
-                            
-                            if nnp != nil {
-                                if let lastSnapTime = lastSnapTime {
-                                    if event.time - lastSnapTime > 1 {
-                                        if isSnapped {
-                                            snapDP = np - nnp!
-                                        }
-                                        isSnapped = false
-                                    }
-                                } else {
-                                    if !isSnapped {
-                                        lastSnapTime = event.time
-                                        snapP = nnp!
-                                    }
-                                    isSnapped = true
-                                }
-                            } else {
-                                lastSnapTime = nil
-                                isSnapped = false
-                            }
-                            
-                            let nnnp = isSnapped ? snapP : np - snapDP
-                            if pointIndex == 0 {
-                                dp = nnnp - line.firstPoint
-                            } else {
-                                dp = nnnp - line.lastPoint
-                            }
-                        }
-                        
-                        line = type == .move ? line * Transform(translation: dp)
-                        : line.warpedWith(deltaPoint: dp, at: pointIndex)
-                        
-                        if line.controls.count == 2 {
-                            if !isSnapped && !isSnapStraight {
-                                if rootView.isSecondEdit {
-                                    line.controls[0].point = line.controls[0].point.interval(scale: 0.25)
-                                    line.controls[1].point = line.controls[1].point.interval(scale: 0.25)
-                                } else {
-                                    line.controls[0].point.round()
-                                    line.controls[1].point.round()
-                                }
-                            }
-                            
-                            rootView.cursor = .arrowWith(string: "(\(line.controls[0].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(line.controls[0].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))\n(\(line.controls[1].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(line.controls[1].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))")
-                        }
-                        
-                        if line.isSplitted {
-                            line.uuColor = Line.splittableUUColor
-                        }
-                        
-                        lineView.model = line
-                    case .straight:
-                        let fol0: FirstOrLast = pointIndex == 0 ? .last : .first
-                        let fol1 = fol0.reversed
+            if let sheetView,
+               let liv = beganLIVs.first,
+               liv.index < sheetView.linesView.elementViews.count {
+                let lineI = liv.index, beganLine = liv.value
+                let lineView = sheetView.linesView.elementViews[lineI]
+                
+                let animationP = sheetView.animationView.convertFromWorld(p)
+                switch type {
+                case .point:
+                    var line = lineView.model
+                    if pointI < line.mainPointCount {
+                        let op = animationP - beganAnimationP + beganMainP
+                        let np = line.mainPoint(withMainCenterPoint: op, at: pointI)
                         
                         var lines = sheetView.keyframeView.linesView.model
-                        lines.remove(at: lineIndex)
+                        lines.remove(at: lineI)
                         
-                        let np = beganLine.controls[fol1].point + animationP - beganAnimationP
+                        var nLine = line
+                        nLine.controls[pointI].point = np - snapDP
+                        nLine.controls[pointI].weight = 0.5
+                        if pointI - 1 >= 0 {
+                            nLine.controls[pointI - 1].weight = 0.5
+                        }
+                        if pointI - 2 >= 0 {
+                            nLine.controls[pointI - 2].weight = 0.5
+                        }
+                        if pointI + 1 < nLine.controls.count {
+                            nLine.controls[pointI + 1].weight = 0.5
+                        }
                         
-                        var nLine = beganLine
-                        nLine.controls[fol1].point = np
-                        
-                        let nnp = LineAction.snap(fol1, nLine,
-                                                  isSnapSelf: false,
-                                                  distanceScale: 2,
-                                                  screenToWorldScale: rootView.screenToWorldScale,
-                                                  from: lines)?.point
+                        let nnp = pointI == 0 || pointI == nLine.mainPointCount - 1 ?
+                        LineAction.snap(pointI == 0 ? .first : .last, nLine,
+                                        isSnapSelf: true,
+                                        distanceScale: 2,
+                                        screenToWorldScale: rootView.screenToWorldScale,
+                                        from: lines)?.point :
+                        nil
                         
                         if nnp != nil {
                             if let lastSnapTime = lastSnapTime {
@@ -3017,64 +2938,199 @@ final class MoveLineAction: DragEventAction {
                             isSnapped = false
                         }
                         
-                        nLine.controls[fol1].point = isSnapped ? snapP : np - snapDP
-                        
-                        let dp = nLine.controls[fol1].point - nLine.controls[fol0].point
-                        
-                        let sd: Point, isSnapS: Bool
-                        if abs(dp.x) < abs(dp.y) {
-                            sd = .init(dp.x, 0)
-                            isSnapS = abs(dp.x * rootView.worldToScreenScale) < abs(dp.y * rootView.worldToScreenScale)
-                                .clipped(min: 5, max: 20, newMin: 0, newMax: snappableDistance)
-                        } else {
-                            sd = .init(0, dp.y)
-                            isSnapS = abs(dp.y * rootView.worldToScreenScale) < abs(dp.x * rootView.worldToScreenScale)
-                                .clipped(min: 5, max: 20, newMin: 0, newMax: snappableDistance)
+                        line.controls[pointI].point = isSnapped ? snapP : np - snapDP
+                        line.controls[pointI].weight = 0.5
+                        if pointI - 2 >= 0 {
+                            line.controls[pointI - 2].weight = 0.5
                         }
-                        if isSnapS {
-                            if let lastSnapStraightTime = lastSnapStraightTime {
-                                if event.time - lastSnapStraightTime > 1 {
-                                    isSnapStraight = false
-                                    nsd = sd
+                        if pointI - 1 >= 0 {
+                            line.controls[pointI - 1].weight = 0.5
+                        }
+                        if pointI + 1 < line.controls.count {
+                            line.controls[pointI + 1].weight = 0.5
+                        }
+                        
+                        
+                        if line.isSplitted {
+                            line.uuColor = Line.splittableUUColor
+                        }
+                        
+                        lineView.model = line
+                        
+                        node.children = line.mainControlSequence.flatMap {
+                            let p = sheetView.animationView.convertToWorld($0.point)
+                            return [Node(path: .init(circleRadius: 0.35 * 1.5 * max(line.size * $0.pressure, 0.5),
+                                                     position: p),
+                                         fillType: .color(.content)),
+                                    Node(path: .init(circleRadius: 0.35 * max(line.size * $0.pressure, 0.5),
+                                                     position: p),
+                                         fillType: .color(.background))]
+                        }
+                    }
+                case .warp:
+                    var dp = animationP - beganAnimationP
+                    if beganLIVs.count >= 2 && beganFOLs.count == beganLIVs.count {
+                        for (liv, fol) in zip(beganLIVs, beganFOLs) {
+                            let lineI = liv.index
+                            var line = liv.value
+                            let lineView = sheetView.linesView.elementViews[lineI]
+                            if line.controls.count == 2 {
+                                line.controls.insert(line.controls.first!
+                                    .mid(line.controls.last!), at: 1)
+                            }
+                            
+                            line = line.warpedBezierWith(deltaPoint: dp, at: fol)
+                            
+                            if line.isSplitted {
+                                line.uuColor = Line.splittableUUColor
+                            }
+                            lineView.model = line
+                        }
+                    } else {
+                        var line = beganLine
+                        if line.controls.count == 2 {
+                            line.controls.insert(line.controls.first!
+                                .mid(line.controls.last!), at: 1)
+                        }
+                        
+                        let firstOrLast: FirstOrLast? = pointI == 0 ?
+                            .first : (pointI == line.mainPointCount - 1 ? .last : nil)
+                        if isSnappable, let firstOrLast {
+                            let np = line.point(firstOrLast) + dp
+                            let nLine = line.warpedBezierWith(deltaPoint: dp - snapDP,
+                                                              at: firstOrLast)
+                            var lines = sheetView.keyframeView.linesView.model
+                            lines.remove(at: lineI)
+                            let nnp = LineAction.snap(firstOrLast, nLine,
+                                                      isSnapSelf: line.controls.count != 2,
+                                                      distanceScale: 2,
+                                                      screenToWorldScale: rootView.screenToWorldScale,
+                                                      from: lines)?.point
+                            
+                            if nnp != nil {
+                                if let lastSnapTime {
+                                    if event.time - lastSnapTime > 1 {
+                                        if isSnapped {
+                                            snapDP = np - nnp!
+                                        }
+                                        isSnapped = false
+                                    }
+                                } else {
+                                    if !isSnapped {
+                                        lastSnapTime = event.time
+                                        snapP = nnp!
+                                    }
+                                    isSnapped = true
                                 }
                             } else {
-                                if !isSnapStraight {
-                                    lastSnapStraightTime = event.time
-                                    nsd = sd
-                                }
-                                isSnapStraight = true
+                                lastSnapTime = nil
+                                isSnapped = false
                             }
-                        } else {
-                            lastSnapStraightTime = nil
-                            isSnapStraight = false
-                        }
-                        if isSnapStraight {
-                            if abs(nsd.x) > 0 {
-                                nLine.controls[fol1].point.x = nLine.controls[fol0].point.x
-                            } else if abs(nsd.y) > 0 {
-                                nLine.controls[fol1].point.y = nLine.controls[fol0].point.y
-                            }
-                        } else {
-                            nLine.controls[fol1].point -= nsd
+                            
+                            dp = (isSnapped ? snapP : np - snapDP) - line.point(firstOrLast)
                         }
                         
-                        if !isSnapped && !isSnapStraight {
-                            switch rootView.editGrid {
-                            case .main:
-                                nLine.controls[fol1].point.round()
-                            case .second, .full: break
-                            }
+                        line = line.warpedBezierWith(deltaPoint: dp, at: firstOrLast)
+                        
+                        if line.isSplitted {
+                            line.uuColor = Line.splittableUUColor
                         }
-                        
-                        if nLine.isSplitted {
-                            nLine.uuColor = Line.splittableUUColor
-                        }
-                        
-                        lineView.model = nLine
-                        lineView.node.lineType = isSnapStraight ? .color(.selected) : .color(beganLine.uuColor.value)
-                        
-                        rootView.cursor = .arrowWith(string: "(\(nLine.controls[fol1].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(nLine.controls[fol1].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))")
+                        lineView.model = line
                     }
+                case .straight:
+                    let fol0: FirstOrLast = pointI == 0 ? .last : .first
+                    let fol1 = fol0.reversed
+                    
+                    var lines = sheetView.keyframeView.linesView.model
+                    lines.remove(at: lineI)
+                    
+                    let np = beganLine.controls[fol1].point + animationP - beganAnimationP
+                    
+                    var nLine = beganLine
+                    nLine.controls[fol1].point = np
+                    
+                    let nnp = LineAction.snap(fol1, nLine,
+                                              isSnapSelf: false,
+                                              distanceScale: 2,
+                                              screenToWorldScale: rootView.screenToWorldScale,
+                                              from: lines)?.point
+                    
+                    if nnp != nil {
+                        if let lastSnapTime = lastSnapTime {
+                            if event.time - lastSnapTime > 1 {
+                                if isSnapped {
+                                    snapDP = np - nnp!
+                                }
+                                isSnapped = false
+                            }
+                        } else {
+                            if !isSnapped {
+                                lastSnapTime = event.time
+                                snapP = nnp!
+                            }
+                            isSnapped = true
+                        }
+                    } else {
+                        lastSnapTime = nil
+                        isSnapped = false
+                    }
+                    
+                    nLine.controls[fol1].point = isSnapped ? snapP : np - snapDP
+                    
+                    let dp = nLine.controls[fol1].point - nLine.controls[fol0].point
+                    
+                    let sd: Point, isSnapS: Bool
+                    if abs(dp.x) < abs(dp.y) {
+                        sd = .init(dp.x, 0)
+                        isSnapS = abs(dp.x * rootView.worldToScreenScale) < abs(dp.y * rootView.worldToScreenScale)
+                            .clipped(min: 5, max: 20, newMin: 0, newMax: snappableDistance)
+                    } else {
+                        sd = .init(0, dp.y)
+                        isSnapS = abs(dp.y * rootView.worldToScreenScale) < abs(dp.x * rootView.worldToScreenScale)
+                            .clipped(min: 5, max: 20, newMin: 0, newMax: snappableDistance)
+                    }
+                    if isSnapS {
+                        if let lastSnapStraightTime = lastSnapStraightTime {
+                            if event.time - lastSnapStraightTime > 1 {
+                                isSnapStraight = false
+                                nsd = sd
+                            }
+                        } else {
+                            if !isSnapStraight {
+                                lastSnapStraightTime = event.time
+                                nsd = sd
+                            }
+                            isSnapStraight = true
+                        }
+                    } else {
+                        lastSnapStraightTime = nil
+                        isSnapStraight = false
+                    }
+                    if isSnapStraight {
+                        if abs(nsd.x) > 0 {
+                            nLine.controls[fol1].point.x = nLine.controls[fol0].point.x
+                        } else if abs(nsd.y) > 0 {
+                            nLine.controls[fol1].point.y = nLine.controls[fol0].point.y
+                        }
+                    } else {
+                        nLine.controls[fol1].point -= nsd
+                    }
+                    
+                    if !isSnapped && !isSnapStraight {
+                        switch rootView.editGrid {
+                        case .main: nLine.controls[fol1].point.round()
+                        case .second, .full: break
+                        }
+                    }
+                    
+                    if nLine.isSplitted {
+                        nLine.uuColor = Line.splittableUUColor
+                    }
+                    
+                    lineView.model = nLine
+                    lineView.node.lineType = isSnapStraight ? .color(.selected) : .color(beganLine.uuColor.value)
+                    
+                    rootView.cursor = .arrowWith(string: "(\(nLine.controls[fol1].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(nLine.controls[fol1].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))")
                 }
             }
         case .ended:
@@ -3082,13 +3138,23 @@ final class MoveLineAction: DragEventAction {
             
             lineView?.updateColor()
             if let sheetView {
-                if lineIndex < sheetView.linesView.elementViews.count {
-                    let line = sheetView.linesView.elementViews[lineIndex].model
-                    if line != beganLine {
-                        if isNewUndoGroup {
-                            sheetView.newUndoGroup()
-                        }
-                        sheetView.capture(old: beganLine, at: lineIndex)
+                let beganLIVs = beganLIVs.filter {
+                    $0.index < sheetView.linesView.elementViews.count
+                    && $0.value != sheetView.linesView.elementViews[$0.index].model
+                }
+                if !beganLIVs.isEmpty {
+                    if isNewUndoGroup {
+                        sheetView.newUndoGroup()
+                    }
+                    sheetView.capture(old: beganLIVs)
+                    let ids = beganLIVs
+                        .filter { $0.value.interType != .none }
+                        .map { $0.value.interID }
+                    if !ids.isEmpty {
+                        sheetView.interpolation(ids,
+                                                fromRoot: sheetView.rootKeyframeIndex,
+                                                toRoot: sheetView.rootKeyframeIndex,
+                                                isNewUndoGroup: false)
                     }
                 }
             }
@@ -3437,47 +3503,6 @@ final class MoveZAction: DragEventAction {
             }
 
             rootView.cursor = rootView.defaultCursor
-        }
-    }
-}
-
-final class WarpAction: DragEventAction {
-    let rootAction: RootAction, rootView: RootView
-    let isEditingSheet: Bool
-    
-    init(_ rootAction: RootAction) {
-        self.rootAction = rootAction
-        rootView = rootAction.rootView
-        isEditingSheet = rootView.isEditingSheet
-    }
-    
-    private var moveSheetAction: MoveSheetAction?, moveLineAction: MoveLineAction?
-    
-    func flow(with event: DragEvent) {
-        guard isEditingSheet else {
-            rootAction.keepOut(with: event)
-            return
-        }
-
-        let p = rootView.convertScreenToWorld(event.screenPoint)
-        
-        if event.phase == .began {
-            if let _ = rootView.sheetViewsFromSelectedFrame(at: p).first {
-                moveSheetAction = MoveSheetAction(rootAction)
-            } else if let sheetView = rootView.sheetViewWithSelectedSheetValue(at: p),
-                      !sheetView.scoreView.containsNote(sheetView.scoreView.convertFromWorld(p),
-                                                        scale: rootView.screenToWorldScale,
-                                                        isEnabledTone: true) {
-                moveSheetAction = MoveSheetAction(rootAction)
-            } else {
-                moveLineAction = MoveLineAction(rootAction)
-            }
-        }
-        if let moveSheetAction {
-            moveSheetAction.flow(with: event, isEnabledWarp: true)
-            return
-        } else if let moveLineAction {
-            moveLineAction.flow(with: event, isEnabledWarp: true)
         }
     }
 }

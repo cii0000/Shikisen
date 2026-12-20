@@ -360,19 +360,18 @@ extension Gesture {
 extension Gesture {
     static let drawLine = Self(.penDrag)
     static let drawStraightLine = Self(modifier: [.shift], .drag)
-    static let drawColorLine = Self(modifier: [.shift, .control, .option], .drag)
+    static let drawColorLine = Self(modifier: [.control, .shift], .drag)
     
     static let lassoCut = Self(modifier: [.command], .drag)
     static let selectVersion = Self(modifier: [.shift, .command], .drag)
     
     static let adjustBrightness = Self(modifier: [.option], .drag)
     static let adjustTint = Self(modifier: [.shift, .option], .drag)
-    static let adjustOpacity = Self(modifier: [.command, .option], .drag)
-    static let adjustBloom = Self(modifier: [.control, .command, .option], .drag)
+    static let adjustOpacity = Self(modifier: [.command, .option], .drag)//
+    static let adjustBloom = Self(modifier: [.control, .command, .option], .drag)//
     
     static let move = Self(modifier: [.control], .drag)
-    static let warp = Self(modifier: [.shift, .control], .drag)
-    static let moveZ = Self(modifier: [.option, .control], .drag)
+    static let moveZ = Self(modifier: [.option, .control], .drag)//
     
     static let selectTime = Self(.swipe)
     static let keySelectTime = Self(modifier: [.control, .command], .drag)
@@ -435,6 +434,7 @@ extension Gesture {
     
     static let changeABC = Self(.abc)
     static let changeAIU = Self(.aiu)
+    
     static let insertWidth = Self(modifier: [.shift], .enter)
     static let removeWidth = Self(modifier: [.shift], .delete)
 }
@@ -544,8 +544,7 @@ extension ActionList {
         [.init(name: "Adjust Brightness".localized, .adjustBrightness),
          .init(name: "Adjust Tint".localized, .adjustTint)],
         
-        [.init(name: "Move".localized, .move),
-         .init(name: "Warp".localized, .warp)],
+        [.init(name: "Move".localized, .move)],
         
         [.init(name: "Select Time".localized, .selectTime),
          .init(name: "Play".localized, .play)],

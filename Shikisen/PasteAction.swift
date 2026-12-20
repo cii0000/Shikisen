@@ -2898,9 +2898,10 @@ final class APasteAction: Action {
         case .uuColor(let uuColor):
             guard event == nil ? false : (event!.time - beganTime > validUUColorTime) else { return }
             if let sheetView = rootView.sheetView(at: p),
-               sheetView.containsSelectedLine(sheetView.convertFromWorld(p),
-                                              scale: rootView.screenToWorldScale)
-                || sheetView.containsSelectedPlane(sheetView.convertFromWorld(p)),
+               sheetView.selectedFrame(scale: rootView.screenToWorldScale)?
+                .contains(sheetView.convertFromWorld(p)) ?? false,
+               sheetView.containsSelectedLineOrPlane(sheetView.convertFromWorld(p),
+                                                     scale: rootView.screenToWorldScale),
                let (_, owners) = rootView.madeColorOwnersWithSelection(at: p,
                                                                        isEnabledLine: true,
                                                                        removingUUColor: nil) {
@@ -2915,10 +2916,8 @@ final class APasteAction: Action {
                     owners.forEach {
                         if $0.uuColor != uuColor {
                             let oldUUColor = $0.uuColor
-                            
                             $0.uuColor = uuColor
                             $0.captureUUColor(isNewUndoGroup: filledSheetViews[$0.sheetView.id] == nil)
-                            
                             $0.moveLine(with: uuColor, old: oldUUColor)
                             filledSheetViews[$0.sheetView.id] = $0.sheetView
                         }
@@ -2929,14 +2928,11 @@ final class APasteAction: Action {
                 let colorOwners = rootView.madeColorOwnerWithFindingLine(at: p)
                 ?? rootView.madeColorOwner(at: p, isEnabledLine: true,
                                            isEnabledAlwaysAnimation: rootView.containsFromFinding(rootView.uuColor(at: p)),
-                                           isEnabledEmpty: false,
-                                           removingUUColor: uuColor)
+                                           isEnabledEmpty: false)
                 colorOwners.forEach {
                     if $0.uuColor != uuColor {
                         let oldUUColor = $0.uuColor
-                        
                         $0.uuColor = uuColor
-                        
                         $0.captureUUColor(isNewUndoGroup: filledSheetViews[$0.sheetView.id] == nil)
                         $0.moveLine(with: uuColor, old: oldUUColor)
                         filledSheetViews[$0.sheetView.id] = $0.sheetView

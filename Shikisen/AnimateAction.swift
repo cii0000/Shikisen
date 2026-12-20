@@ -1515,6 +1515,7 @@ final class InterpolateAction: InputKeyEventAction {
 }
 extension SheetView {
     func interpolation(_ ids: [UUID], fromRoot fromRKI: Int, toRoot toRKI: Int,
+                       isEnabledFlip: Bool = false,
                        isNewUndoGroup: Bool) {
         var interOptionIVs = [Int: [IndexValue<InterOption>]](),
             repLIVs = [Int: [IndexValue<Line>]](),
@@ -1632,6 +1633,7 @@ extension SheetView {
                 ki = ki + 1 >= kts.count ? 0 : ki + 1
                 dur += ki == 0 ? duration - oldTime : kts[ki].time - oldTime
                 
+                if ki == fki { break }
                 if let li = idLIKs[ki],
                    kts[ki].keyframe.picture.lines[li].interType != .interpolated
                     || ki == fromKI || ki == toKI {
@@ -1650,18 +1652,20 @@ extension SheetView {
                     }
                 }
             } while ki != lki
-
-            var line = keys[fromKeyI].value
-            for i in fromKeyI + 1 ..< keys.count {
-                let nLine = keys[i].value.noCrossLine(line)
-                keys[i].value = nLine
-                line = nLine
-            }
-            line = keys[fromKeyI].value
-            for i in (0 ..< fromKeyI).reversed() {
-                let nLine = keys[i].value.noCrossLine(line)
-                keys[i].value = nLine
-                line = nLine
+            
+            if isEnabledFlip {
+                var line = keys[fromKeyI].value
+                for i in fromKeyI + 1 ..< keys.count {
+                    let nLine = keys[i].value.noCrossLine(line)
+                    keys[i].value = nLine
+                    line = nLine
+                }
+                line = keys[fromKeyI].value
+                for i in (0 ..< fromKeyI).reversed() {
+                    let nLine = keys[i].value.noCrossLine(line)
+                    keys[i].value = nLine
+                    line = nLine
+                }
             }
             
             let interpolation = Interpolator(keys: keys, maxT: Double(dur), isLoop: isLoop)

@@ -251,7 +251,6 @@ final class RootAction: Action {
         case .selectVersion: SelectVersionAction(self)
         case .move: MoveAction(self)
         case .moveZ: MoveZAction(self)
-        case .warp: WarpAction(self)
         case .keySelectTime: SelectTimeAction(self)
         case .selectByRange: SelectByRangeAction(self)
         case .unselectByRange: UnselectByRangeAction(self)

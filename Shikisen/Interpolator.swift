@@ -106,15 +106,25 @@ extension Interpolator {
         let k1 = keys[i1]
         guard keys.count > 1, sectionKT > 0,
               isLoop || i1 + 1 < keys.count else { return k1.value }
-        let k2 = keys[i1 + 1 >= keys.count ? 0 : i1 + 1]
+        let i2 = i1 + 1 >= keys.count ? 0 : i1 + 1
+        var k2 = keys[i2]
+        if i1 + 1 >= keys.count {
+            k2.t += maxT
+        }
         guard k1.value != k2.value else { return k1.value }
         
         let i0 = i1 - 1 < 0 ? keys.count - 1 : i1 - 1
         let i3 = i1 + 2 >= keys.count ? i1 + 2 - keys.count : i1 + 2
-        let k0 = k1.type == .normal && (isLoop || i1 - 1 >= 0) && keys[i0].t != k1.t ?
+        var k0 = k1.type == .normal && (isLoop || i1 - 1 >= 0) && keys[i0].t != k1.t ?
         keys[i0] : nil
-        let k3 = k2.type == .normal && (isLoop || i1 + 2 < keys.count) && keys[i3].t != k2.t ?
+        if i1 - 1 < 0 {
+            k0?.t -= maxT
+        }
+        var k3 = k2.type == .normal && (isLoop || i1 + 2 < keys.count) && keys[i3].t != k2.t ?
         keys[i3] : nil
+        if i1 + 2 >= keys.count {
+            k3?.t += maxT
+        }
         let t = internalKT / sectionKT
         return if let k0 {
             if let k3 {
