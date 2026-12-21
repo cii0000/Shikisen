@@ -177,7 +177,7 @@ final class ASelectVersionAction: Action {
                     frame = sheetView.convertToWorld(aFrame)
                 }
                 aNodes.forEach {
-                    $0.pose = sheetView.node.pose
+                    $0.pose += sheetView.node.pose
                 }
                 nodes = aNodes
             } else {

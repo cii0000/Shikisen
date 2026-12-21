@@ -2279,119 +2279,78 @@ final class APasteAction: Action {
         
         func pasteLines(_ lines: [Line], isSelected: Bool, at p: Point) {
             let p = rootView.roundedPoint(from: p)
-            let pt = firstTransform(at: p)
-            let pLines: [Line] = lines.map { $0 * pt }
-            guard !pLines.isEmpty, let rect = pLines.bounds else { return }
+            guard !lines.isEmpty else { return }
             
-            let minXMinYSHP = rootView.sheetPosition(at: rect.minXMinYPoint)
-            let maxXMinYSHP = rootView.sheetPosition(at: rect.maxXMinYPoint)
-            let minXMaxYSHP = rootView.sheetPosition(at: rect.minXMaxYPoint)
-            let lx = max(minXMinYSHP.x, shp.x - 1)
-            let rx = min(maxXMinYSHP.x, shp.x + 1)
-            let by = max(minXMinYSHP.y, shp.y - 1)
-            let ty = min(minXMaxYSHP.y, shp.y + 1)
-            var filledShps = Set<IntPoint>()
-            if lx <= rx && by <= ty {
-                for xi in lx ... rx {
-                    for yi in by ... ty {
-                        let nshp = IntPoint(xi, yi)
-                        guard !filledShps.contains(nshp) else { continue }
-                        filledShps.insert(nshp)
-                        
-                        let frame = rootView.sheetFrame(with: nshp)
-                        let t = transform(in: frame, at: p)
-                        let oLines: [Line] = lines.map { $0 * t }
-                        var nLines = Sheet.clipped(oLines, in: Rect(size: frame.size),
-                                                   minSplitLineWidth: rootView.worldLineWidth * 4)
-                        if !nLines.isEmpty,
-                           let (sheetView, isNew) = rootView
-                            .madeSheetViewIsNew(at: nshp, isNewUndoGroup: isRootNewUndoGroup) {
-                            
-                            let idSet = Set(sheetView.model.picture.lines.map { $0.interID })
-                            for (i, l) in nLines.enumerated() {
-                                if idSet.contains(l.interID) {
-                                    nLines[i].interID = UUID()
-                                }
-                                nLines[i] = sheetView.animationView.convert(nLines[i], from: sheetView.node)
-                            }
-                            if isNew {
-                                isRootNewUndoGroup = false
-                            }
-                            updateUndoGroup(with: sheetView)
-                            let bottomLines = nLines.filter { $0.uuColor != Line.defaultUUColor }
-                            if bottomLines.isEmpty {
-                                sheetView.append(nLines)
-                                
-                                if isSelected {
-                                    let li = sheetView.model.picture.lines.count - nLines.count
-                                    updatedNewUndoGroupDic[sheetView]?
-                                        .insert(line: Set(li ..< li + nLines.count),
-                                                atKeyframe: sheetView.model.animation.index)
-                                }
-                            } else {
-                                let topLines = nLines.filter { $0.uuColor == Line.defaultUUColor }
-                                sheetView.insert(bottomLines.enumerated()
-                                    .map { .init(value: $0.element, index: $0.offset) })
-                                sheetView.append(topLines)
-                                if isSelected {
-                                    let li = sheetView.model.picture.lines.count - topLines.count + bottomLines.count
-                                    updatedNewUndoGroupDic[sheetView]?
-                                        .insert(line: Set(0 ..< bottomLines.count),
-                                                atKeyframe: sheetView.model.animation.index)
-                                    updatedNewUndoGroupDic[sheetView]?
-                                        .insert(line: Set(li ..< li + topLines.count),
-                                                atKeyframe: sheetView.model.animation.index)
-                                }
-                            }
-                        }
+            let nshp = rootView.sheetPosition(at: p)
+            if let (sheetView, isNew) = rootView
+                .madeSheetViewIsNew(at: nshp, isNewUndoGroup: isRootNewUndoGroup) {
+             
+                let frame = rootView.sheetFrame(with: nshp)
+                let t = transform(in: frame, at: p)
+                let idSet = Set(sheetView.model.picture.lines.map { $0.interID })
+                let nLines = lines.map {
+                    var line = $0
+                    if idSet.contains(line.interID) {
+                        line.interID = UUID()
+                    }
+                    line = sheetView.animationView.convert(line * t, from: sheetView.node)
+                    return line
+                }
+                
+                if isNew {
+                    isRootNewUndoGroup = false
+                }
+                updateUndoGroup(with: sheetView)
+                let bottomLines = nLines.filter { $0.uuColor != Line.defaultUUColor }
+                if bottomLines.isEmpty {
+                    sheetView.append(nLines)
+                    
+                    if isSelected {
+                        let li = sheetView.model.picture.lines.count - nLines.count
+                        updatedNewUndoGroupDic[sheetView]?
+                            .insert(line: Set(li ..< li + nLines.count),
+                                    atKeyframe: sheetView.model.animation.index)
+                    }
+                } else {
+                    let topLines = nLines.filter { $0.uuColor == Line.defaultUUColor }
+                    sheetView.insert(bottomLines.enumerated()
+                        .map { .init(value: $0.element, index: $0.offset) })
+                    sheetView.append(topLines)
+                    if isSelected {
+                        let li = sheetView.model.picture.lines.count - topLines.count + bottomLines.count
+                        updatedNewUndoGroupDic[sheetView]?
+                            .insert(line: Set(0 ..< bottomLines.count),
+                                    atKeyframe: sheetView.model.animation.index)
+                        updatedNewUndoGroupDic[sheetView]?
+                            .insert(line: Set(li ..< li + topLines.count),
+                                    atKeyframe: sheetView.model.animation.index)
                     }
                 }
             }
         }
         func pastePlanes(_ planes: [Plane], isSelected: Bool, at p: Point) {
             let p = rootView.roundedPoint(from: p)
-            let pt = firstTransform(at: p)
-            let pPlanes = planes.map { $0 * pt }
-            guard !pPlanes.isEmpty, let rect = pPlanes.bounds else { return }
+            guard !planes.isEmpty else { return }
             
-            let minXMinYSHP = rootView.sheetPosition(at: rect.minXMinYPoint)
-            let maxXMinYSHP = rootView.sheetPosition(at: rect.maxXMinYPoint)
-            let minXMaxYSHP = rootView.sheetPosition(at: rect.minXMaxYPoint)
-            let lx = max(minXMinYSHP.x, shp.x - 1)
-            let rx = min(maxXMinYSHP.x, shp.x + 1)
-            let by = max(minXMinYSHP.y, shp.y - 1)
-            let ty = min(minXMaxYSHP.y, shp.y + 1)
-            var filledShps = Set<IntPoint>()
-            if lx <= rx && by <= ty {
-                for xi in lx ... rx {
-                    for yi in by ... ty {
-                        let nshp = IntPoint(xi, yi)
-                        guard !filledShps.contains(nshp) else { continue }
-                        filledShps.insert(nshp)
-                        
-                        let frame = rootView.sheetFrame(with: nshp)
-                        let t = transform(in: frame, at: p)
-                        let nPlanes = Sheet.clipped(planes.map { $0 * t },
-                                                    in: Rect(size: frame.size))
-                        if !nPlanes.isEmpty,
-                           let (sheetView, isNew) = rootView
-                            .madeSheetViewIsNew(at: nshp,
-                                                isNewUndoGroup:
-                                                    isRootNewUndoGroup) {
-                            let nPlanes = nPlanes.map { sheetView.animationView.convert($0, from: sheetView.node) }
-                            if isNew {
-                                isRootNewUndoGroup = false
-                            }
-                            updateUndoGroup(with: sheetView)
-                            sheetView.append(nPlanes)
-                            if isSelected {
-                                let pi = sheetView.model.picture.planes.count - nPlanes.count
-                                updatedNewUndoGroupDic[sheetView]?
-                                    .insert(plane: Set(pi ..< pi + nPlanes.count),
-                                            atKeyframe: sheetView.model.animation.index)
-                            }
-                        }
-                    }
+            let nshp = rootView.sheetPosition(at: p)
+            if let (sheetView, isNew) = rootView
+                .madeSheetViewIsNew(at: nshp, isNewUndoGroup: isRootNewUndoGroup) {
+                
+                let frame = rootView.sheetFrame(with: nshp)
+                let t = transform(in: frame, at: p)
+                let nPlanes = planes
+                    .map { sheetView.animationView.convert($0 * t, from: sheetView.node) }
+                
+                if isNew {
+                    isRootNewUndoGroup = false
+                }
+                updateUndoGroup(with: sheetView)
+                sheetView.append(nPlanes)
+                if isSelected {
+                    let pi = sheetView.model.picture.planes.count - nPlanes.count
+                    updatedNewUndoGroupDic[sheetView]?
+                        .insert(plane: Set(pi ..< pi + nPlanes.count),
+                                atKeyframe: sheetView.model.animation.index)
                 }
             }
         }
@@ -2442,7 +2401,6 @@ final class APasteAction: Action {
             }
         }
         func pasteText(_ text: Text, isSelected: Bool) {
-            //            let pt = firstTransform()
             let nshp = shp
             guard ((shp.x - 1) ... (shp.x + 1)).contains(nshp.x)
                     && ((shp.y - 1) ... (shp.y + 1)).contains(nshp.y),
@@ -2684,7 +2642,6 @@ final class APasteAction: Action {
             if !value.keyframes.isEmpty {
                 guard let sheetView = rootView.madeSheetView(at: shp) else { return }
                 let pt = firstTransform(at: np)
-                let ratio = firstScale / rootView.worldToScreenScale
                 let frame = rootView.sheetFrame(with: shp)
                 let fki = sheetView.model.animation.index - value.keyframeBeganIndex
                 
@@ -2700,22 +2657,14 @@ final class APasteAction: Action {
                         guard !pLines.isEmpty else { return nil }
                         
                         let t = transform(in: frame, at: np)
-                        let oLines: [Line] = oldLines.map {
-                            var l = $0 * t
-                            l.size *= ratio
-                            return l
-                        }
-                        var nLines = Sheet.clipped(oLines,
-                                                   in: Rect(size: frame.size),
-                                                   minSplitLineWidth: rootView.worldLineWidth * 4)
-                        guard !nLines.isEmpty else { return nil }
-                        
                         let idSet = Set(oldLines.map { $0.interID })
-                        for (i, l) in nLines.enumerated() {
-                            if idSet.contains(l.interID) {
-                                nLines[i].interID = UUID()
+                        let nLines = oldLines.map {
+                            var line = $0
+                            if idSet.contains(line.interID) {
+                                line.interID = UUID()
                             }
-                            nLines[i] = sheetView.animationView.convert(nLines[i], from: sheetView.node)
+                            line = sheetView.animationView.convert(line * t, from: sheetView.node)
+                            return line
                         }
                         
                         return IndexValue(value: nLines, index: ki)
@@ -2728,17 +2677,14 @@ final class APasteAction: Action {
                         defer { ki += 1 }
                         guard ki < sheetView.model.animation.keyframes.count else { return nil }
                         
-                        let oldPlanes = (isDraft ?
-                                         $0.draftPicture : $0.picture).planes
+                        let oldPlanes = (isDraft ? $0.draftPicture : $0.picture).planes
                         let pPlanes = oldPlanes.map { $0 * pt }
                         guard !pPlanes.isEmpty else { return nil }
                         let t = transform(in: frame, at: np)
-                        let nPlanes = Sheet.clipped(oldPlanes.map { $0 * t },
-                                                    in: Rect(size: frame.size))
-                        guard !nPlanes.isEmpty else { return nil }
-                        let nnPlanes = nPlanes.map { sheetView.animationView.convert($0, from: sheetView.node) }
+                        let nPlanes = oldPlanes
+                            .map { sheetView.animationView.convert($0 * t, from: sheetView.node) }
                         
-                        return IndexValue(value: nnPlanes, index: ki)
+                        return IndexValue(value: nPlanes, index: ki)
                     }
                 }
                 

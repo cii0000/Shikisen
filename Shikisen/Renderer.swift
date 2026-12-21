@@ -31,6 +31,7 @@ final class Renderer {
     let library: any MTLLibrary
     let commandQueue: any MTLCommandQueue
     var defaultColorBuffers: [RGBA: Buffer]
+    let allPathBuffer: Buffer?, allTransformBytes: [Float], allTransformLength: Int
     static let pixelFormat = MTLPixelFormat.rgba16Float
     
     nonisolated(unsafe) static let shared = try! Renderer()
@@ -63,6 +64,14 @@ final class Renderer {
         append(.interpolated)
         append(.warning)
         defaultColorBuffers = n
+        
+        allPathBuffer = device.makeBuffer([-1, -1, 0, 1,
+                                            3, -1, 0, 1,
+                                            -1, 3, 0, 1])
+        let allTransform = Transform.identity
+        allTransformBytes = allTransform.floatData4x4
+        let floatSize = MemoryLayout<Float>.stride
+        allTransformLength = allTransformBytes.count * floatSize
     }
     func appendColorBuffer(with color: Color) {
         let rgba = color.with(.default).rgba.premultipliedAlpha
@@ -98,6 +107,7 @@ final class Renderstate {
     let minTextureRenderPipelineState: any MTLRenderPipelineState
     
     let stencilRenderPipelineState: any MTLRenderPipelineState
+    let stencilAllRenderPipelineState: any MTLRenderPipelineState
     let stencilBezierRenderPipelineState: any MTLRenderPipelineState
     
     let invertDepthStencilState: any MTLDepthStencilState
@@ -304,6 +314,18 @@ final class Renderstate {
         stencilD.rasterSampleCount = sampleCount
         stencilRenderPipelineState = try device.makeRenderPipelineState(descriptor: stencilD)
         
+        let stencilAllD = MTLRenderPipelineDescriptor()
+        stencilAllD.isAlphaToCoverageEnabled = true
+        stencilAllD.vertexFunction = library.makeFunction(name: "stencilVertexAll")
+        stencilAllD.vertexBuffers[0].mutability = .immutable
+        stencilAllD.vertexBuffers[1].mutability = .immutable
+        stencilAllD.fragmentFunction = nil
+        stencilAllD.colorAttachments[0].pixelFormat = pixelFormat
+        stencilAllD.colorAttachments[0].writeMask = []
+        stencilAllD.stencilAttachmentPixelFormat = .stencil8
+        stencilAllD.rasterSampleCount = sampleCount
+        stencilAllRenderPipelineState = try device.makeRenderPipelineState(descriptor: stencilAllD)
+        
         let stencilBezierD = MTLRenderPipelineDescriptor()
         stencilBezierD.isAlphaToCoverageEnabled = true
         stencilBezierD.vertexFunction = library.makeFunction(name: "stencilBVertex")
@@ -446,6 +468,9 @@ final class Context {
         encoder.setFragmentTexture(texture?.mtl, index: index)
     }
     
+    func drawTriangle(start i: Int = 0, withCount count: Int) {
+        encoder.drawPrimitives(type: .triangle, vertexStart: i, vertexCount: count)
+    }
     @discardableResult
     func drawTriangle(start i: Int = 0, with counts: [Int]) -> Int {
         counts.reduce(into: i) {
@@ -511,6 +536,9 @@ final class Context {
     
     func setStencilPipeline() {
         encoder.setRenderPipelineState(rs.stencilRenderPipelineState)
+    }
+    func setStencilAllPipeline() {
+        encoder.setRenderPipelineState(rs.stencilAllRenderPipelineState)
     }
     func setStencilBezierPipeline() {
         encoder.setRenderPipelineState(rs.stencilBezierRenderPipelineState)
@@ -977,8 +1005,8 @@ extension CPUNode {
         } else if isClippingChildrenLines, let b = path.bounds?.cg,
             case .color(let color) = fillType {
             ctx.saveGState()
-            ctx.beginTransparencyLayer(in: b, auxiliaryInfo: nil)
             ctx.setAlpha(color.opacity)
+            ctx.beginTransparencyLayer(in: b, auxiliaryInfo: nil)
             let nColor = color.with(opacity: 1)
             var children = children
             for i in children.count.range {

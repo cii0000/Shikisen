@@ -76,6 +76,11 @@ vertex StencilVertex stencilVertex(const device float4 *positions [[buffer(0)]],
     return v;
 }
 
+vertex float4 stencilVertexAll(const uint vid [[vertex_id]]) {
+    float2 positions[3] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
+    return float4(positions[vid], 0, 1);
+}
+
 struct StencilBVertex {
     float4 position [[position]];
     float2 p;

@@ -425,6 +425,9 @@ extension Pose: AppliableTransform {
     static func * (lhs: Pose, rhs: Transform) -> Pose {
         Pose(lhs.transform * rhs)
     }
+    static func *= (lhs: inout Self, rhs: Transform) {
+        lhs = lhs * rhs
+    }
 }
 extension Pose: Interpolatable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
@@ -461,5 +464,8 @@ extension Pose {
               scale: .init(width: lhs.scale.width * rhs.scale.width,
                            height: lhs.scale.height * rhs.scale.height),
               rotation: lhs.rotation + rhs.rotation)
+    }
+    static func += (lhs: inout Self, rhs: Self) {
+        lhs = lhs + rhs
     }
 }

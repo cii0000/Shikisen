@@ -1305,64 +1305,6 @@ extension Sheet {
         mainFrame != Sheet.defaultBounds ? (mainFrame, false) : (bounds, true)
     }
     
-    static func clipped(_ lines: [Line], in bounds: Rect,
-                        minSplitLineWidth: Double) -> [Line] {
-        let lassoLine = Line(controls:
-                                [.init(point: bounds.minXMinYPoint),
-                                 .init(point: bounds.minXMinYPoint),
-                                 .init(point: bounds.minXMaxYPoint),
-                                 .init(point: bounds.minXMaxYPoint),
-                                 .init(point: bounds.maxXMaxYPoint),
-                                 .init(point: bounds.maxXMaxYPoint),
-                                 .init(point: bounds.maxXMinYPoint),
-                                 .init(point: bounds.maxXMinYPoint)])
-        let lasso = Lasso(line: lassoLine)
-        return lines.reduce(into: [Line]()) {
-            if let splitedLine = lasso.splitedLine(with: $1) {
-                switch splitedLine {
-                case .around(let line):
-                    $0.append(line)
-                case .split((var inLines, _)):
-                    inLines = inLines.filter {
-                        if let b = $0.bounds {
-                            return max(b.width, b.height)
-                            > minSplitLineWidth
-                        } else {
-                            return true
-                        }
-                    }
-                    
-                    if !inLines.isEmpty {
-                        let idI: Int
-                        if inLines.count == 1 {
-                            idI = 0
-                        } else {
-                            var maxD = 0.0, j = 0
-                            for (k, l) in inLines.enumerated() {
-                                let d = l.length()
-                                if d > maxD {
-                                    j = k
-                                    maxD = d
-                                }
-                            }
-                            idI = j
-                        }
-                        inLines[idI].interID = $1.interID
-                        inLines[idI].interType = $1.interType
-                        
-                        $0 += inLines
-                    }
-                }
-            }
-        }
-    }
-    static func clipped(_ planes: [Plane], in bounds: Rect) -> [Plane] {
-        planes.filter { $0.path.intersects(bounds) }
-    }
-    static func clipped(_ texts: [Text], in bounds: Rect) -> [Text] {
-        texts.filter { bounds.contains($0.origin) }
-    }
-    
     func color(at p: Point) -> UUColor {
         if let plane = picture.planes.reversed().first(where: { $0.path.contains(p) }) {
             return plane.uuColor

@@ -1392,9 +1392,9 @@ final class AnimationView: TimelineView, @unchecked Sendable {
             []
         }
         
-        let nlw = max(lw * 0.5, lw * scale), blw = lw * 4, nblw = lw * 2
+        let nlw = max(lw * 0.5, lw * scale), blw = nlw * 4, nblw = nlw * 2
         let color: Color = removeLineIndex != nil ?
-            .removing : .subSelected
+            .removing : .selected
         var nodes = [Node]()
         var lineNodeDic = [[Line.Control]: Node]()
         for (i, kf) in model.keyframes.enumerated() {
@@ -1411,7 +1411,8 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                     } else {
                         let nLine = isConvertToWorld ? convertToWorld(line) : line
                         let node = Node(path: Path(nLine),
-                                        lineWidth: boldKISet.contains(i) ? nblw : nlw,
+                                        lineWidth: (boldKISet.contains(i) ? nblw :
+                                                        nlw) * (line.interType == .key ? 1.25 : 1),
                                         lineType: .color(color))
                         nodes.append(node)
                         lineNodeDic[line.controls] = node
@@ -3112,7 +3113,7 @@ final class SheetView: View, @unchecked Sendable {
         volumeColor = if isPeak {
             .warning
         } else if lufs > Audio.limitLufs {
-            .lerp(.content, .loudnessWarning,
+            .lerp(.content, .highWarning,
                     t: lufs.clipped(min: Audio.limitLufs, max: Audio.limitLufs + 6, newMin: 0.25, newMax: 1))
         } else {
             Color(white: lufs.clipped(min: Audio.limitLufs - 6, max: Audio.limitLufs, newMin: 1, newMax: 0))
@@ -4221,6 +4222,13 @@ final class SheetView: View, @unchecked Sendable {
                         let lineNode = animationView.elementViews[kv.index].linesView
                             .elementViews[$1.index].node.clone
                         lineNode.lineType = .color(.selected)
+                        
+                        let lw = Line.defaultLineWidth
+                        let nlw = max(lw * 0.5, lw * screenToWorldScale)
+                        lineNode.lineWidth = nlw * (animationView.elementViews[kv.index].linesView
+                            .elementViews[$1.index].model.interType == .key ? 1.25 : 1)
+                        
+                        lineNode.pose = keyframePose
                         if let b = lineNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4251,6 +4259,13 @@ final class SheetView: View, @unchecked Sendable {
                         let lineNode = animationView.elementViews[kv.index].linesView
                             .elementViews[$1.index].node.clone
                         lineNode.lineType = .color(.selected)
+                        
+                        let lw = Line.defaultLineWidth
+                        let nlw = max(lw * 0.5, lw * screenToWorldScale)
+                        lineNode.lineWidth = nlw * (animationView.elementViews[kv.index].linesView
+                            .elementViews[$1.index].model.interType == .key ? 1.25 : 1)
+                        
+                        lineNode.pose = keyframePose
                         if let b = lineNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4279,6 +4294,13 @@ final class SheetView: View, @unchecked Sendable {
                         let lineNode = animationView.elementViews[iv.index].linesView
                             .elementViews[$1].node.clone
                         lineNode.lineType = .color(.removing)
+                        
+                        let lw = Line.defaultLineWidth
+                        let nlw = max(lw * 0.5, lw * screenToWorldScale)
+                        lineNode.lineWidth = nlw * (animationView.elementViews[iv.index].linesView
+                            .elementViews[$1].model.interType == .key ? 1.25 : 1)
+                        
+                        lineNode.pose = keyframePose
                         if let b = lineNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4309,6 +4331,7 @@ final class SheetView: View, @unchecked Sendable {
                         let planeNode = animationView.elementViews[kv.index].planesView
                             .elementViews[$1.index].node.clone
                         planeNode.fillType = .color(.selected)
+                        planeNode.pose = keyframePose
                         if let b = planeNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4337,6 +4360,7 @@ final class SheetView: View, @unchecked Sendable {
                         let planeNode = animationView.elementViews[kv.index].planesView
                             .elementViews[$1.index].node.clone
                         planeNode.fillType = .color(.selected)
+                        planeNode.pose = keyframePose
                         if let b = planeNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4365,6 +4389,7 @@ final class SheetView: View, @unchecked Sendable {
                         let planeNode = animationView.elementViews[iv.index].planesView
                             .elementViews[$1].node.clone
                         planeNode.fillType = .color(.removing)
+                        planeNode.pose = keyframePose
                         if let b = planeNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4395,6 +4420,13 @@ final class SheetView: View, @unchecked Sendable {
                         let lineNode = animationView.elementViews[kv.index].draftLinesView
                             .elementViews[$1.index].node.clone
                         lineNode.lineType = .color(.selected)
+                        
+                        let lw = Line.defaultLineWidth
+                        let nlw = max(lw * 0.5, lw * screenToWorldScale)
+                        lineNode.lineWidth = nlw * (animationView.elementViews[kv.index].linesView
+                            .elementViews[$1.index].model.interType == .key ? 1.25 : 1)
+                        
+                        lineNode.pose = keyframePose
                         if let b = lineNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4420,6 +4452,13 @@ final class SheetView: View, @unchecked Sendable {
                         let lineNode = animationView.elementViews[iv.index].draftLinesView
                             .elementViews[$1].node.clone
                         lineNode.lineType = .color(.removing)
+                        
+                        let lw = Line.defaultLineWidth
+                        let nlw = max(lw * 0.5, lw * screenToWorldScale)
+                        lineNode.lineWidth = nlw * (animationView.elementViews[iv.index].linesView
+                            .elementViews[$1].model.interType == .key ? 1.25 : 1)
+                        
+                        lineNode.pose = keyframePose
                         if let b = lineNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4451,6 +4490,7 @@ final class SheetView: View, @unchecked Sendable {
                         let planeNode = animationView.elementViews[kv.index].draftPlanesView
                             .elementViews[$1.index].node.clone
                         planeNode.fillType = .color(.selected)
+                        planeNode.pose = keyframePose
                         if let b = planeNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4477,6 +4517,7 @@ final class SheetView: View, @unchecked Sendable {
                         let planeNode = animationView.elementViews[iv.index].draftPlanesView
                             .elementViews[$1].node.clone
                         planeNode.fillType = .color(.removing)
+                        planeNode.pose = keyframePose
                         if let b = planeNode.bounds {
                             $0 += animationView.convert(b, to: node)
                         }
@@ -4507,24 +4548,21 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 
                 let idSet = Set(kvs.flatMap { $0.value.map { $0.value.id } })
-                var nodes = [Node]()
                 let rect = model.animation.keyframes.enumerated().reduce(into: Rect?.none) { (n, v) in
                     n += v.element.picture.lines.enumerated().reduce(into: Rect?.none) {
                         if idSet.contains($1.element.interID) {
                             let lineNode = animationView.elementViews[v.offset].linesView
-                                .elementViews[$1.offset].node.clone
-                            lineNode.lineType = .color(.selected)
+                                .elementViews[$1.offset].node
                             if let b = lineNode.bounds {
                                 $0 += animationView.convert(b, to: node)
                             }
-                            nodes.append(lineNode)
                         }
                     }
                 }
                 
                 updateTimeline()
                 
-                return (rect, nodes)
+                return (rect, [])
             } else {
                 for kv in kvs {
                     for iov in kv.value {

@@ -310,35 +310,12 @@ extension Line: Interpolatable {
             guard line.controls.count >= 3 else { return [(li: Int, ci: Int, t: Double)]() }
             let allD = line.length()
             
-            let ll = LinearLine(line.firstPoint, line.lastPoint)
-            var maxD = 0.0, centerI: Int?
-            if line.firstPoint != line.lastPoint {
-                (0 ... line.maxBezierIndex).forEach { ci in
-                    let d = ll.distance(from: line.bezier(at: ci).position(withT: 0.5))
-                    if d > maxD {
-                        maxD = d
-                        centerI = ci
-                    }
-                }
-                
-                if maxD / line.firstPoint.distance(line.lastPoint) < 0.1 {
-                    centerI = nil
-                }
-            }
-            
             return (0 ... line.maxBezierIndex).map { ci in
                 let t = allD == 0 ?
                 0 :
                 line.length(with: .init(startIndexValue: line.firstIndexValue,
                                         endIndexValue: .init(index: ci, t: 0.5))) / allD
-                let nt = if let centerI {
-                    ci < centerI ?
-                    Double(ci).clipped(min: 0, max: .init(centerI), newMin: 0, newMax: 0.5) :
-                    Double(ci).clipped(min: .init(centerI), max: .init(line.maxBezierIndex), newMin: 0.5, newMax: 1)
-                } else {
-                    1.0
-                }
-                return (li, ci, t * nt)
+                return (li, ci, t)
             }
         }
         let vs = tss.sorted { $0.t < $1.t }
@@ -352,7 +329,7 @@ extension Line: Interpolatable {
             if vi + 1 < vs.count {
                 for nv in vs[(vi + 1)...] {
                     if nv.li != v.li {
-                        if v.t.distance(nv.t) > 0.2 { break }
+                        if v.t.distance(nv.t) > 0.1 { break }
                         if !filledLIs[nv.li] {
                             filledLss[nv.li][nv.ci] = true
                             filledLIs[nv.li] = true
@@ -371,7 +348,7 @@ extension Line: Interpolatable {
         let nLines = zip(lines, splitLTss).map { line, splitLTs in
             var line = line
             for t in splitLTs {
-                line.split(t: t)
+                line.split(atT: t)
             }
             return line
         }
@@ -398,6 +375,39 @@ extension Line: Interpolatable {
                         size: lines.first?.size ?? Line.defaultLineWidth,
                         uuColor: lines.first?.uuColor ?? Line.defaultUUColor)
         }
+    }
+    
+    func normalized() -> Self {
+        let centerP = Point(controls.mean { $0.point.x } ?? 0,
+                            controls.mean { $0.point.y } ?? 0)
+        var n = self
+        n.controls = n.controls.map {
+            var n = $0
+            n.point -= centerP
+            return n
+        }
+        let scale = max(controls.maxValue { abs($0.point.x) } ?? 0,
+                        controls.maxValue { abs($0.point.y) } ?? 0)
+        guard scale > 0 else { return n }
+        let rScale = 1 / scale
+        n.controls = n.controls.map {
+            var n = $0
+            n.point *= rScale
+            return n
+        }
+        n.size *= rScale
+        return n
+    }
+    func isFlipped(_ otherLine: Self) -> Bool {
+        let nl0 = normalized(), nl1 = otherLine.normalized()
+        let nrl1 = nl1.reversed()
+        let ts = (0 ... 8).map { Double($0) / 8 }
+        let d0 = ts.sum { nl0.position(atT: $0).distance(nl1.position(atT: $0)) }
+        let d1 = ts.sum { nl0.position(atT: $0).distance(nrl1.position(atT: $0)) }
+        return d0 > d1
+    }
+    func unflippedLine(_ otherLine: Self) -> Self {
+        isFlipped(otherLine) ? self : reversed()
     }
 }
 extension Line: AppliableTransform {
@@ -870,7 +880,10 @@ extension Line {
             controls.insert(lc, at: i + 2)
         }
     }
-    mutating func split(t: Double) {
+    func lineIndexValue(atT t: Double) -> LineIndexValue {
+        if t == 0 { return .init(index: 0, t: 0) }
+        else if t == 1 { return .init(index: maxBezierIndex, t: 1) }
+        
         let l = length() * t
         var allD = 0.0, liv: LineIndexValue?
         for (bi, b) in bezierSequence.enumerated() {
@@ -883,8 +896,17 @@ extension Line {
             }
             allD += d
         }
-        let nliv = liv ?? LineIndexValue(index: maxBezierIndex, t: 0.99)
+        return liv ?? LineIndexValue(index: maxBezierIndex, t: 1)
+    }
+    mutating func split(atT t: Double) {
+        let nliv = lineIndexValue(atT: t)
         split(t: nliv.t, at: nliv.index)
+    }
+    func position(at liv: LineIndexValue) -> Point {
+        bezier(at: liv.index).position(withT: liv.t)
+    }
+    func position(atT t: Double) -> Point {
+        position(at: lineIndexValue(atT: t))
     }
     
     func splited(t: Double) -> (l0: Line, l1: Line) {
@@ -1802,38 +1824,6 @@ extension Line {
             }
         }
         return values
-    }
-    
-    func normalized() -> Self {
-        let centerP = Point(controls.mean { $0.point.x } ?? 0,
-                            controls.mean { $0.point.y } ?? 0)
-        var n = self
-        n.controls = n.controls.map {
-            var n = $0
-            n.point -= centerP
-            return n
-        }
-        let scale = max(controls.maxValue { abs($0.point.x) } ?? 0,
-                        controls.maxValue { abs($0.point.y) } ?? 0)
-        guard scale > 0 else { return n }
-        let rScale = 1 / scale
-        n.controls = n.controls.map {
-            var n = $0
-            n.point *= rScale
-            return n
-        }
-        n.size *= rScale
-        return n
-    }
-    func noCrossLine(_ otherLine: Self) -> Self {
-        let nl0 = normalized(), nl1 = otherLine.normalized()
-        let ls = Line.interpolatable([nl0, nl1])
-        let l0 = ls[0], l1 = ls[1]
-        let lrs = Line.interpolatable([nl0, nl1.reversed()])
-        let l0r = lrs[0], l1r = lrs[1]
-        let l0l1d = zip(l0.controls, l1.controls).sum { $0.distance($1) }
-        let l0l1rd = zip(l0r.controls, l1r.controls).sum { $0.distance($1) }
-        return l0l1d < l0l1rd ? self : reversed()
     }
     
     func points(fromBezierCount bCount: Int) -> [Point] {

@@ -943,17 +943,12 @@ extension Node {
         }
         
         if isClippingChildrenLines {
-            ctx.setStencilPipeline()
+            ctx.setStencilAllPipeline()
             ctx.setReplaceDepthStencil()
             ctx.setStencilReferenceValue(0)
-            if let fillPathBuffer = fillPathBuffer {
-                if path.isPolygon {
-                    ctx.setVertex(fillPathBuffer, at: 0)
-                    ctx.setVertex(bytes: transformBytes,
-                                  length: transformLength, at: 1)
-                    ctx.drawTriangleStrip(with: fillPathBufferVertexCounts)
-                }
-            }
+            ctx.drawTriangle(withCount: 3)
+            
+            ctx.setStencilPipeline()
             ctx.setReplaceDepthStencil()
             ctx.setStencilReferenceValue(1)
             children.forEach {
@@ -984,7 +979,8 @@ extension Node {
                     }
                 }
             }
-            if let fillPathBuffer = fillPathBuffer {
+            
+            if let allPathBuffer = Renderer.shared.allPathBuffer {
                 if path.isPolygon {
                     if let fillColorBuffer = fillColorBuffer {
                         switch blendType {
@@ -1001,25 +997,20 @@ extension Node {
                         }
                         
                         ctx.setReversedClippingDepthStencil()
-                        ctx.setVertex(fillPathBuffer, at: 0)
+                        ctx.setVertex(allPathBuffer, at: 0)
                         ctx.setVertex(fillColorBuffer, at: 1)
-                        ctx.setVertex(bytes: transformBytes,
-                                      length: transformLength, at: 2)
+                        ctx.setVertex(bytes: Renderer.shared.allTransformBytes,
+                                      length: Renderer.shared.allTransformLength, at: 2)
                         ctx.drawTriangleStrip(with: fillPathBufferVertexCounts)
                     }
                 }
             }
-            ctx.setStencilPipeline()
+            
+            ctx.setStencilAllPipeline()
             ctx.setReplaceDepthStencil()
             ctx.setStencilReferenceValue(0)
-            if let fillPathBuffer = fillPathBuffer {
-                if path.isPolygon {
-                    ctx.setVertex(fillPathBuffer, at: 0)
-                    ctx.setVertex(bytes: transformBytes,
-                                  length: transformLength, at: 1)
-                    ctx.drawTriangleStrip(with: fillPathBufferVertexCounts)
-                }
-            }
+            ctx.drawTriangle(withCount: 3)
+            
             ctx.setNormalDepthStencil()
         } else {
             children.forEach { $0.draw(currentTransform: transform,

@@ -1634,7 +1634,18 @@ final class DraftAction: Action {
                     isChanged = true
                 }
             } else if let sheetView = rootView.sheetView(at: p) {
-                if sheetView.model.score.isEnabled {
+                if sheetView.containsSelectedLine(sheetView.convertFromWorld(p),
+                                                  scale: rootView.screenToWorldScale),
+                   sheetView.animationView.keyframeView.selectedLineIs.count == 1 {
+                    
+                    let lineI = sheetView.animationView.keyframeView.selectedLineIs[0]
+                    let line = sheetView.model.picture.lines[lineI]
+                    sheetView.newUndoGroup()
+                    sheetView.unselect()
+                    sheetView.removeLines(at: [lineI])
+                    _ = sheetView.lassoErase(with: Lasso(line: line), isRemove: true, isDraft: true,
+                                             isUpdatedNewUndoGroup: true)
+                } else if sheetView.model.score.isEnabled {
                     let nis = (0 ..< sheetView.model.score.draftNotes.count).map { $0 }
                     if !nis.isEmpty {
                         let scoreView = sheetView.scoreView

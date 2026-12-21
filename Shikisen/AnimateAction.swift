@@ -1429,6 +1429,61 @@ final class InterpolateAction: InputKeyEventAction {
                             .map { IndexValue(value: $0.value, index: $0.key) }
                         updateUndoGroup()
                         sheetView.set(nnidivs)
+                        
+                        var repLIVs = [IndexValue<[IndexValue<Line>]>]()
+                        for kiv in nnidivs {
+                            var livs = [IndexValue<Line>]()
+                            for liv in kiv.value {
+                                let nki = kiv.index, id = liv.value.id
+                                
+                                var oLine: Line?
+                                if oRootKI != nRootKI,
+                                   let ooLine = oldLines.first(where: { $0.interID == id }) {
+                                    oLine = ooLine
+                                } else {
+                                    func oldLine(at ki: Int) -> (isStop: Bool, line: Line?) {
+                                        guard let fLine
+                                            = sheetView.model.animation.keyframes[ki]
+                                            .picture.lines
+                                            .first(where: { $0.interID == id })
+                                        else { return (true, nil) }
+                                        if fLine.interType == .key {
+                                            return (true, fLine)
+                                        }
+                                        return (false, nil)
+                                    }
+                                    for ki in (0 ..< nki).reversed() {
+                                        let v = oldLine(at: ki)
+                                        oLine = v.line
+                                        if v.isStop { break }
+                                    }
+                                    if oLine == nil {
+                                        for ki in nki + 1 ..< sheetView.model.animation.keyframes.count {
+                                            let v = oldLine(at: ki)
+                                            oLine = v.line
+                                            if v.isStop { break }
+                                        }
+                                    }
+                                }
+                                if let oLine {
+                                    let nLine = animationView.model
+                                        .keyframes[kiv.index].picture.lines[liv.index]
+                                    if oLine.isFlipped(nLine) {
+                                        nodes.forEach {
+                                            $0.lineType = .color(.highWarning)
+                                        }
+                                        let nnLine = nLine.reversed()
+                                        livs.append(.init(nnLine, at: liv.index))
+                                    }
+                                }
+                            }
+                            if !livs.isEmpty {
+                                repLIVs.append(.init(livs, at: kiv.index))
+                            }
+                        }
+                        if !repLIVs.isEmpty {
+                            sheetView.replaceKeyLines(repLIVs)
+                        }
                     }
                     
                     let oldLineDic = oldLines.reduce(into: [UUID: Line]()) { $0[$1.interID] = $1 }
@@ -1515,7 +1570,6 @@ final class InterpolateAction: InputKeyEventAction {
 }
 extension SheetView {
     func interpolation(_ ids: [UUID], fromRoot fromRKI: Int, toRoot toRKI: Int,
-                       isEnabledFlip: Bool = false,
                        isNewUndoGroup: Bool) {
         var interOptionIVs = [Int: [IndexValue<InterOption>]](),
             repLIVs = [Int: [IndexValue<Line>]](),
@@ -1626,7 +1680,7 @@ extension SheetView {
             }
             var keys = [Interpolator.Key(kts[fki].keyframe.picture.lines[fli], t: 0,
                                           kts[fki].keyframe.type)]
-            var fromKeyI = 0, ki = fki, dur: Rational = 0
+            var ki = fki, dur: Rational = 0
             var kiAndTimes = [(ki: Int, time: Rational)]()
             repeat {
                 let oldTime = kts[ki].time
@@ -1643,30 +1697,12 @@ extension SheetView {
                     }
                     keys.append(.init(kts[ki].keyframe.picture.lines[li], t: Double(dur),
                                       kts[ki].keyframe.type))
-                    if ki == fromKI {
-                        fromKeyI = keys.count - 1
-                    }
                 } else {
                     if isEnabledKIs.contains(ki) {
                         kiAndTimes.append((ki, dur))
                     }
                 }
             } while ki != lki
-            
-            if isEnabledFlip {
-                var line = keys[fromKeyI].value
-                for i in fromKeyI + 1 ..< keys.count {
-                    let nLine = keys[i].value.noCrossLine(line)
-                    keys[i].value = nLine
-                    line = nLine
-                }
-                line = keys[fromKeyI].value
-                for i in (0 ..< fromKeyI).reversed() {
-                    let nLine = keys[i].value.noCrossLine(line)
-                    keys[i].value = nLine
-                    line = nLine
-                }
-            }
             
             let interpolation = Interpolator(keys: keys, maxT: Double(dur), isLoop: isLoop)
             for (ki, time) in kiAndTimes {

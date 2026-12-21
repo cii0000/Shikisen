@@ -313,6 +313,22 @@ extension Sequence {
         }
         return minE
     }
+    func max<V: Comparable>(by handler: (Element) throws -> V) rethrows -> Element? {
+        var maxV: V?, maxE: Element?
+        for e in self {
+            let v = try handler(e)
+            if let aMaxV = maxV {
+                if v > aMaxV {
+                    maxV = v
+                    maxE = e
+                }
+            } else {
+                maxV = v
+                maxE = e
+            }
+        }
+        return maxE
+    }
 }
 
 extension Array {

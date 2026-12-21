@@ -1170,8 +1170,7 @@ final class LineAction: Action {
             tempLine.size = lineWidth
             
             guard !(tempLine.length() * rootView.worldToScreenScale < (event.isTablet ? 0.1 : 2) &&
-                  event.time - beganTime < 3),
-                  let lb = tempLine.bounds else {
+                  event.time - beganTime < 3), tempLine.bounds != nil else {
                 tempLineNode?.removeFromParent()
                 tempLineNode = nil
                 if isStraight {
@@ -1191,9 +1190,7 @@ final class LineAction: Action {
                 return
             }
             
-            if centerBounds.contains(lb),
-               let sheetView = rootView.madeSheetView(at: centerSHP) {
-                
+            if let sheetView = rootView.madeSheetView(at: centerSHP) {
                 let tempLine = sheetView.animationView.convert(tempLine, from: sheetView.node)
                 
                 if !isUpdatedNewUndoGroupSheetViews.contains(sheetView) {
@@ -1214,35 +1211,6 @@ final class LineAction: Action {
                         sheetView.insert([.init(tempLine, at: 0)])
                     } else {
                         sheetView.append(tempLine)
-                    }
-                }
-            } else {
-                var isWorldNewUndoGroup = true
-                for shp in nearestShps {
-                    let b = rootView.sheetFrame(with: shp) - centerOrigin
-                    if lb.intersects(b),
-                       let sheetView = rootView.madeSheetView(at: shp, isNewUndoGroup: isWorldNewUndoGroup) {
-                        isWorldNewUndoGroup = false
-                        let nLine = tempLine * Transform(translation: -b.origin)
-                        if let b = sheetView.node.bounds {
-                            let oLines = Sheet.clipped([nLine], in: b,
-                                                       minSplitLineWidth: rootView.worldLineWidth * 4)
-                            let nLines = sheetView.animationView.convert(oLines,
-                                                                         from: sheetView.node)
-                            
-                            if !nLines.isEmpty {
-                                if !isUpdatedNewUndoGroupSheetViews.contains(sheetView) {
-                                    sheetView.newUndoGroup()
-                                    sheetView.unselect()
-                                }
-                                if uuColor == Line.splittableUUColor {
-                                    sheetView.insert(nLines.enumerated()
-                                        .map { IndexValue($0.element, at: $0.offset) })
-                                } else {
-                                    sheetView.append(nLines)
-                                }
-                            }
-                        }
                     }
                 }
             }
