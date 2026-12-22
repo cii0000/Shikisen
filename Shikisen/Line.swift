@@ -306,55 +306,8 @@ extension Line: Interpolatable {
         return line
     }
     private static func interpolatable(_ lines: [Line]) -> [Line] {
-        let tss: [(li: Int, ci: Int, t: Double)] = lines.enumerated().flatMap { (li, line) in
-            guard line.controls.count >= 3 else { return [(li: Int, ci: Int, t: Double)]() }
-            let allD = line.length()
-            
-            return (0 ... line.maxBezierIndex).map { ci in
-                let t = allD == 0 ?
-                0 :
-                line.length(with: .init(startIndexValue: line.firstIndexValue,
-                                        endIndexValue: .init(index: ci, t: 0.5))) / allD
-                return (li, ci, t)
-            }
-        }
-        let vs = tss.sorted { $0.t < $1.t }
-        
-        var splitLTss = lines.map { _ in [Double]() }
-        var filledLss = lines.map { $0.controls.map { _ in false } }
-        for (vi, v) in vs.enumerated() {
-            guard !filledLss[v.li][v.ci] else { continue }
-            filledLss[v.li][v.ci] = true
-            var filledLIs = Array(repeating: false, count: lines.count)
-            if vi + 1 < vs.count {
-                for nv in vs[(vi + 1)...] {
-                    if nv.li != v.li {
-                        if v.t.distance(nv.t) > 0.1 { break }
-                        if !filledLIs[nv.li] {
-                            filledLss[nv.li][nv.ci] = true
-                            filledLIs[nv.li] = true
-                        }
-                    } else {
-                        break
-                    }
-                }
-            }
-            for (li, isFilled) in filledLIs.enumerated() {
-                guard v.li != li, !isFilled else { continue }
-                splitLTss[li].append(v.t)
-            }
-        }
-        
-        let nLines = zip(lines, splitLTss).map { line, splitLTs in
-            var line = line
-            for t in splitLTs {
-                line.split(atT: t)
-            }
-            return line
-        }
-        
-        let count = nLines.maxValue { $0.controls.count } ?? 0
-        return nLines.map { $0.with(count: count) }
+        let count = lines.maxValue { $0.controls.count } ?? 0
+        return lines.map { $0.with(count: count) }
     }
     init(lines: [Line]) {
         if lines.count == 1 {
@@ -398,16 +351,27 @@ extension Line: Interpolatable {
         n.size *= rScale
         return n
     }
-    func isFlipped(_ otherLine: Self) -> Bool {
-        let nl0 = normalized(), nl1 = otherLine.normalized()
+    func isFlipped(_ other: Self) -> Bool {
+        let nl0 = normalized(), nl1 = other.normalized()
         let nrl1 = nl1.reversed()
         let ts = (0 ... 8).map { Double($0) / 8 }
         let d0 = ts.sum { nl0.position(atT: $0).distance(nl1.position(atT: $0)) }
         let d1 = ts.sum { nl0.position(atT: $0).distance(nrl1.position(atT: $0)) }
         return d0 > d1
     }
-    func unflippedLine(_ otherLine: Self) -> Self {
-        isFlipped(otherLine) ? self : reversed()
+    func unflipped(_ other: Self) -> Self {
+        isFlipped(other) ? reversed() : self
+    }
+    func withInterpolatable(_ other: Self) -> Self {
+        guard Double(count).absRatio(Double(other.count)) < 1.5 else { return self }
+        let allD = other.length()
+        guard allD > 0 else { return self }
+        let ts = (0 ... other.maxBezierIndex).map { ci in
+            other.length(with: .init(startIndexValue: other.firstIndexValue,
+                                     endIndexValue: .init(index: ci, t: 0.5))) / allD
+        }
+        return .init(controls: [controls.first!] + ts.map { control(atT: $0) } + [controls.last!],
+                     size: size, interID: interID, interType: interType, uuColor: uuColor)
     }
 }
 extension Line: AppliableTransform {
@@ -772,6 +736,28 @@ extension Line {
         return Line(controls: cs, size: size, interID: interID, uuColor: uuColor)
     }
     func warpedBezierWith(deltaPoint dp: Point, at fl: FirstOrLast?) -> Line {
+        if let fl {
+            let (anchorP, fp) = switch fl {
+            case .first: (lastPoint, firstPoint)
+            case .last: (firstPoint, lastPoint)
+            }
+            let np = fp + dp
+            let dTransform = Transform.identity.translated(by: -anchorP)
+            let drTransform = dTransform.inverted()
+            let d = fp.distance(anchorP)
+            if d > 0 {
+                let scale = np.distance(anchorP) / d
+                let rotate = Point.differenceAngle(fp, anchorP, np) - .pi
+                let transform = dTransform
+                    .rotated(by: -fp.angle(anchorP))
+                    .scaledBy(x: scale, y: 1)
+                    .rotated(by: fp.angle(anchorP) + rotate) * drTransform
+                var nLine = self * transform
+                nLine.controls[fl].point = np
+                return nLine
+            }
+        }
+        
         let ll = LinearLine(firstPoint, lastPoint)
         var dcp = firstPoint, maxDSq = 0.0
         for c in controls {
@@ -905,8 +891,16 @@ extension Line {
     func position(at liv: LineIndexValue) -> Point {
         bezier(at: liv.index).position(withT: liv.t)
     }
+    func control(at liv: LineIndexValue) -> Line.Control {
+        .init(point: bezier(at: liv.index).position(withT: liv.t),
+              weight: 0.5,
+              pressure: pressureInterpolation(at: liv.index).position(withT: liv.t))
+    }
     func position(atT t: Double) -> Point {
         position(at: lineIndexValue(atT: t))
+    }
+    func control(atT t: Double) -> Line.Control {
+        control(at: lineIndexValue(atT: t))
     }
     
     func splited(t: Double) -> (l0: Line, l1: Line) {
@@ -951,8 +945,14 @@ extension Line {
     }
     
     func with(size: Double) -> Self {
-        .init(controls: controls, size: size,
-              interID: interID, interType: interType, uuColor: uuColor)
+        var line = self
+        line.size = size
+        return line
+    }
+    func with(uuColor: UUColor) -> Self {
+        var line = self
+        line.uuColor = uuColor
+        return line
     }
     
     var firstIndexValue: LineIndexValue {

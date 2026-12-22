@@ -580,7 +580,7 @@ final class APasteAction: Action {
             return true
         } else if let sheetView = rootView.sheetView(at: p),
                   let lineView = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
-                                                     scale: 1 / rootView.worldToScreenScale)?.lineView {
+                                                     scale: rootView.screenToWorldScale)?.lineView {
             let t = Transform(translation: -sheetView.convertFromWorld(p))
             let ssv = SheetValue(lines: [sheetView.animationView.convert(lineView.model, to: sheetView.node)],
                                  planes: [], texts: [],
@@ -593,7 +593,7 @@ final class APasteAction: Action {
                 Pasteboard.shared.copiedObjects = [.sheetValue(ssv)]
             }
             
-            let scale = 1 / rootView.worldToScreenScale
+            let scale = rootView.screenToWorldScale
             let lw = Line.defaultLineWidth
             let selectedNode = Node(path: sheetView.animationView.convertToWorld(lineView.node.path),
                                     lineWidth: sheetView.animationView.convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale)),
@@ -622,7 +622,7 @@ final class APasteAction: Action {
                                                            .string(text.string)]
                     }
                 }
-                let scale = 1 / rootView.worldToScreenScale
+                let scale = rootView.screenToWorldScale
                 selectingLineNode.children = [Node(path: node.path,
                                                    lineWidth: Line.defaultLineWidth * scale,
                                                    lineType: .color(.selected),
@@ -658,7 +658,7 @@ final class APasteAction: Action {
             }
             let paths = textView.typesetter.allPaddingRects()
                 .map { Path(textView.convertToWorld($0)) }
-            let scale = 1 / rootView.worldToScreenScale
+            let scale = rootView.screenToWorldScale
             selectingLineNode.children = paths.map {
                 Node(path: $0,
                      lineWidth: Line.defaultLineWidth * scale,
@@ -1173,7 +1173,7 @@ final class APasteAction: Action {
         } else if let sheetView = rootView.sheetView(at: p),
                   let (lineView, li) = sheetView
             .lineTuple(at: sheetView.convertFromWorld(p),
-                       scale: 1 / rootView.worldToScreenScale) {
+                       scale: rootView.screenToWorldScale) {
             
             let sheetP = sheetView.convertFromWorld(p)
             let t = Transform(translation: -sheetP)
@@ -1187,7 +1187,7 @@ final class APasteAction: Action {
             Pasteboard.shared.copiedObjects = [.sheetValue(ssv)]
             
             if sheetView.model.isEnabledAnimation {
-                let scale = 1 / rootView.worldToScreenScale
+                let scale = rootView.screenToWorldScale
                 let nodes = sheetView.animationView.interpolationNodes(from: [lineView.model.interID], scale: scale,
                                                                        removeLineIndex: li)
                 if nodes.count > 1 {
@@ -1994,7 +1994,7 @@ final class APasteAction: Action {
             
             let idSet = Set(ids)
             let lw = Line.defaultLineWidth
-            let scale = 1 / rootView.worldToScreenScale
+            let scale = rootView.screenToWorldScale
             
             var nodes = [Node]()
             for keyframe in sheetView.model.animation.keyframes {
@@ -3932,7 +3932,7 @@ final class CopyColorAction: InputKeyEventAction {
                                                                  scale: rootView.screenToWorldScale) {
                 
                 func show(_ ps: [Point], color: Color) {
-                    let scale = 1 / rootView.worldToScreenScale
+                    let scale = rootView.screenToWorldScale
                     let lw = Line.defaultLineWidth
                     let nlw = max(lw * 1.5, lw * 2.5 * scale, 1 * scale)
                     

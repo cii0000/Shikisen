@@ -2851,30 +2851,15 @@ final class MoveLineAction: DragEventAction {
                             if li == lineI {
                                 beganLIVs.append(.init(value: line, index: li))
                                 beganFOLs.append(pointI == 0 ? .first : .last)
-                            } else if line.firstPoint == p {
+                            } else if line.firstPoint.isApproximatelyEqual(p, tolerance: 0.001) {
                                 beganLIVs.append(.init(value: line, index: li))
                                 beganFOLs.append(.first)
-                            } else if line.lastPoint == p {
+                            } else if line.lastPoint.isApproximatelyEqual(p, tolerance: 0.001) {
                                 beganLIVs.append(.init(value: line, index: li))
                                 beganFOLs.append(.last)
                             }
                         }
                     }
-                }
-                
-                var lines = sheetView.keyframeView.linesView.model
-                lines.remove(at: lineI)
-                
-                let nnp = pointI == 0 || pointI == beganLine.mainPointCount - 1 ?
-                LineAction.snap(pointI == 0 ? .first : .last, beganLine,
-                                isSnapSelf: true,
-                                distanceScale: 2,
-                                screenToWorldScale: rootView.screenToWorldScale,
-                                from: lines)?.point :
-                nil
-                if nnp != nil {
-                    lastSnapTime = event.time
-                    snapP = nnp!
                 }
                 
                 isEnabledFeedback = true
@@ -2913,7 +2898,7 @@ final class MoveLineAction: DragEventAction {
                         let nnp = pointI == 0 || pointI == nLine.mainPointCount - 1 ?
                         LineAction.snap(pointI == 0 ? .first : .last, nLine,
                                         isSnapSelf: true,
-                                        distanceScale: 2,
+                                        distanceScale: 1,
                                         screenToWorldScale: rootView.screenToWorldScale,
                                         from: lines)?.point :
                         nil

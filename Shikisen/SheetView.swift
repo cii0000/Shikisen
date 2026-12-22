@@ -1392,9 +1392,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
             []
         }
         
-        let nlw = max(lw * 0.5, lw * scale), blw = nlw * 4, nblw = nlw * 2
-        let color: Color = removeLineIndex != nil ?
-            .removing : .selected
+        let nlw = convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale))
         var nodes = [Node]()
         var lineNodeDic = [[Line.Control]: Node]()
         for (i, kf) in model.keyframes.enumerated() {
@@ -1407,13 +1405,15 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                 }
                 if isAppend, idSet.contains(line.interID) {
                     if let node = lineNodeDic[line.controls] {
-                        node.lineWidth = blw
+                        node.lineWidth = nlw * 3
+                        node.lineType = .color(removeLineIndex != nil ? .removing : .selected)
                     } else {
                         let nLine = isConvertToWorld ? convertToWorld(line) : line
                         let node = Node(path: Path(nLine),
-                                        lineWidth: (boldKISet.contains(i) ? nblw :
-                                                        nlw) * (line.interType == .key ? 1.25 : 1),
-                                        lineType: .color(color))
+                                        lineWidth: nlw * (ki == i ? 1 :
+                                                            0.5) * (line.interType == .key ? 1 : 0.75),
+                                        lineType: .color(removeLineIndex != nil ?
+                                            .removing : (boldKISet.contains(i) ? .selected : .subSelected)))
                         nodes.append(node)
                         lineNodeDic[line.controls] = node
                     }
@@ -5947,11 +5947,22 @@ final class SheetView: View, @unchecked Sendable {
                 path.intersects($0.element.node.path)
             }
         }
+        let cvs = model.picture.lines.enumerated().reduce(into: [UUColor: ColorValue]()) { (cvs, v) in
+            let lineI = v.offset, line = v.element
+            if line.uuColor == Line.splittedUUColor {
+                if cvs[line.uuColor] == nil {
+                    cvs[line.uuColor] = ColorValue(uuColor: Line.splittableUUColor,
+                                                   lineIs: [lineI])
+                } else {
+                    cvs[line.uuColor]!.lineIs.append(lineI)
+                }
+            }
+        }
         let isRemoveBackground
             = model.backgroundUUColor != Sheet.defalutBackgroundUUColor
             && path == nil
         
-        if isRemoveBackground || !removePlaneValues.isEmpty {
+        if isRemoveBackground || !cvs.isEmpty || !removePlaneValues.isEmpty {
             newUndoGroup()
             unselect()
             
@@ -5961,6 +5972,7 @@ final class SheetView: View, @unchecked Sendable {
                     = [.planesValue(PlanesValue(planes: planes))]
                 removePlanes(at: removePlaneValues.map { $0.offset })
             }
+            cvs.values.forEach { set($0) }
             if isRemoveBackground {
                 set(ColorValue(uuColor: Sheet.defalutBackgroundUUColor,
                                isBackground: true))

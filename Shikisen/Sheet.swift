@@ -754,6 +754,34 @@ extension Animation: BeatRangeType {
         }
     }
     
+    func nearestKeyframeIAndLineI(atLine id: UUID, fromKey nki: Int) -> (keyframeI: Int,
+                                                                         lineI: Int)? {
+        func v(at ki: Int) -> (isStop: Bool, lineI: Int?) {
+            guard let fLineI = keyframes[ki].picture.lines
+                .firstIndex(where: { $0.interID == id })
+            else { return (true, nil) }
+            if keyframes[ki].picture.lines[fLineI].interType == .key {
+                return (true, fLineI)
+            }
+            return (false, nil)
+        }
+        for ki in (0 ..< nki).reversed() {
+            let v = v(at: ki)
+            if let lineI = v.lineI {
+                return (ki, lineI)
+            }
+            if v.isStop { break }
+        }
+        for ki in nki + 1 ..< keyframes.count {
+            let v = v(at: ki)
+            if let lineI = v.lineI {
+                return (ki, lineI)
+            }
+            if v.isStop { break }
+        }
+        return nil
+    }
+    
     static func timeString(fromTime time: Rational, frameRate: Rational) -> String {
         let minusStr = time < 0 ? "-" : ""
         let time = abs(time)

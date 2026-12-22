@@ -216,7 +216,7 @@ final class ASelectVersionAction: Action {
                 }
                 let nf = frame * rootView.worldToScreenTransform
                 if !rootView.isEditingSheet || (nf.width < 6 && nf.height < 6) {
-                    let s = 1 / rootView.worldToScreenScale
+                    let s = rootView.screenToWorldScale
                     let path = Path(frame.outset(by: 4 * s),
                                     cornerRadius: 3 * s)
                     selectingOutlineRootNode.path = path

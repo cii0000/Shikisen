@@ -246,7 +246,7 @@ final class LookUpAction: InputKeyEventAction {
         } else if let sheetView = rootView.sheetView(at: p),
                   let (lineView, li) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
                                                      isEnabledPlane: true,
-                                                     scale: 1 / rootView.worldToScreenScale) {
+                                                     scale: rootView.screenToWorldScale) {
             let line = lineView.model
             let interStr = if line.interType != .none {
                 "\n\t\("Interpolation ID".localized): \(line.interID.uuidString)"

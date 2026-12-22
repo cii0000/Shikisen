@@ -1842,18 +1842,35 @@ final class FillAction: Action {
             rootAction.closeLookingUpAndStop(at: p)
             
             var isChanged = false
-            if let sheetView = rootView.sheetViewWithSelectedPlane(at: p) {
-                sheetView.newUndoGroup()
-                let planes = sheetView.keyframeView.selectedPlaneIs
-                    .map { sheetView.model.picture.planes[$0] }
-                let t = Transform(translation: -sheetView.convertFromWorld(p))
-                sheetView.unselect()
-                sheetView.removePlanes(at: sheetView.keyframeView.selectedPlaneIs)
-                let value = SheetValue(lines: [], planes: planes, texts: [], isSelected: true) * t
-                Pasteboard.shared.copiedObjects = [.sheetValue(value)]
-                rootView.updateSelectedFrame()
-                
-                isChanged = true
+            if let sheetView = rootView.sheetViewWithSelectedLineOrPlane(at: p) {
+                let cvs = sheetView.model.picture.lines.enumerated().reduce(into: [UUColor: ColorValue]()) { (cvs, v) in
+                    let lineI = v.offset, line = v.element
+                    if line.uuColor == Line.splittedUUColor {
+                        if cvs[line.uuColor] == nil {
+                            cvs[line.uuColor] = ColorValue(uuColor: Line.splittableUUColor,
+                                                           lineIs: [lineI])
+                        } else {
+                            cvs[line.uuColor]!.lineIs.append(lineI)
+                        }
+                    }
+                }
+                let planeIs = sheetView.keyframeView.selectedPlaneIs
+                if !cvs.isEmpty || !planeIs.isEmpty {
+                    sheetView.newUndoGroup()
+                    
+                    let planes = planeIs.map { sheetView.model.picture.planes[$0] }
+                    let t = Transform(translation: -sheetView.convertFromWorld(p))
+                    sheetView.unselect()
+                    sheetView.removePlanes(at: planeIs)
+                    cvs.values.forEach { sheetView.set($0) }
+                    
+                    let value = SheetValue(lines: [], planes: planes, texts: [],
+                                           isSelected: true) * t
+                    Pasteboard.shared.copiedObjects = [.sheetValue(value)]
+                    rootView.updateSelectedFrame()
+                    
+                    isChanged = true
+                }
             } else if let sheetView = rootView.sheetView(at: p), sheetView.model.score.isEnabled {
                 let score = sheetView.scoreView.model
                 let scoreP = sheetView.scoreView.convertFromWorld(p)

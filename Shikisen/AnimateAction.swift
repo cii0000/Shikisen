@@ -1319,10 +1319,10 @@ final class InterpolateAction: InputKeyEventAction {
                     }
                     return IndexValue(value: interOption, index: lis[$0])
                 }
-                
+                                   
                 let scale = rootView.screenToWorldScale
                 let lw = Line.defaultLineWidth
-                let blw = max(lw * 1.5, lw * 2.5 * scale, 1 * scale)
+                let blw = sheetView.animationView.convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale))
                 var nodes = [Node](), noNodes = [Node]()
                 
                 let idivsLIs = Set(idivs.map { $0.index })
@@ -1346,10 +1346,6 @@ final class InterpolateAction: InputKeyEventAction {
                     if (!isInterpolated && idLines.isEmpty)
                         || (idLines.count == 1 && idLines[0] == line) {
                         
-                        let lwScale = (oRootKI == nRootKI && !isInterpolated ? 3.0 : 1.0)
-                        nodes.append(Node(path: worldLinePath,
-                                          lineWidth: blw * lwScale,
-                                          lineType: .color(.selected)))
                         return true
                     } else if idLines.isEmpty && isInterpolated {
                         noNodes.append(Node(path: worldLinePath,
@@ -1440,41 +1436,17 @@ final class InterpolateAction: InputKeyEventAction {
                                 if oRootKI != nRootKI,
                                    let ooLine = oldLines.first(where: { $0.interID == id }) {
                                     oLine = ooLine
-                                } else {
-                                    func oldLine(at ki: Int) -> (isStop: Bool, line: Line?) {
-                                        guard let fLine
-                                            = sheetView.model.animation.keyframes[ki]
-                                            .picture.lines
-                                            .first(where: { $0.interID == id })
-                                        else { return (true, nil) }
-                                        if fLine.interType == .key {
-                                            return (true, fLine)
-                                        }
-                                        return (false, nil)
-                                    }
-                                    for ki in (0 ..< nki).reversed() {
-                                        let v = oldLine(at: ki)
-                                        oLine = v.line
-                                        if v.isStop { break }
-                                    }
-                                    if oLine == nil {
-                                        for ki in nki + 1 ..< sheetView.model.animation.keyframes.count {
-                                            let v = oldLine(at: ki)
-                                            oLine = v.line
-                                            if v.isStop { break }
-                                        }
-                                    }
+                                } else if let (ki, oLineI) = sheetView.model.animation
+                                    .nearestKeyframeIAndLineI(atLine: id, fromKey: nki) {
+                                    oLine = sheetView.model.animation.keyframes[ki]
+                                        .picture.lines[oLineI]
                                 }
                                 if let oLine {
                                     let nLine = animationView.model
                                         .keyframes[kiv.index].picture.lines[liv.index]
-                                    if oLine.isFlipped(nLine) {
-                                        nodes.forEach {
-                                            $0.lineType = .color(.highWarning)
-                                        }
-                                        let nnLine = nLine.reversed()
-                                        livs.append(.init(nnLine, at: liv.index))
-                                    }
+                                        .unflipped(oLine)
+                                        .withInterpolatable(oLine)
+                                    livs.append(.init(nLine, at: liv.index))
                                 }
                             }
                             if !livs.isEmpty {
@@ -1519,9 +1491,18 @@ final class InterpolateAction: InputKeyEventAction {
                         sheetView.set(cv)
                     }
                     
-                    let oldKeyframe = animationView.model.keyframe(atRoot: oRootKI)
                     for idiv in nidivs {
-                        guard let li = oldKeyframe.picture.lines.firstIndex(where: { $0.interID == idiv.value.id }) else { continue }
+                        var oldKeyframe = animationView.model.keyframe(atRoot: oRootKI)
+                        let li: Int
+                        if oRootKI != nRootKI,
+                           let oli = oldKeyframe.picture.lines.firstIndex(where: { $0.interID == idiv.value.id }) {
+                            li = oli
+                        } else if let (ki, oLineI) = sheetView.model.animation
+                            .nearestKeyframeIAndLineI(atLine: idiv.value.id, fromKey: nKI) {
+                            oldKeyframe = sheetView.model.animation.keyframes[ki]
+                            li = oLineI
+                        } else { continue }
+                        
                         let upperLineIDs = Set(oldKeyframe.picture.lines[(li + 1)...].map { $0.interID })
                         let nli = animationView.model.keyframes[nKI].picture.lines.firstIndex { upperLineIDs.contains($0.interID) }
                         if let nli, nli != idiv.index {
@@ -1844,7 +1825,7 @@ final class DisconnectAction: InputKeyEventAction {
                     lis = sheetView.keyframeView.selectedLineIs
                     isSelected = true
                 } else {
-                    if let li = sheetView.lineTuple(at: sheetP, scale: 1 / rootView.worldToScreenScale)?.lineIndex {
+                    if let li = sheetView.lineTuple(at: sheetP, scale: rootView.screenToWorldScale)?.lineIndex {
                         lis = [li]
                     } else {
                         lis = []
