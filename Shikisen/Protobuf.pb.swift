@@ -1624,6 +1624,24 @@ nonisolated struct PBKeyframe: Sendable {
 
   var type: PBInterpolatorKeyType = .normal
 
+  var previousPosition: PBPoint {
+    get {_previousPosition ?? PBPoint()}
+    set {_previousPosition = newValue}
+  }
+  /// Returns true if `previousPosition` has been explicitly set.
+  var hasPreviousPosition: Bool {self._previousPosition != nil}
+  /// Clears the value of `previousPosition`. Subsequent reads from it will return its default value.
+  mutating func clearPreviousPosition() {self._previousPosition = nil}
+
+  var nextPosition: PBPoint {
+    get {_nextPosition ?? PBPoint()}
+    set {_nextPosition = newValue}
+  }
+  /// Returns true if `nextPosition` has been explicitly set.
+  var hasNextPosition: Bool {self._nextPosition != nil}
+  /// Clears the value of `nextPosition`. Subsequent reads from it will return its default value.
+  mutating func clearNextPosition() {self._nextPosition = nil}
+
   var id: PBUUID {
     get {_id ?? PBUUID()}
     set {_id = newValue}
@@ -1640,6 +1658,8 @@ nonisolated struct PBKeyframe: Sendable {
   fileprivate var _picture: PBPicture? = nil
   fileprivate var _draftPicture: PBPicture? = nil
   fileprivate var _beat: PBRational? = nil
+  fileprivate var _previousPosition: PBPoint? = nil
+  fileprivate var _nextPosition: PBPoint? = nil
   fileprivate var _id: PBUUID? = nil
 }
 
@@ -2160,11 +2180,31 @@ nonisolated struct PBKeyframeOption: Sendable {
 
   var type: PBInterpolatorKeyType = .normal
 
+  var previousPosition: PBPoint {
+    get {_previousPosition ?? PBPoint()}
+    set {_previousPosition = newValue}
+  }
+  /// Returns true if `previousPosition` has been explicitly set.
+  var hasPreviousPosition: Bool {self._previousPosition != nil}
+  /// Clears the value of `previousPosition`. Subsequent reads from it will return its default value.
+  mutating func clearPreviousPosition() {self._previousPosition = nil}
+
+  var nextPosition: PBPoint {
+    get {_nextPosition ?? PBPoint()}
+    set {_nextPosition = newValue}
+  }
+  /// Returns true if `nextPosition` has been explicitly set.
+  var hasNextPosition: Bool {self._nextPosition != nil}
+  /// Clears the value of `nextPosition`. Subsequent reads from it will return its default value.
+  mutating func clearNextPosition() {self._nextPosition = nil}
+
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
   init() {}
 
   fileprivate var _beat: PBRational? = nil
+  fileprivate var _previousPosition: PBPoint? = nil
+  fileprivate var _nextPosition: PBPoint? = nil
 }
 
 nonisolated struct PBBoolIndexValue: Sendable {
@@ -6089,7 +6129,7 @@ nonisolated extension PBStringIntPointDic: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBKeyframe"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}picture\0\u{1}draftPicture\0\u{1}beat\0\u{1}type\0\u{2}\u{3}id\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}picture\0\u{1}draftPicture\0\u{1}beat\0\u{1}type\0\u{1}previousPosition\0\u{1}nextPosition\0\u{1}id\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6101,6 +6141,8 @@ nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageI
       case 2: try { try decoder.decodeSingularMessageField(value: &self._draftPicture) }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._beat) }()
       case 4: try { try decoder.decodeSingularEnumField(value: &self.type) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._previousPosition) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._nextPosition) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._id) }()
       default: break
       }
@@ -6124,6 +6166,12 @@ nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if self.type != .normal {
       try visitor.visitSingularEnumField(value: self.type, fieldNumber: 4)
     }
+    try { if let v = self._previousPosition {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try { if let v = self._nextPosition {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try { if let v = self._id {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
@@ -6135,6 +6183,8 @@ nonisolated extension PBKeyframe: SwiftProtobuf.Message, SwiftProtobuf._MessageI
     if lhs._draftPicture != rhs._draftPicture {return false}
     if lhs._beat != rhs._beat {return false}
     if lhs.type != rhs.type {return false}
+    if lhs._previousPosition != rhs._previousPosition {return false}
+    if lhs._nextPosition != rhs._nextPosition {return false}
     if lhs._id != rhs._id {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
@@ -6985,7 +7035,7 @@ nonisolated extension PBFinding: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
 
 nonisolated extension PBKeyframeOption: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = "PBKeyframeOption"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}beat\0\u{1}type\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}beat\0\u{1}type\0\u{1}previousPosition\0\u{1}nextPosition\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -6995,6 +7045,8 @@ nonisolated extension PBKeyframeOption: SwiftProtobuf.Message, SwiftProtobuf._Me
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularMessageField(value: &self._beat) }()
       case 2: try { try decoder.decodeSingularEnumField(value: &self.type) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._previousPosition) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._nextPosition) }()
       default: break
       }
     }
@@ -7011,12 +7063,20 @@ nonisolated extension PBKeyframeOption: SwiftProtobuf.Message, SwiftProtobuf._Me
     if self.type != .normal {
       try visitor.visitSingularEnumField(value: self.type, fieldNumber: 2)
     }
+    try { if let v = self._previousPosition {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._nextPosition {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: PBKeyframeOption, rhs: PBKeyframeOption) -> Bool {
     if lhs._beat != rhs._beat {return false}
     if lhs.type != rhs.type {return false}
+    if lhs._previousPosition != rhs._previousPosition {return false}
+    if lhs._nextPosition != rhs._nextPosition {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

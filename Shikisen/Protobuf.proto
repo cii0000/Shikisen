@@ -325,6 +325,8 @@ message PBKeyframe {
     PBPicture draftPicture = 2;
     PBRational beat = 3;
     PBInterpolatorKeyType type = 4;
+    PBPoint previousPosition = 5;
+    PBPoint nextPosition = 6;
     PBUUID id = 7;
 }
 
@@ -443,6 +445,8 @@ message PBFinding {
 message PBKeyframeOption {
     PBRational beat = 1;
     PBInterpolatorKeyType type = 2;
+    PBPoint previousPosition = 3;
+    PBPoint nextPosition = 4;
 }
 
 message PBBoolIndexValue {

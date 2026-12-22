@@ -579,23 +579,32 @@ final class APasteAction: Action {
             
             return true
         } else if let sheetView = rootView.sheetView(at: p),
-                  let lineView = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
-                                                     scale: rootView.screenToWorldScale)?.lineView {
+                  let (lineView, _, rki) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
+                                                     isEnabledPreviousNext: true,
+                                                     scale: rootView.screenToWorldScale) {
             let t = Transform(translation: -sheetView.convertFromWorld(p))
             let ssv = SheetValue(lines: [sheetView.animationView.convert(lineView.model, to: sheetView.node)],
                                  planes: [], texts: [],
                                  origin: sheetView.convertFromWorld(p),
                                  scale: sheetView.animationView.convertToWorldScale(1),
                                  id: sheetView.id,
-                                 rootKeyframeIndex: sheetView.model.animation.rootIndex,
+                                 rootKeyframeIndex: rki,
                                  isSelected: false) * t
             if isSendPasteboard {
                 Pasteboard.shared.copiedObjects = [.sheetValue(ssv)]
             }
             
+            let dp = if rki < sheetView.model.animation.rootIndex { sheetView.model.animation.currentKeyframe.previousPosition
+            } else if rki > sheetView.model.animation.rootIndex {
+                sheetView.model.animation.currentKeyframe.nextPosition
+            } else {
+                Point()
+            }
+            
             let scale = rootView.screenToWorldScale
             let lw = Line.defaultLineWidth
-            let selectedNode = Node(path: sheetView.animationView.convertToWorld(lineView.node.path),
+            let selectedNode = Node(pose: .init(position: dp),
+                                    path: sheetView.animationView.convertToWorld(lineView.node.path),
                                     lineWidth: sheetView.animationView.convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale)),
                                     lineType: .color(.selected))
             if sheetView.model.isEnabledAnimation {

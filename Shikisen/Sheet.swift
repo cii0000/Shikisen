@@ -133,16 +133,21 @@ protocol Picable {
 struct KeyframeOption: Hashable {
     var beat = Rational(0)
     var type = InterpolatorKeyType.normal
+    var previousPosition = Point(), nextPosition = Point()
 }
 extension KeyframeOption: Protobuf {
     init(_ pb: PBKeyframeOption) throws {
         beat = (try? .init(pb.beat)) ?? 0
         type = (try? .init(pb.type)) ?? .normal
+        previousPosition = (try? .init(pb.previousPosition)) ?? .init()
+        nextPosition = (try? .init(pb.nextPosition)) ?? .init()
     }
     var pb: PBKeyframeOption {
         .with {
             $0.beat = beat.pb
             $0.type = type.pb
+            $0.previousPosition = previousPosition.pb
+            $0.nextPosition = nextPosition.pb
         }
     }
 }
@@ -164,17 +169,22 @@ struct Keyframe: Picable, Hashable {
     
     var beat = Rational()
     var type = InterpolatorKeyType.normal
+    var previousPosition = Point(), nextPosition = Point()
     var id = UUID()
     private(set) var isKey = true
     
     init(picture: Picture = Picture(), draftPicture: Picture = Picture(),
          beat: Rational = Keyframe.defaultDurBeat,
-         type: InterpolatorKeyType = .normal, id: UUID = .init()) {
+         type: InterpolatorKeyType = .normal,
+         previousPosition: Point = .init(), nextPosition: Point = .init(),
+         id: UUID = .init()) {
         
         self.picture = picture
         self.draftPicture = draftPicture
         self.beat = beat
         self.type = type
+        self.previousPosition = previousPosition
+        self.nextPosition = nextPosition
         self.id = id
         isKey = (picture.lines.contains { $0.interType != .interpolated }) || picture.isEmpty
     }
@@ -204,11 +214,15 @@ extension Keyframe {
     
     var option: KeyframeOption {
         get {
-            .init(beat: beat, type: type)
+            .init(beat: beat, type: type,
+                  previousPosition: previousPosition,
+                  nextPosition: nextPosition)
         }
         set {
             self.beat = newValue.beat
             self.type = newValue.type
+            self.previousPosition = newValue.previousPosition
+            self.nextPosition = newValue.nextPosition
         }
     }
 }
@@ -216,7 +230,9 @@ extension Keyframe: AppliableTransform {
     static func * (lhs: Self, rhs: Transform) -> Self {
         .init(picture: lhs.picture * rhs,
               draftPicture: lhs.draftPicture * rhs,
-              beat: lhs.beat, type: lhs.type, id: lhs.id)
+              beat: lhs.beat, type: lhs.type,
+              previousPosition: lhs.previousPosition, nextPosition: lhs.nextPosition,
+              id: lhs.id)
     }
 }
 extension Keyframe: Protobuf {
@@ -225,6 +241,8 @@ extension Keyframe: Protobuf {
         draftPicture = (try? Picture(pb.draftPicture)) ?? Picture()
         beat = (try? Rational(pb.beat)) ?? 0
         type = (try? .init(pb.type)) ?? .normal
+        previousPosition = (try? .init(pb.previousPosition)) ?? .init()
+        nextPosition = (try? .init(pb.nextPosition)) ?? .init()
         id = (try? .init(pb.id)) ?? .init()
         isKey = (picture.lines.contains { $0.interType != .interpolated }) || picture.isEmpty
     }
@@ -234,6 +252,8 @@ extension Keyframe: Protobuf {
             $0.draftPicture = draftPicture.pb
             $0.beat = beat.pb
             $0.type = type.pb
+            $0.previousPosition = previousPosition.pb
+            $0.nextPosition = nextPosition.pb
             $0.id = id.pb
         }
     }

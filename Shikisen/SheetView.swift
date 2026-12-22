@@ -1195,16 +1195,61 @@ final class AnimationView: TimelineView, @unchecked Sendable {
     func updatePreviousNext() {
         guard !isPlaying else { return }
         
-        func otherNode(color: Color, _ previousNext: PreviousNext, atRootInter i :Int) -> Node {
+        func otherNodes(color: Color, _ previousNext: PreviousNext, atRootInter i :Int) -> [Node] {
             let i = model.index(atRootInter: i)
             let keyframeView = elementViews[i]
-            let nodes = keyframeView.linesView.elementViews.map {
-                let node = $0.node.clone
-                node.lineType = .color(.background)
-                return node
+            let currentKeyframe = model.keyframe(atRootInter: model.rootInterIndex)
+            let idSet = Set(currentKeyframe.picture.lines.map { $0.interID })
+            let dp = previousNext == .previous ?
+            currentKeyframe.previousPosition : currentKeyframe.nextPosition
+            if dp != .init() {
+                func colorNode(with lineView: SheetLineView) -> Node {
+                    let node = lineView.node.clone
+                    node.pose.position = dp
+                    node.lineType = .color(.background)
+                    return node
+                }
+                let nodes0 = keyframeView.linesView.elementViews
+                    .filter { !idSet.contains($0.model.interID) }
+                    .map { colorNode(with: $0) }
+                let nodes1 = keyframeView.linesView.elementViews
+                    .filter { idSet.contains($0.model.interID) }
+                    .map { colorNode(with: $0) }
+                let nodes2 = keyframeView.linesView.elementViews
+                    .filter { !idSet.contains($0.model.interID) }
+                    .flatMap {
+                        let fNode = $0.pointNode.children.first!.clone
+                        let lNode = $0.pointNode.children.last!.clone
+                        fNode.pose.position += dp
+                        fNode.pose.scale *= 1.5
+                        fNode.fillType = .color(.previousNextKnob)
+                        lNode.pose.position += dp
+                        lNode.pose.scale *= 1.5
+                        lNode.fillType = .color(.previousNextKnob)
+                        return [fNode, lNode]
+                    }
+                
+                return [Node(children: nodes0, isClippingChildrenLines: true,
+                             path: .init(bounds), fillType: .color(color.with(multiplyOpacity: 4))),
+                        Node(children: nodes1, isClippingChildrenLines: true,
+                             path: .init(bounds), fillType: .color(color)),
+                        Node(children: nodes2)]
+            } else {
+                let nodes = keyframeView.linesView.elementViews
+                    .filter { !idSet.contains($0.model.interID) }
+                    .map {
+                        let node = $0.node.clone
+                        node.pose.position = dp
+                        node.lineType = .color(.background)
+                        return node
+                } + (dp != .init() ? keyframeView.model.picture.lines.map {
+                    Node(path: Path([$0.firstPoint, $0.firstPoint + dp]),
+                         lineWidth: $0.size * 0.25, lineType: .color(.background))
+                } : [])
+                
+                return [Node(children: nodes, isClippingChildrenLines: true,
+                            path: .init(bounds), fillType: .color(color))]
             }
-            return Node(children: nodes, isClippingChildrenLines: true,
-                        path: .init(bounds), fillType: .color(color))
         }
         
         if model.keyframes.count <= 1 {
@@ -1225,16 +1270,16 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                 previousNextNode.children = []
             }
         case .previous:
-            previousNextNode.children = [otherNode(color: .previous, .previous,
-                                                   atRootInter: model.rootInterIndex - 1)]
+            previousNextNode.children = otherNodes(color: .previous, .previous,
+                                                   atRootInter: model.rootInterIndex - 1)
         case .next:
-            previousNextNode.children = [otherNode(color: .next, .next,
-                                                   atRootInter: model.rootInterIndex + 1)]
+            previousNextNode.children = otherNodes(color: .next, .next,
+                                                   atRootInter: model.rootInterIndex + 1)
         case .previousAndNext:
-            previousNextNode.children = [otherNode(color: .previous, .previous,
-                                                   atRootInter: model.rootInterIndex - 1),
-                                         otherNode(color: .next, .next,
-                                                   atRootInter: model.rootInterIndex + 1)]
+            previousNextNode.children = otherNodes(color: .previous, .previous,
+                                                   atRootInter: model.rootInterIndex - 1) +
+                                         otherNodes(color: .next, .next,
+                                                   atRootInter: model.rootInterIndex + 1)
         }
     }
     
@@ -1392,6 +1437,36 @@ final class AnimationView: TimelineView, @unchecked Sendable {
             []
         }
         
+        func draw(orki: Int, nrki: Int, ort: Double, nrt: Double,
+                  pnP: Point, in pnPs: inout [Int: Point]) {
+            let (pri, ot, nri, nt) = orki < nrki ? (orki, ort, nrki, nrt) : (nrki, nrt, orki, ort)
+            (pri ... nri).forEach {
+                let t = Double($0).clipped(min: .init(pri), max: .init(nri), newMin: ot, newMax: nt)
+                let i = model.index(atRoot: $0)
+                pnPs[i] = Point.lerp(.init(), pnP, t: t)
+            }
+        }
+       
+        var pnPs = [Int: Point]()
+        let pP = model.currentKeyframe.previousPosition
+        if !pP.isEmpty {
+            let preRKI0 = model.rootIndex(atRootInter: model.rootInterIndex - 1)
+            let preRKI1 = model.rootIndex(atRootInter: model.rootInterIndex - 2)
+            draw(orki: preRKI1, nrki: preRKI0, ort: 0, nrt: 1, pnP: pP, in: &pnPs)
+            if preRKI0 + 1 < model.rootIndex {
+                draw(orki: preRKI0 + 1, nrki: model.rootIndex, ort: 1, nrt: 0, pnP: pP, in: &pnPs)
+            }
+        }
+        let nP = model.currentKeyframe.nextPosition
+        if !nP.isEmpty {
+            let nextRKI0 = model.rootIndex(atRootInter: model.rootInterIndex + 1)
+            let nextRKI1 = model.rootIndex(atRootInter: model.rootInterIndex + 2)
+            draw(orki: model.rootIndex, nrki: nextRKI0, ort: 0, nrt: 1, pnP: nP, in: &pnPs)
+            if nextRKI0 + 1 < nextRKI1 {
+                draw(orki: nextRKI0 + 1, nrki: nextRKI1, ort: 1, nrt: 0, pnP: nP, in: &pnPs)
+            }
+        }
+        
         let nlw = convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale))
         var nodes = [Node]()
         var lineNodeDic = [[Line.Control]: Node]()
@@ -1408,8 +1483,10 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                         node.lineWidth = nlw * 3
                         node.lineType = .color(removeLineIndex != nil ? .removing : .selected)
                     } else {
+                        let pnP = pnPs[i] ?? .init()
                         let nLine = isConvertToWorld ? convertToWorld(line) : line
-                        let node = Node(path: Path(nLine),
+                        let node = Node(pose: .init(position: pnP),
+                                        path: Path(nLine),
                                         lineWidth: nlw * (ki == i ? 1 :
                                                             0.5) * (line.interType == .key ? 1 : 0.75),
                                         lineType: .color(removeLineIndex != nil ?
@@ -3731,6 +3808,7 @@ final class SheetView: View, @unchecked Sendable {
         switch item {
         case .appendLine(let line):
             let lineView = appendNode(line)
+            updatePreviousNext()
             if isMakeRect {
                 return (rect(local: lineView.node.bounds), [])
             }
@@ -3738,12 +3816,15 @@ final class SheetView: View, @unchecked Sendable {
             if isMakeRect {
                 let rect = rect(local: linesView.elementViews.last!.node.bounds)
                 removeLastLinesNode(count: 1)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 removeLastLinesNode(count: 1)
+                updatePreviousNext()
             }
         case .appendKeyLine(let kv):
             let lineView = appendNode(kv.value, atKeyframe: kv.index)
+            updatePreviousNext()
             if isMakeRect {
                 return (rect(local: lineView.node.bounds), [])
             }
@@ -3752,9 +3833,11 @@ final class SheetView: View, @unchecked Sendable {
                 let rect = rect(local: animationView.elementViews[ki]
                     .linesView.elementViews.last!.node.bounds)
                 removeLastLinesNode(count: 1, atKeyframe: ki)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 removeLastLinesNode(count: 1, atKeyframe: ki)
+                updatePreviousNext()
             }
         case .appendLines(let lines):
             appendNode(lines)
@@ -3762,6 +3845,7 @@ final class SheetView: View, @unchecked Sendable {
                 lineView.isHiddenPoints = animationView.editGrid != .full
             }
             animationView.updateTimelineAtCurrentKeyframe()
+            updatePreviousNext()
             
             if isMakeRect {
                 let rect = linesView.elementViews[(linesView.elementViews.count - lines.count)...]
@@ -3775,6 +3859,7 @@ final class SheetView: View, @unchecked Sendable {
                 lineView.isHiddenPoints = animationView.editGrid != .full
             }
             animationView.updateTimelineAtCurrentKeyframe()
+            updatePreviousNext()
             
             if isMakeRect {
                 let rect = livs.reduce(into: Rect?.none) {
@@ -3787,9 +3872,11 @@ final class SheetView: View, @unchecked Sendable {
                 let rect = linesView.elementViews[(linesView.elementViews.count - count)...]
                     .reduce(into: Rect?.none) { $0 += rect(local: $1.node.bounds) }
                 removeLastLinesNode(count: count)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 removeLastLinesNode(count: count)
+                updatePreviousNext()
             }
         case .appendKeyLines(let kv):
             appendNode(kv.value, atKeyframe: kv.index)
@@ -3798,6 +3885,7 @@ final class SheetView: View, @unchecked Sendable {
                 lineView.isHiddenPoints = animationView.editGrid != .full
             }
             animationView.updateTimelineAtCurrentKeyframe()
+            updatePreviousNext()
             
             if isMakeRect {
                 let rect = animationView.elementViews[kv.index]
@@ -3811,9 +3899,11 @@ final class SheetView: View, @unchecked Sendable {
                     .linesView.elementViews.suffix(countKV.value)
                     .reduce(into: Rect?.none) { $0 += rect(local: $1.node.bounds) }
                 removeLastLinesNode(count: countKV.value, atKeyframe: countKV.index)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 removeLastLinesNode(count: countKV.value, atKeyframe: countKV.index)
+                updatePreviousNext()
             }
         case .removeLines(let lis):
             if isMakeRect {
@@ -3821,13 +3911,16 @@ final class SheetView: View, @unchecked Sendable {
                     $0 += rect(local: linesView.elementViews[$1].node.bounds)
                 }
                 removeLinesNode(at: lis)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 removeLinesNode(at: lis)
+                updatePreviousNext()
             }
             
         case .appendPlanes(let planes):
             appendNode(planes)
+            updatePreviousNext()
             if isMakeRect {
                 let rect = planesView.elementViews[(planesView.elementViews.count - planes.count)...]
                     .reduce(into: Rect?.none) {
@@ -3846,12 +3939,15 @@ final class SheetView: View, @unchecked Sendable {
                         }
                     }
                 removeLastsPlaneNode(count: count)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 removeLastsPlaneNode(count: count)
+                updatePreviousNext()
             }
         case .insertPlanes(let pivs):
             insertNode(pivs)
+            updatePreviousNext()
             if isMakeRect {
                 let rect = pivs.reduce(into: Rect?.none) {
                     if let b = planesView.elementViews[$1.index].node.bounds {
@@ -3870,12 +3966,14 @@ final class SheetView: View, @unchecked Sendable {
                         rect += animationView.convert(b, to: node)
                     }
                 }
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 for liv in livs {
                     unupdateModel.picture.lines[liv.index] = liv.value
                     linesView.elementViews[liv.index].updateWithModel()
                 }
+                updatePreviousNext()
             }
         case .replacePlanes(let pivs):
             if isMakeRect {
@@ -3888,6 +3986,7 @@ final class SheetView: View, @unchecked Sendable {
                     }
                 }
                 keyframeView.updateBlooms()
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 for piv in pivs {
@@ -3895,6 +3994,7 @@ final class SheetView: View, @unchecked Sendable {
                     planesView.elementViews[piv.index].updateWithModel()
                 }
                 keyframeView.updateBlooms()
+                updatePreviousNext()
             }
         case .removePlanes(let planeIs):
             if isMakeRect {
@@ -3904,9 +4004,11 @@ final class SheetView: View, @unchecked Sendable {
                     }
                 }
                 removePlanesNode(at: planeIs)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 removePlanesNode(at: planeIs)
+                updatePreviousNext()
             }
         case .setPlaneValue(let planeValue):
             let planeIs = planeValue.moveIndexValues.map {
@@ -3921,9 +4023,11 @@ final class SheetView: View, @unchecked Sendable {
                         }
                     }
                 insertNode(planeIs)
+                updatePreviousNext()
                 return (rect, [])
             } else {
                 insertNode(planeIs)
+                updatePreviousNext()
             }
         case .setKeyPlaneValues(let kvs):
             var rect: Rect?, nodes = [Node]()
@@ -3952,6 +4056,7 @@ final class SheetView: View, @unchecked Sendable {
                     animationView.elementViews[kv.index].planesView.insert(planeIVs)
                 }
             }
+            updatePreviousNext()
             if isMakeRect {
                 return (rect, nodes)
             }
@@ -3975,6 +4080,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
             }
             updateTimeline()
+            updatePreviousNext()
             if isMakeRect {
                 return (node.bounds, [])
             }
@@ -3982,6 +4088,7 @@ final class SheetView: View, @unchecked Sendable {
             setNode(picture.lines)
             setNode(picture.planes)
             animationView.updateTimelineAtCurrentKeyframe()
+            updatePreviousNext()
             if isMakeRect {
                 return (node.bounds, [])
             }
@@ -4164,6 +4271,7 @@ final class SheetView: View, @unchecked Sendable {
                 
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
                 if isMakeRect {
                     let rect = kivs.reduce(into: Rect?.none) {
                         $0 += animationView.transformedKeyframeBounds(at: $1.index)
@@ -4184,6 +4292,7 @@ final class SheetView: View, @unchecked Sendable {
                 
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
                 if isMakeRect {
                     return (rect, [])
                 }
@@ -4237,6 +4346,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
                 return (rect, nodes)
             } else {
                 for kv in kvs {
@@ -4244,6 +4354,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
             }
         case .replaceKeyLines(let kvs):
             if isMakeRect {
@@ -4274,6 +4385,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
                 return (rect, nodes)
             } else {
                 for kv in kvs {
@@ -4285,6 +4397,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
             }
         case .removeKeyLines(let iivs):
             if isMakeRect {
@@ -4311,6 +4424,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
                 
                 return (rect, nodes)
             } else {
@@ -4319,6 +4433,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
             }
             
         case .insertKeyPlanes(let kvs):
@@ -4339,12 +4454,14 @@ final class SheetView: View, @unchecked Sendable {
                     }
                 }
                 updateWithKeyframeIndex()
+                updatePreviousNext()
                 return (rect, nodes)
             } else {
                 for kv in kvs {
                     animationView.elementViews[kv.index].planesView.insert(kv.value)
                 }
                 updateWithKeyframeIndex()
+                updatePreviousNext()
             }
         case .replaceKeyPlanes(let kvs):
             if isMakeRect {
@@ -4369,6 +4486,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
                 return (rect, nodes)
             } else {
                 for kv in kvs {
@@ -4380,6 +4498,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 updateWithKeyframeIndex()
                 updateTimeline()
+                updatePreviousNext()
             }
         case .removeKeyPlanes(let iivs):
             if isMakeRect {
@@ -4399,6 +4518,7 @@ final class SheetView: View, @unchecked Sendable {
                     animationView.elementViews[iv.index].planesView.remove(at: iv.value)
                 }
                 updateWithKeyframeIndex()
+                updatePreviousNext()
                 
                 return (rect, nodes)
             } else {
@@ -4406,6 +4526,7 @@ final class SheetView: View, @unchecked Sendable {
                     animationView.elementViews[iv.index].planesView.remove(at: iv.value)
                 }
                 updateWithKeyframeIndex()
+                updatePreviousNext()
             }
             
         case .insertDraftKeyLines(let kvs):
@@ -4561,6 +4682,7 @@ final class SheetView: View, @unchecked Sendable {
                 }
                 
                 updateTimeline()
+                updatePreviousNext()
                 
                 return (rect, [])
             } else {
@@ -4570,6 +4692,9 @@ final class SheetView: View, @unchecked Sendable {
                             .picture.lines[iov.index].interOption = iov.value
                     }
                 }
+                
+                updateTimeline()
+                updatePreviousNext()
             }
             
         case .setRootKeyframeI(let rootKI):
@@ -4579,6 +4704,7 @@ final class SheetView: View, @unchecked Sendable {
                 if i != model.animation.index {
                     updateWithKeyframeIndex()
                     updateTimeline()
+                    updatePreviousNext()
                     node.draw()
                     if isSleep {
                         Sleep.start(atTime: 0.04)
@@ -5392,6 +5518,19 @@ final class SheetView: View, @unchecked Sendable {
                    isSelectedOnly: Bool = false,
                    removingUUColor: UUColor? = nil,
                    scale: Double) -> (lineView: SheetLineView, lineIndex: Int)? {
+        guard let v = lineTuple(at: p,
+                                isEnabledPlane: isEnabledPlane,
+                                isSelectedOnly: isSelectedOnly,
+                                removingUUColor: removingUUColor,
+                                isEnabledPreviousNext: false, scale: scale) else { return nil }
+        return (v.lineView, v.lineIndex)
+    }
+    func lineTuple(at p: Point, isEnabledPlane: Bool = false,
+                   isSelectedOnly: Bool = false,
+                   removingUUColor: UUColor? = nil,
+                   isEnabledPreviousNext: Bool,
+                   scale: Double) -> (lineView: SheetLineView,
+                                      lineIndex: Int, rootKeyframeI: Int)? {
         let isNoneDefaultColorPlane = isEnabledPlane
         && !model.picture.planes.isEmpty
         && !isDefaultPlaneColor(at: p, scale: scale)
@@ -5404,25 +5543,69 @@ final class SheetView: View, @unchecked Sendable {
         }
         
         let p = animationView.convert(p, from: node)
-        var minI: Int?, minDSq = Double.infinity
-        for (i, line) in model.picture.lines.enumerated().reversed() {
-            guard !isSelectedOnly || keyframeView.linesView.elementViews[i].isSelected else { continue }
-            guard line.uuColor != removingUUColor else { continue }
+        var minI: Int?, minRKI: Int?, minDSq = Double.infinity
+        func update(_ i: Int, _ rki: Int, _ dp: Point = .init(),
+                    from line: Line) -> (lineView: SheetLineView, lineIndex: Int,
+                                         rootKeyframeI: Int)? {
+            guard !isSelectedOnly || keyframeView.linesView.elementViews[i].isSelected,
+                  line.uuColor != removingUUColor else { return nil }
             if line.uuColor != Line.defaultUUColor && isNoneDefaultColorPlane {
-                if line.containsPressure(at: p) {
-                    return (linesView.elementViews[i], i)
+                if line.containsPressure(at: p - dp) {
+                    return (linesView.elementViews[i], i, rki)
                 }
             } else {
-                let (dSq, pressure) = line.minDistanceSquaredAndPressure(at: p)
+                let (dSq, pressure) = line.minDistanceSquaredAndPressure(at: p - dp)
                 let nd = line.size / 2 * pressure + ds
                 let ldSq = nd * nd
                 if dSq < minDSq && dSq < ldSq {
                     minDSq = dSq
                     minI = i
+                    minRKI = rki
+                }
+            }
+            return nil
+        }
+        
+        for (i, line) in model.picture.lines.enumerated().reversed() {
+            if let n = update(i, model.animation.rootIndex, from: line) {
+                return n
+            }
+        }
+        if let minI, let minRKI {
+            return (linesView.elementViews[minI], minI, minRKI)
+        }
+        
+        if isEnabledPreviousNext && model.animation.keyframes.count > 1 {
+            let pn = model.animation.previousNext
+            if pn == .previous || pn == .previousAndNext {
+                let pP = model.animation.currentKeyframe.previousPosition
+                let rii = model.animation.rootInterIndex - 1
+                let ki = model.animation.index(atRootInter: rii)
+                let ri = model.animation.rootIndex(atRootInter: rii)
+                let keyframe = model.animation.keyframes[ki]
+                for (i, line) in keyframe.picture.lines.enumerated().reversed() {
+                    if let n = update(i, ri, pP, from: line) {
+                        return n
+                    }
+                }
+            }
+            if pn == .next || pn == .previousAndNext {
+                let nP = model.animation.currentKeyframe.nextPosition
+                let rii = model.animation.rootInterIndex + 1
+                let ki = model.animation.index(atRootInter: rii)
+                let ri = model.animation.rootIndex(atRootInter: rii)
+                let keyframe = model.animation.keyframes[ki]
+                for (i, line) in keyframe.picture.lines.enumerated().reversed() {
+                    if let n = update(i, ri, nP, from: line) {
+                        return n
+                    }
                 }
             }
         }
-        return if let minI { (linesView.elementViews[minI], minI) } else { nil }
+        return if let minI, let minRKI {
+            (animationView.elementViews[model.animation.index(atRoot: minRKI)]
+                .linesView.elementViews[minI], minI, minRKI)
+        } else { nil }
     }
     
     func capture(intRange: Range<Int>, subString: String,

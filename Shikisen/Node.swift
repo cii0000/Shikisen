@@ -1027,14 +1027,15 @@ extension Node {
 }
 extension Node {
     static let point: Node = {
-        let ps: [Point] = [.init().movedWith(distance: 0.125, angle: .pi),
-                           .init().movedWith(distance: 0.125, angle: -3 * .pi / 4),
-                           .init().movedWith(distance: 0.125, angle: 3 * .pi / 4),
-                           .init().movedWith(distance: 0.125, angle: -.pi / 2),
-                           .init().movedWith(distance: 0.125, angle: .pi / 2),
-                           .init().movedWith(distance: 0.125, angle: -.pi / 4),
-                           .init().movedWith(distance: 0.125, angle: .pi / 4),
-                           .init().movedWith(distance: 0.125, angle: 0)]
+        let d = 0.125
+        let ps: [Point] = [.init().movedWith(distance: d, angle: .pi),
+                           .init().movedWith(distance: d, angle: -3 * .pi / 4),
+                           .init().movedWith(distance: d, angle: 3 * .pi / 4),
+                           .init().movedWith(distance: d, angle: -.pi / 2),
+                           .init().movedWith(distance: d, angle: .pi / 2),
+                           .init().movedWith(distance: d, angle: -.pi / 4),
+                           .init().movedWith(distance: d, angle: .pi / 4),
+                           .init().movedWith(distance: d, angle: 0)]
         let node = Node(path: Path(TriangleStrip(points: ps)),
                         fillType: .color(.content))
         node.updateDatas()

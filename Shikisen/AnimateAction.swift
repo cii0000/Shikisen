@@ -1287,11 +1287,12 @@ final class InterpolateAction: InputKeyEventAction {
                     lis = sheetView.keyframeView.selectedLineIs
                     nKI = sheetView.model.animation.index
                     nRootKI = sheetView.model.animation.rootIndex
-                } else if let (_, li) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
-                                                            scale: rootView.screenToWorldScale) {
+                } else if let (_, li, nrki) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
+                                                                  isEnabledPreviousNext: true,
+                                                                  scale: rootView.screenToWorldScale) {
                     lis = [li]
-                    nKI = sheetView.model.animation.index
-                    nRootKI = sheetView.model.animation.rootIndex
+                    nKI = sheetView.model.animation.index(atRoot: nrki)
+                    nRootKI = nrki
                 } else {
                     return
                 }
@@ -1319,6 +1320,11 @@ final class InterpolateAction: InputKeyEventAction {
                     }
                     return IndexValue(value: interOption, index: lis[$0])
                 }
+                
+                let pnP = nKI != sheetView.model.animation.index ?
+                (oRootKI < nRootKI ?
+                 sheetView.model.animation.currentKeyframe.nextPosition :
+                 sheetView.model.animation.currentKeyframe.previousPosition) : .init()
                                    
                 let scale = rootView.screenToWorldScale
                 let lw = Line.defaultLineWidth
@@ -1330,7 +1336,8 @@ final class InterpolateAction: InputKeyEventAction {
                     let linePath = sheetView.animationView.elementViews[nKI]
                         .linesView.elementViews[li].node.path
                     let worldLinePath = sheetView.animationView.convertToWorld(linePath)
-                    noNodes.append(Node(path: worldLinePath,
+                    noNodes.append(Node(pose: .init(position: pnP),
+                                        path: worldLinePath,
                                         lineWidth: blw,
                                         lineType: .color(.removing)))
                 }
@@ -1348,18 +1355,21 @@ final class InterpolateAction: InputKeyEventAction {
                         
                         return true
                     } else if idLines.isEmpty && isInterpolated {
-                        noNodes.append(Node(path: worldLinePath,
+                        noNodes.append(Node(pose: .init(position: pnP),
+                                            path: worldLinePath,
                                             lineWidth: blw,
                                             lineType: .color(.warning)))
                         return true
                     } else {
-                        noNodes.append(Node(path: worldLinePath,
+                        noNodes.append(Node(pose: .init(position: pnP),
+                                            path: worldLinePath,
                                             lineWidth: blw,
                                             lineType: .color(.removing)))
                         for line in idLines {
                             let linePath = Path(line)
                             let worldLinePath = sheetView.animationView.convertToWorld(linePath)
-                            noNodes.append(Node(path: worldLinePath,
+                            noNodes.append(Node(pose: .init(position: pnP),
+                                                path: worldLinePath,
                                                 lineWidth: blw,
                                                 lineType: .color(.removing)))
                         }

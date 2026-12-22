@@ -78,6 +78,7 @@ final class MoveAction: DragEventAction {
                 } else if sheetView.animationView.containsTimeline(sheetView.animationView.timelineNode.convertFromWorld(p), scale: rootView.screenToWorldScale) {
                     type = .animation(MoveAnimationAction(rootAction))
                 } else if sheetView.lineTuple(at: sheetP,
+                                              isEnabledPreviousNext: true,
                                               scale: rootView.screenToWorldScale) != nil {
                     type = .line(MoveLineAction(rootAction))
                 } else if sheetView.textIndex(at: sheetP, scale: rootView.screenToWorldScale) != nil {
@@ -2724,7 +2725,7 @@ final class MoveLineAction: DragEventAction {
     }
     
     enum MoveType {
-        case point, warp, straight
+        case point, warp, straight, previousNext
     }
     
     private var sheetView: SheetView?, pointI = 0, rootKeyframeIndex = 0
@@ -2732,7 +2733,9 @@ final class MoveLineAction: DragEventAction {
                 beganMainP = Point(), beganAnimationP = Point(),
                 isSnappable = true,
                 lastSnapTime: Double?, snapP = Point(), snapDP = Point(),
-                isEnabledFeedback = true
+                isEnabledFeedback = true,
+                oldPnP: Point?, keyframeI = 0, beganKeyframeOption = KeyframeOption(),
+                isPrevious = false, beganSheetP = Point()
     private var lineView: SheetLineView?, lastSnapStraightTime: Double?, nsd = Point()
     private var isSnapStraight = false {
         didSet {
@@ -2769,103 +2772,164 @@ final class MoveLineAction: DragEventAction {
             rootView.cursor = .arrow
             rootAction.closeLookingUpAndStop(at: p)
             
-            if let sheetView = rootView.sheetView(at: p),
-               let (lineView, lineI) = sheetView.lineTuple(at: sheetView.convertFromWorld(p),
-                                                           scale: rootView.screenToWorldScale),
-               let pi = lineView.model.mainPointSequence
-                .nearestIndex(at:sheetView.animationView.convertFromWorld(p)) {
-                
-                isEnabledFeedback = false
-                
-                let animationP = sheetView.animationView.convertFromWorld(p)
-                
-                self.sheetView = sheetView
-                if !sheetView.model.selection.isEmpty {
-                    sheetView.newUndoGroup()
-                    isNewUndoGroup = false
-                    sheetView.set(SheetSelection.empty)
-                    rootView.updateSelectedFrame()
-                }
-                
-                let beganLine = lineView.model
-                beganLIVs = [.init(value: beganLine, index: lineI)]
-                pointI = pi
-                beganMainP = beganLine.mainPoint(at: pi)
-                beganAnimationP = animationP
-                
-                let d = beganLine.minDistanceSquared(at: animationP).squareRoot()
-                type = if d < beganLine.size + 0.5 * rootView.screenToWorldScale {
-                    beganLine.controls.count == 2 ? .straight : .point
-                } else {
-                    beganLine.controls.count == 2 ? .straight : .warp
-                }
-                
-                switch type {
-                case .point:
-                    node.children = beganLine.mainControlSequence.flatMap {
-                        let p = sheetView.animationView.convertToWorld($0.point)
-                        return [Node(path: .init(circleRadius: 0.35 * 1.5 * max(beganLine.size * $0.pressure, 0.5),
-                                                 position: p),
-                                     fillType: .color(.content)),
-                                Node(path: .init(circleRadius: 0.35 * max(beganLine.size * $0.pressure, 0.5),
-                                                 position: p),
-                                     fillType: .color(.background))]
-                    }
-                    rootView.node.append(child: node)
-                case .warp, .straight:
-                    let niv = beganLine.nearestIndexValue(at: animationP)
-                    
-                    let length = beganLine.length()
-                    if length > 0 {
-                        if beganLine.length(with: .init(startIndexValue: beganLine.firstIndexValue,
-                                                   endIndexValue: niv)) / length < 0.25 {
-                            pointI = 0
-                        } else if beganLine.length(with: .init(startIndexValue: niv,
-                                                          endIndexValue: beganLine.lastIndexValue)) / length < 0.25 {
-                            pointI = beganLine.mainPointCount - 1
-                        } else if beganLine.controls.count == 2 {
-                            pointI = 1
-                            type = .warp
-                        }
-                    }
-                    
-                    if type == .straight {
-                        self.lineView = lineView
-                        let fp = sheetView.animationView
-                            .convertToWorld(pointI == 0 ? beganLine.lastPoint : beganLine.firstPoint)
-                        isSnapStraight = beganLine.firstPoint.x == beganLine.lastPoint.x
-                        || beganLine.firstPoint.y == beganLine.lastPoint.y
-                        let lw = Line.defaultLineWidth
-                        let wb = rootView.worldBoundsInScreen
-                        let b0 = Rect(x: fp.x - lw / 2, y: wb.minY, width: lw, height: wb.height)
-                        let b1 = Rect(x: wb.minX, y: fp.y - lw / 2, width: wb.width, height: lw)
-                        let paths = [Path(b0), Path(b1)]
-                        node.children = paths.map {
-                            Node(path: $0, fillType: .color(.subSelected))
-                        }
+            if let sheetView = rootView.sheetView(at: p) {
+                let sheetP = sheetView.convertFromWorld(p)
+                if let (lineView, lineI, rki) = sheetView.lineTuple(at: sheetP,
+                                                                    isEnabledPreviousNext: true,
+                                                                    scale: rootView.screenToWorldScale) {
+                    self.sheetView = sheetView
+                    if rki != sheetView.rootKeyframeIndex {
+                        type = .previousNext
+                        
+                        let keyframeIndex = sheetView.model.animation.index
+                        self.keyframeI = keyframeIndex
+                        let option = sheetView.model.animation.keyframes[keyframeIndex].option
+                        beganKeyframeOption = option
+                        isPrevious = rki < sheetView.rootKeyframeIndex
+                        beganSheetP = sheetP
+                        
+                        let pnP = isPrevious ? option.previousPosition : option.nextPosition
+                        let isSnapped = pnP == .init()
+                        let scale = rootView.screenToWorldScale
+                        node.children = [Node(path: Path(Edge(sheetView.convertToWorld(beganSheetP - pnP),
+                                                              sheetView.convertToWorld(sheetP))),
+                                              lineWidth: 1 * scale, lineType: .color(.content)),
+                                         Node(pose: .init(position: sheetView.convertToWorld(sheetP),
+                                                              scale: Size(square: 1.0 * scale)),
+                                              path: .init(circleRadius: isSnapped ? 6 : 4.5),
+                                              lineWidth: 1 * scale, lineType: .color(.background),
+                                              fillType: .color(isSnapped ? .selected : .content))]
+                        oldPnP = pnP
                         rootView.node.append(child: node)
-                    } else if pointI == 0 || pointI == beganLine.mainPointCount - 1 {
-                        let p = beganLine.controls[pointI].point
-                        beganLIVs = []
-                        for (li, line) in sheetView.model.picture.lines.enumerated() {
-                            if li == lineI {
-                                beganLIVs.append(.init(value: line, index: li))
-                                beganFOLs.append(pointI == 0 ? .first : .last)
-                            } else if line.firstPoint.isApproximatelyEqual(p, tolerance: 0.001) {
-                                beganLIVs.append(.init(value: line, index: li))
-                                beganFOLs.append(.first)
-                            } else if line.lastPoint.isApproximatelyEqual(p, tolerance: 0.001) {
-                                beganLIVs.append(.init(value: line, index: li))
-                                beganFOLs.append(.last)
-                            }
+                    } else if let pi = lineView.model.mainPointSequence
+                        .nearestIndex(at:sheetView.animationView.convertFromWorld(p)) {
+                        
+                        isEnabledFeedback = false
+                        
+                        let animationP = sheetView.animationView.convertFromWorld(p)
+                        
+                        self.sheetView = sheetView
+                        if !sheetView.model.selection.isEmpty {
+                            sheetView.newUndoGroup()
+                            isNewUndoGroup = false
+                            sheetView.set(SheetSelection.empty)
+                            rootView.updateSelectedFrame()
                         }
+                        
+                        let beganLine = lineView.model
+                        beganLIVs = [.init(value: beganLine, index: lineI)]
+                        pointI = pi
+                        beganMainP = beganLine.mainPoint(at: pi)
+                        beganAnimationP = animationP
+                        
+                        let d = beganLine.minDistanceSquared(at: animationP).squareRoot()
+                        type = if d < beganLine.size + 0.5 * rootView.screenToWorldScale {
+                            beganLine.controls.count == 2 ? .straight : .point
+                        } else {
+                            beganLine.controls.count == 2 ? .straight : .warp
+                        }
+                        
+                        switch type {
+                        case .point:
+                            node.children = beganLine.mainControlSequence.flatMap {
+                                let p = sheetView.animationView.convertToWorld($0.point)
+                                return [Node(path: .init(circleRadius: 0.35 * 1.5 * max(beganLine.size * $0.pressure, 0.5),
+                                                         position: p),
+                                             fillType: .color(.content)),
+                                        Node(path: .init(circleRadius: 0.35 * max(beganLine.size * $0.pressure, 0.5),
+                                                         position: p),
+                                             fillType: .color(.background))]
+                            }
+                            rootView.node.append(child: node)
+                        case .warp, .straight:
+                            let niv = beganLine.nearestIndexValue(at: animationP)
+                            
+                            let length = beganLine.length()
+                            if length > 0 {
+                                if beganLine.length(with: .init(startIndexValue: beganLine.firstIndexValue,
+                                                                endIndexValue: niv)) / length < 0.25 {
+                                    pointI = 0
+                                } else if beganLine.length(with: .init(startIndexValue: niv,
+                                                                       endIndexValue: beganLine.lastIndexValue)) / length < 0.25 {
+                                    pointI = beganLine.mainPointCount - 1
+                                } else if beganLine.controls.count == 2 {
+                                    pointI = 1
+                                    type = .warp
+                                }
+                            }
+                            
+                            if type == .straight {
+                                self.lineView = lineView
+                                let fp = sheetView.animationView
+                                    .convertToWorld(pointI == 0 ? beganLine.lastPoint : beganLine.firstPoint)
+                                isSnapStraight = beganLine.firstPoint.x == beganLine.lastPoint.x
+                                || beganLine.firstPoint.y == beganLine.lastPoint.y
+                                let lw = Line.defaultLineWidth
+                                let wb = rootView.worldBoundsInScreen
+                                let b0 = Rect(x: fp.x - lw / 2, y: wb.minY, width: lw, height: wb.height)
+                                let b1 = Rect(x: wb.minX, y: fp.y - lw / 2, width: wb.width, height: lw)
+                                let paths = [Path(b0), Path(b1)]
+                                node.children = paths.map {
+                                    Node(path: $0, fillType: .color(.subSelected))
+                                }
+                                rootView.node.append(child: node)
+                            } else if pointI == 0 || pointI == beganLine.mainPointCount - 1 {
+                                let p = beganLine.controls[pointI].point
+                                beganLIVs = []
+                                for (li, line) in sheetView.model.picture.lines.enumerated() {
+                                    if li == lineI {
+                                        beganLIVs.append(.init(value: line, index: li))
+                                        beganFOLs.append(pointI == 0 ? .first : .last)
+                                    } else if line.firstPoint.isApproximatelyEqual(p, tolerance: 0.001) {
+                                        beganLIVs.append(.init(value: line, index: li))
+                                        beganFOLs.append(.first)
+                                    } else if line.lastPoint.isApproximatelyEqual(p, tolerance: 0.001) {
+                                        beganLIVs.append(.init(value: line, index: li))
+                                        beganFOLs.append(.last)
+                                    }
+                                }
+                            }
+                        default: fatalError()
+                        }
+                        
+                        isEnabledFeedback = true
                     }
                 }
-                
-                isEnabledFeedback = true
             }
         case .changed:
-            if let sheetView,
+            if let sheetView, type == .previousNext {
+                if keyframeI < sheetView.model.animation.keyframes.count {
+                    let sheetP = sheetView.convertFromWorld(p)
+                    let bpnP = isPrevious ? beganKeyframeOption.previousPosition :
+                    beganKeyframeOption.nextPosition
+                    let op = sheetP - beganSheetP + bpnP
+                    let pnP = op.distance(.init()) < 5 * rootView.screenToWorldScale ?
+                    Point() : op
+                    if isPrevious {
+                        sheetView.binder[keyPath: sheetView.keyPath].animation
+                            .keyframes[keyframeI].option.previousPosition = pnP
+                    } else {
+                        sheetView.binder[keyPath: sheetView.keyPath].animation
+                            .keyframes[keyframeI].option.nextPosition = pnP
+                    }
+                    sheetView.updatePreviousNext()
+                    
+                    let isSnapped = pnP == .init()
+                    if isSnapped, pnP != oldPnP {
+                        Feedback.performAlignment()
+                    }
+                    oldPnP = pnP
+                    let scale = rootView.screenToWorldScale
+                    node.children = [Node(path: Path(Edge(sheetView.convertToWorld(beganSheetP - bpnP),
+                                                          sheetView.convertToWorld(beganSheetP - bpnP + pnP))),
+                                          lineWidth: 1 * scale, lineType: .color(.content)),
+                                     Node(pose: .init(position: sheetView.convertToWorld(beganSheetP - bpnP + pnP),
+                                                          scale: Size(square: 1.0 * scale)),
+                                          path: .init(circleRadius: isSnapped ? 6 : 4.5),
+                                          lineWidth: 1 * scale, lineType: .color(.background),
+                                          fillType: .color(isSnapped ? .selected : .content))]
+                }
+            } else if let sheetView,
                let liv = beganLIVs.first,
                liv.index < sheetView.linesView.elementViews.count {
                 let lineI = liv.index, beganLine = liv.value
@@ -3116,6 +3180,7 @@ final class MoveLineAction: DragEventAction {
                     lineView.node.lineType = isSnapStraight ? .color(.selected) : .color(beganLine.uuColor.value)
                     
                     rootView.cursor = .arrowWith(string: "(\(nLine.controls[fol1].point.x.string(digitsCount: 2, isEnabledZeroInteger: false)) \(nLine.controls[fol1].point.y.string(digitsCount: 2, isEnabledZeroInteger: false)))")
+                default: fatalError()
                 }
             }
         case .ended:
@@ -3123,23 +3188,36 @@ final class MoveLineAction: DragEventAction {
             
             lineView?.updateColor()
             if let sheetView {
-                let beganLIVs = beganLIVs.filter {
-                    $0.index < sheetView.linesView.elementViews.count
-                    && $0.value != sheetView.linesView.elementViews[$0.index].model
-                }
-                if !beganLIVs.isEmpty {
-                    if isNewUndoGroup {
-                        sheetView.newUndoGroup()
+                switch type {
+                case .previousNext:
+                    if keyframeI < sheetView.model.animation.keyframes.count {
+                        
+                        let option = sheetView.model.animation.keyframes[keyframeI].option
+                        if option != beganKeyframeOption {
+                            sheetView.newUndoGroup()
+                            sheetView.capture(old: [IndexValue(beganKeyframeOption,
+                                                               at: keyframeI)])
+                        }
                     }
-                    sheetView.capture(old: beganLIVs)
-                    let ids = beganLIVs
-                        .filter { $0.value.interType != .none }
-                        .map { $0.value.interID }
-                    if !ids.isEmpty {
-                        sheetView.interpolation(ids,
-                                                fromRoot: sheetView.rootKeyframeIndex,
-                                                toRoot: sheetView.rootKeyframeIndex,
-                                                isNewUndoGroup: false)
+                default:
+                    let beganLIVs = beganLIVs.filter {
+                        $0.index < sheetView.linesView.elementViews.count
+                        && $0.value != sheetView.linesView.elementViews[$0.index].model
+                    }
+                    if !beganLIVs.isEmpty {
+                        if isNewUndoGroup {
+                            sheetView.newUndoGroup()
+                        }
+                        sheetView.capture(old: beganLIVs)
+                        let ids = beganLIVs
+                            .filter { $0.value.interType != .none }
+                            .map { $0.value.interID }
+                        if !ids.isEmpty {
+                            sheetView.interpolation(ids,
+                                                    fromRoot: sheetView.rootKeyframeIndex,
+                                                    toRoot: sheetView.rootKeyframeIndex,
+                                                    isNewUndoGroup: false)
+                        }
                     }
                 }
             }
