@@ -1346,15 +1346,24 @@ final class InterpolateAction: InputKeyEventAction {
                     let idLines = animationView.model.keyframes[nKI].picture.lines.filter { $0.interID == idiv.value.id }
                     let isInterpolated = animationView.isInterpolated(atLineI: idiv.index,
                                                                       atKeyframeI: nKI)
+                    
+                    let oKI = animationView.model.index(atRoot: oRootKI)
+                    let oli = animationView.model.keyframes[oKI].picture.lines.firstIndex(where: { $0.interID == idiv.value.id })
+                    let oIsInterpolated = oli != nil ?
+                    animationView.isInterpolated(atLineI: oli!, atKeyframeI: oKI) : false
+                    
                     let linePath = sheetView.animationView.elementViews[nKI]
                         .linesView.elementViews[idiv.index].node.path
                     let worldLinePath = sheetView.animationView.convertToWorld(linePath)
                     
-                    if (!isInterpolated && idLines.isEmpty)
+                    if ((!isInterpolated || !oIsInterpolated) && idLines.isEmpty)
                         || (idLines.count == 1 && idLines[0] == line) {
                         
+                        nodes.append(Node(path: worldLinePath,
+                                          lineWidth: blw,
+                                          lineType: .color(.selected)))
                         return true
-                    } else if idLines.isEmpty && isInterpolated {
+                    } else if idLines.isEmpty && (isInterpolated && oIsInterpolated) {
                         noNodes.append(Node(pose: .init(position: pnP),
                                             path: worldLinePath,
                                             lineWidth: blw,

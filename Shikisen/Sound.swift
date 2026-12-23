@@ -354,6 +354,10 @@ extension Stereo: Interpolatable {
         .init(volm: .lerp(f0.volm, f1.volm, t: t),
               pan: .lerp(f0.pan, f1.pan, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(volm: .lerpSpline(f1.volm, f2.volm, s),
+              pan: .lerpSpline(f1.pan, f2.pan, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(volm: .firstSpline(f1.volm, f2.volm, f3.volm, s),
               pan: .firstSpline(f1.pan, f2.pan, f3.pan, s))
@@ -417,6 +421,10 @@ extension Overtone: Interpolatable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         .init(evenAmp: .lerp(f0.evenAmp, f1.evenAmp, t: t),
               oddVolm: .lerp(f0.oddVolm, f1.oddVolm, t: t))
+    }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(evenAmp: .lerpSpline(f1.evenAmp, f2.evenAmp, s),
+              oddVolm: .lerpSpline(f1.oddVolm, f2.oddVolm, s))
     }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(evenAmp: .firstSpline(f1.evenAmp, f2.evenAmp, f3.evenAmp, s),
@@ -719,6 +727,11 @@ extension Sprol: Interpolatable {
               volm: .lerp(f0.volm, f1.volm, t: t),
               noise: .lerp(f0.noise, f1.noise, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(pitch: .lerpSpline(f1.pitch, f2.pitch, s),
+              volm: .lerpSpline(f1.volm, f2.volm, s),
+              noise: .lerpSpline(f1.noise, f2.noise, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(pitch: .firstSpline(f1.pitch, f2.pitch, f3.pitch, s),
               volm: .firstSpline(f1.volm, f2.volm, f3.volm, s),
@@ -793,6 +806,12 @@ extension Spectlope: Interpolatable {
         let l0 = f0.with(count: count)
         let l1 = f1.with(count: count)
         return .init(sprols: .lerp(l0.sprols, l1.sprols, t: t))
+    }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        let count = max(f1.sprols.count, f2.sprols.count)
+        let l1 = f1.with(count: count)
+        let l2 = f2.with(count: count)
+        return .init(sprols: .lerpSpline(l1.sprols, l2.sprols, s))
     }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         let count = max(f1.sprols.count, f2.sprols.count, f3.sprols.count)
@@ -897,6 +916,10 @@ extension Tone: Interpolatable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         .init(overtone: .lerp(f0.overtone, f1.overtone, t: t),
               spectlope: .lerp(f0.spectlope, f1.spectlope, t: t))
+    }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(overtone: .lerpSpline(f1.overtone, f2.overtone, s),
+              spectlope: .lerpSpline(f1.spectlope, f2.spectlope, s))
     }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(overtone: .firstSpline(f1.overtone, f2.overtone, f3.overtone, s),

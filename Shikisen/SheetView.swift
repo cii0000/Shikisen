@@ -984,7 +984,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
             }
             
             if keyframe.type != .normal {
-                let tw = keyframe.type == .split ? knobW * 2 : knobW
+                let tw = keyframe.type == .accelerate ? knobW * 2 : knobW
                 let pathline = Pathline(Rect(x: kx - nKnobW / 2,
                                              y: sy + knobW / 2,
                                              width: nKnobW, height: tw))
@@ -1230,7 +1230,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                     }
                 
                 return [Node(children: nodes0, isClippingChildrenLines: true,
-                             path: .init(bounds), fillType: .color(color.with(multiplyOpacity: 4))),
+                             path: .init(bounds), fillType: .color(color.with(multiplyOpacity: 3))),
                         Node(children: nodes1, isClippingChildrenLines: true,
                              path: .init(bounds), fillType: .color(color)),
                         Node(children: nodes2)]
@@ -1450,21 +1450,13 @@ final class AnimationView: TimelineView, @unchecked Sendable {
         var pnPs = [Int: Point]()
         let pP = model.currentKeyframe.previousPosition
         if !pP.isEmpty {
-            let preRKI0 = model.rootIndex(atRootInter: model.rootInterIndex - 1)
-            let preRKI1 = model.rootIndex(atRootInter: model.rootInterIndex - 2)
-            draw(orki: preRKI1, nrki: preRKI0, ort: 0, nrt: 1, pnP: pP, in: &pnPs)
-            if preRKI0 + 1 < model.rootIndex {
-                draw(orki: preRKI0 + 1, nrki: model.rootIndex, ort: 1, nrt: 0, pnP: pP, in: &pnPs)
-            }
+            let rki = model.rootIndex(atRootInter: model.rootInterIndex - 1)
+            pnPs[model.index(atRoot: rki)] = pP
         }
         let nP = model.currentKeyframe.nextPosition
         if !nP.isEmpty {
-            let nextRKI0 = model.rootIndex(atRootInter: model.rootInterIndex + 1)
-            let nextRKI1 = model.rootIndex(atRootInter: model.rootInterIndex + 2)
-            draw(orki: model.rootIndex, nrki: nextRKI0, ort: 0, nrt: 1, pnP: nP, in: &pnPs)
-            if nextRKI0 + 1 < nextRKI1 {
-                draw(orki: nextRKI0 + 1, nrki: nextRKI1, ort: 1, nrt: 0, pnP: nP, in: &pnPs)
-            }
+            let rki = model.rootIndex(atRootInter: model.rootInterIndex + 1)
+            pnPs[model.index(atRoot: rki)] = pP
         }
         
         let nlw = convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale))
@@ -1483,14 +1475,19 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                         node.lineWidth = nlw * 3
                         node.lineType = .color(removeLineIndex != nil ? .removing : .selected)
                     } else {
-                        let pnP = pnPs[i] ?? .init()
-                        let nLine = isConvertToWorld ? convertToWorld(line) : line
-                        let node = Node(pose: .init(position: pnP),
+                        func node(pnP: Point = .init()) -> Node {
+                            let nLine = isConvertToWorld ? convertToWorld(line) : line
+                            return Node(pose: .init(position: pnP),
                                         path: Path(nLine),
                                         lineWidth: nlw * (ki == i ? 1 :
-                                                            0.5) * (line.interType == .key ? 1 : 0.75),
+                                                            0.25) * (line.interType == .key ? 1 : 0.75),
                                         lineType: .color(removeLineIndex != nil ?
-                                            .removing : (boldKISet.contains(i) ? .selected : .subSelected)))
+                                            .removing : (boldKISet.contains(i) ? .selected : .selected.with(opacity: 0.5))))
+                        }
+                        if let pnP = pnPs[i] {
+                            nodes.append(node(pnP: pnP))
+                        }
+                        let node = node()
                         nodes.append(node)
                         lineNodeDic[line.controls] = node
                     }
@@ -5528,7 +5525,7 @@ final class SheetView: View, @unchecked Sendable {
     func lineTuple(at p: Point, isEnabledPlane: Bool = false,
                    isSelectedOnly: Bool = false,
                    removingUUColor: UUColor? = nil,
-                   isEnabledPreviousNext: Bool,
+                   isEnabledPreviousNext: Bool, isEnabledAlwaysPreviousNext: Bool = false,
                    scale: Double) -> (lineView: SheetLineView,
                                       lineIndex: Int, rootKeyframeI: Int)? {
         let isNoneDefaultColorPlane = isEnabledPlane
@@ -5571,37 +5568,43 @@ final class SheetView: View, @unchecked Sendable {
                 return n
             }
         }
-        if let minI, let minRKI {
-            return (linesView.elementViews[minI], minI, minRKI)
-        }
         
         if isEnabledPreviousNext && model.animation.keyframes.count > 1 {
+            let idSet = Set(currentKeyframe.picture.lines.map { $0.interID })
+            
             let pn = model.animation.previousNext
             if pn == .previous || pn == .previousAndNext {
                 let pP = model.animation.currentKeyframe.previousPosition
-                let rii = model.animation.rootInterIndex - 1
-                let ki = model.animation.index(atRootInter: rii)
-                let ri = model.animation.rootIndex(atRootInter: rii)
-                let keyframe = model.animation.keyframes[ki]
-                for (i, line) in keyframe.picture.lines.enumerated().reversed() {
-                    if let n = update(i, ri, pP, from: line) {
-                        return n
+                if isEnabledAlwaysPreviousNext || pP != .init() {
+                    let rii = model.animation.rootInterIndex - 1
+                    let ki = model.animation.index(atRootInter: rii)
+                    let ri = model.animation.rootIndex(atRootInter: rii)
+                    let keyframe = model.animation.keyframes[ki]
+                    for (i, line) in keyframe.picture.lines.enumerated().reversed() {
+                        if isEnabledAlwaysPreviousNext || !idSet.contains(line.interID),
+                           let n = update(i, ri, pP, from: line) {
+                            return n
+                        }
                     }
                 }
             }
             if pn == .next || pn == .previousAndNext {
                 let nP = model.animation.currentKeyframe.nextPosition
-                let rii = model.animation.rootInterIndex + 1
-                let ki = model.animation.index(atRootInter: rii)
-                let ri = model.animation.rootIndex(atRootInter: rii)
-                let keyframe = model.animation.keyframes[ki]
-                for (i, line) in keyframe.picture.lines.enumerated().reversed() {
-                    if let n = update(i, ri, nP, from: line) {
-                        return n
+                if isEnabledAlwaysPreviousNext || nP != .init() {
+                    let rii = model.animation.rootInterIndex + 1
+                    let ki = model.animation.index(atRootInter: rii)
+                    let ri = model.animation.rootIndex(atRootInter: rii)
+                    let keyframe = model.animation.keyframes[ki]
+                    for (i, line) in keyframe.picture.lines.enumerated().reversed() {
+                        if isEnabledAlwaysPreviousNext || !idSet.contains(line.interID),
+                            let n = update(i, ri, nP, from: line) {
+                            return n
+                        }
                     }
                 }
             }
         }
+        
         return if let minI, let minRKI {
             (animationView.elementViews[model.animation.index(atRoot: minRKI)]
                 .linesView.elementViews[minI], minI, minRKI)

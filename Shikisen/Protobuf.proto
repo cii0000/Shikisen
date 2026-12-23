@@ -316,8 +316,8 @@ message PBStringIntPointDic {
 
 enum PBInterpolatorKeyType {
     normal = 0;
-    split = 1;
-    stop = 2;
+    accelerate = 1;
+    decelerate = 2;
 }
 
 message PBKeyframe {

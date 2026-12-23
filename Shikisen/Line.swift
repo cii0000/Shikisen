@@ -170,6 +170,11 @@ extension Line.Control: Interpolatable {
               weight: .lerp(f0.weight, f1.weight, t: t),
               pressure: .lerp(f0.pressure, f1.pressure, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(point: .lerpSpline(f1.point, f2.point, s),
+              weight: .lerpSpline(f1.weight, f2.weight, s),
+              pressure: .lerpSpline(f1.pressure, f2.pressure, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(point: .firstSpline(f1.point, f2.point, f3.point, s),
               weight: .firstSpline(f1.weight, f2.weight, f3.weight, s),
@@ -211,6 +216,15 @@ extension Line: Interpolatable {
         let uuColor = f0.uuColor == f1.uuColor ?
         f0.uuColor : UUColor.lerp(f0.uuColor, f1.uuColor, t: t)
         return Line(controls: controls, size: size, interID: f0.interID, uuColor: uuColor)
+    }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        let fs = interpolatable([f1, f2])
+        let f1 = fs[0], f2 = fs[1]
+        let size = Double.lerpSpline(f1.size, f2.size, s)
+        let controls = [Control].lerpSpline(f1.controls, f2.controls, s)
+        let uuColor = f1.uuColor == f2.uuColor ?
+        f1.uuColor : UUColor.lerpSpline(f1.uuColor, f2.uuColor, s)
+        return Line(controls: controls, size: size, interID: f1.interID, uuColor: uuColor)
     }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         let fs = interpolatable([f1, f2, f3])

@@ -78,7 +78,7 @@ final class MoveAction: DragEventAction {
                 } else if sheetView.animationView.containsTimeline(sheetView.animationView.timelineNode.convertFromWorld(p), scale: rootView.screenToWorldScale) {
                     type = .animation(MoveAnimationAction(rootAction))
                 } else if sheetView.lineTuple(at: sheetP,
-                                              isEnabledPreviousNext: true,
+                                              isEnabledPreviousNext: true, isEnabledAlwaysPreviousNext: true,
                                               scale: rootView.screenToWorldScale) != nil {
                     type = .line(MoveLineAction(rootAction))
                 } else if sheetView.textIndex(at: sheetP, scale: rootView.screenToWorldScale) != nil {
@@ -489,13 +489,18 @@ final class MoveAnimationAction: DragEventAction {
                     let beat = min(animationView.beat(atX: sheetP.x,
                                                   interval: interval),
                                    maxBeat)
+                    let oldType = animationView.model.keyframes[0].type
+                    let type = InterpolatorKeyType(rawValue: .init(-(event.screenPoint.y - beganSP.y) / 30)
+                        .clipped(min: 0, max: 2)) ?? .normal
                     if let beganAnimationOption,
-                        beat != sheetView.model.animation.beatRange.start {
+                        beat != sheetView.model.animation.beatRange.start || oldType != type {
                         
                         sheetView.binder[keyPath: sheetView.keyPath]
                             .animation.beatRange = beat ..< beganAnimationOption.beatRange.end
                         sheetView.binder[keyPath: sheetView.keyPath].animation
                             .keyframes[0].beat = 0
+                        sheetView.binder[keyPath: sheetView.keyPath].animation
+                                .keyframes[0].type = type
                         
                         if sheetView.model.animation.keyframes.count >= 2 {
                             let dBeat = -(beat - beganAnimationOption.beatRange.start)
@@ -2776,6 +2781,7 @@ final class MoveLineAction: DragEventAction {
                 let sheetP = sheetView.convertFromWorld(p)
                 if let (lineView, lineI, rki) = sheetView.lineTuple(at: sheetP,
                                                                     isEnabledPreviousNext: true,
+                                                                    isEnabledAlwaysPreviousNext: true,
                                                                     scale: rootView.screenToWorldScale) {
                     self.sheetView = sheetView
                     if rki != sheetView.rootKeyframeIndex {

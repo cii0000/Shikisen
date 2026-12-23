@@ -157,6 +157,9 @@ extension Point: Lerpable {
     }
 }
 extension Point: Interpolatable {
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        s.lerp(f1, f2)
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         s.firstInterpolate(f1, f2, f3)
     }

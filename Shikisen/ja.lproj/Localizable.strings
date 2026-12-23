@@ -98,7 +98,8 @@
 
 "Type" = "タイプ";
 "Normal" = "通常";
-"Stop" = "停止";
+"Accelerate" = "加速";
+"Decelerate" = "減速";
 
 "Loop" = "ループ";
 

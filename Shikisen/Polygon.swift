@@ -120,6 +120,9 @@ extension Polygon: Interpolatable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         .init(points: .lerp(f0.points, f1.points, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(points: .lerpSpline(f1.points, f2.points, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(points: .firstSpline(f1.points, f2.points, f3.points, s))
     }

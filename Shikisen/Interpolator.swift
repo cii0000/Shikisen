@@ -16,7 +16,7 @@
 // along with Shikisen.  If not, see <http://www.gnu.org/licenses/>.
 
 enum InterpolatorKeyType: Int8, Hashable {
-    case normal, split, stop
+    case normal, accelerate, decelerate
 }
 struct Interpolator<Value: Interpolatable & Equatable> {
     struct Key {
@@ -37,16 +37,16 @@ extension InterpolatorKeyType: Protobuf {
     init(_ pb: PBInterpolatorKeyType) throws {
         switch pb {
         case .normal: self = .normal
-        case .split: self = .split
-        case .stop: self = .stop
+        case .accelerate: self = .accelerate
+        case .decelerate: self = .decelerate
         case .UNRECOGNIZED: self = .normal
         }
     }
     var pb: PBInterpolatorKeyType {
         switch self {
         case .normal: .normal
-        case .split: .split
-        case .stop: .stop
+        case .accelerate: .accelerate
+        case .decelerate: .decelerate
         }
     }
 }
@@ -54,8 +54,8 @@ extension InterpolatorKeyType {
     var displayString: String {
         switch self {
         case .normal: "Normal".localized
-        case .split: "Split".localized
-        case .stop: "Stop".localized
+        case .accelerate: "Accelerate".localized
+        case .decelerate: "Decelerate".localized
         }
     }
 }
@@ -130,26 +130,25 @@ extension Interpolator {
             if let k3 {
                 .spline(k0.value, k1.value, k2.value, k3.value,
                         .init(t0: k0.t, t1: k1.t, t2: k2.t, t3: k3.t, t: t,
-                              isZeroSlope: false))
+                              type1: k1.type, type2: k2.type))
             } else {
                 .lastSpline(k0.value, k1.value, k2.value,
                             .init(t0: k0.t, t1: k1.t, t2: k2.t, t: t,
-                                  isZeroSlope: k2.type == .stop))
+                                  type1: k1.type, type2: k2.type))
             }
         } else if let k3 {
             .firstSpline(k1.value, k2.value, k3.value,
                          .init(t1: k1.t, t2: k2.t, t3: k3.t, t: t,
-                               isZeroSlope: k1.type == .stop))
+                               type1: k1.type, type2: k2.type))
         } else {
-            .lerp(k1.value, k2.value,
-                  t: .hermiteLerpT(isZeroM0: k1.type == .stop,
-                                   isZeroM1: k2.type == .stop, t: t))
+            .lerpSpline(k1.value, k2.value, .init(t1: k1.t, t2: k2.t, t: t,
+                                                  type1: k1.type, type2: k2.type))
         }
     }
 }
 struct Spline {
     var t0: Double? = nil, t1: Double, t2: Double, t3: Double? = nil
-    var t: Double, isZeroSlope: Bool
+    var t: Double, type1 = InterpolatorKeyType.normal, type2 = InterpolatorKeyType.normal
     
     private func _interpolate(_ v0: Double?, _ v1: Double,
                               _ v2: Double, _ v3: Double?) -> Double {
@@ -170,16 +169,19 @@ struct Spline {
             let d0 = (v1 - v0) / h0
             m1 = steffenSlope(h0, h1, d0, d1)
         } else {
-            m1 = isZeroSlope ? 0 : d1
+            m1 = type1 == .decelerate ? 0 : (type1 == .accelerate ? 2 : 1) * d1
         }
         if let v3, let t3, t2 < t3 {
             let h2 = t3 - t2
             let d2 = (v3 - v2) / h2
             m2 = steffenSlope(h1, h2, d1, d2)
         } else {
-            m2 = isZeroSlope ? 0 : d1
+            m2 = type2 == .decelerate ? 0 : (type2 == .accelerate ? 2 : 1) * d1
         }
         return .hermite(v1, v2, m1: m1 * h1, m2: m2 * h1, t: t)
+    }
+    func lerp(_ f1: Double, _ f2: Double) -> Double {
+        _interpolate(nil, f1, f2, nil)
     }
     func firstInterpolate(_ f1: Double, _ f2: Double, _ f3: Double) -> Double {
         _interpolate(nil, f1, f2, f3)
@@ -210,20 +212,25 @@ struct Spline {
         if let p0, let t0, t0 < t1 {
             m1 = (p2 - p0) / (t2 - t0)
         } else {
-            m1 = isZeroSlope ? .zero : (p2 - p1) / h1
+            m1 = type1 == .decelerate ?
+                .zero : (type1 == .accelerate ? 2 : 1) * (p2 - p1) / h1
         }
         if let p3, let t3, t2 < t3 {
             m2 = (p3 - p1) / (t3 - t1)
-            if p0 == nil, !isZeroSlope {
+            if p0 == nil, type1 == .normal {
                 m1 += -m2 / 6
             }
         } else {
-            if isZeroSlope {
+            if type2 == .decelerate {
                 m1 = firstSlopeScale(m1: m1, p1: p1, p2: p2, t1: t1, t2: t2)
             }
-            m2 = isZeroSlope ? .zero : (p2 - p1) / h1
+            m2 = type2 == .decelerate ?
+                .zero : (type2 == .accelerate ? 2 : 1) * (p2 - p1) / h1
         }
         return .hermite(p1, p2, m1: m1 * h1, m2: m2 * h1, t: t)
+    }
+    func lerp(_ f1: Point, _ f2: Point) -> Point {
+        _interpolate(nil, f1, f2, nil)
     }
     func firstInterpolate(_ f1: Point, _ f2: Point, _ f3: Point) -> Point {
         _interpolate(nil, f1, f2, f3)
@@ -247,6 +254,7 @@ extension Lerpable {
 }
 
 protocol Interpolatable: Lerpable {
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self
     static func spline(_ f0: Self, _ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self
     static func lastSpline(_ f0: Self, _ f1: Self, _ f2: Self, _ s: Spline) -> Self
@@ -321,6 +329,18 @@ extension Array: Lerpable where Element: Lerpable {
     }
 }
 extension Array: Interpolatable where Element: Interpolatable {
+    static func lerpSpline(_ f0: Self, _ f1: Self, _ s: Spline) -> Self {
+        if f0.isEmpty {
+            return f0
+        }
+        return f0.enumerated().map { i, e0 in
+            if i >= f1.count {
+                return e0
+            }
+            let e1 = f1[i]
+            return Element.lerpSpline(e0, e1, s)
+        }
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         if f1.isEmpty {
             return f1
@@ -373,6 +393,13 @@ extension Optional: Lerpable where Wrapped: Lerpable {
     }
 }
 extension Optional: Interpolatable where Wrapped: Interpolatable {
+    static func lerpSpline(_ f0: Self, _ f1: Self, _ s: Spline) -> Self {
+        if let f0, let f1 {
+            Wrapped.lerpSpline(f0, f1, s)
+        } else {
+            nil
+        }
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         if let f1, let f2 {
             if let f3 {

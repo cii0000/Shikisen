@@ -97,6 +97,9 @@ extension Float: Interpolatable {
         return fb - fa
     }
     
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        Float(s.lerp(Double(f1), Double(f2)))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         Float(s.firstInterpolate(Double(f1), Double(f2), Double(f3)))
     }
@@ -127,6 +130,9 @@ extension Double: Interpolatable {
         return f0 * (1 - t) + f1 * t
     }
     
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        s.lerp(f1, f2)
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         s.firstInterpolate(f1, f2, f3)
     }

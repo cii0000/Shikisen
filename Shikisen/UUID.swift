@@ -112,6 +112,10 @@ extension UU: Lerpable where Value: Lerpable {
     }
 }
 extension UU: Interpolatable where Value: Interpolatable {
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        let value = Value.lerpSpline(f1.value, f2.value, s)
+        return Self(value)
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         let value = Value.firstSpline(f1.value, f2.value, f3.value, s)
         return Self(value)

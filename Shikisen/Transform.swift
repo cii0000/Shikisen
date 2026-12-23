@@ -435,6 +435,11 @@ extension Pose: Interpolatable {
               scale: .lerp(f0.scale, f1.scale, t: t),
               rotation: .lerp(f0.rotation, f1.rotation, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(position: .lerpSpline(f1.position, f2.position, s),
+              scale: .lerpSpline(f1.scale, f2.scale, s),
+              rotation: .lerpSpline(f1.rotation, f2.rotation, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(position: .firstSpline(f1.position, f2.position, f3.position, s),
               scale: .firstSpline(f1.scale, f2.scale, f3.scale, s),

@@ -529,6 +529,12 @@ extension Formant: Interpolatable {
               sprol2: .lerp(f0.sprol2, f1.sprol2, t: t),
               sprol3: .lerp(f0.sprol3, f1.sprol3, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(sprol0: .lerpSpline(f1.sprol0, f2.sprol0, s),
+              sprol1: .lerpSpline(f1.sprol1, f2.sprol1, s),
+              sprol2: .lerpSpline(f1.sprol2, f2.sprol2, s),
+              sprol3: .lerpSpline(f1.sprol3, f2.sprol3, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(sprol0: .firstSpline(f1.sprol0, f2.sprol0, f3.sprol0, s),
               sprol1: .firstSpline(f1.sprol1, f2.sprol1, f3.sprol1, s),
@@ -1360,6 +1366,9 @@ extension FormantFilter: RandomAccessCollection {
 extension FormantFilter: Interpolatable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         .init(formants: .lerp(f0.formants, f1.formants, t: t))
+    }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(formants: .lerpSpline(f1.formants, f2.formants, s))
     }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(formants: .firstSpline(f1.formants, f2.formants, f3.formants, s))

@@ -178,6 +178,10 @@ extension Size: Interpolatable {
         .init(width: .lerp(f0.width, f1.width, t: t),
               height: .lerp(f0.height, f1.height, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(width: .lerpSpline(f1.width, f2.width, s),
+              height: .lerpSpline(f1.height, f2.height, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(width: .firstSpline(f1.width, f2.width, f3.width, s),
               height: .firstSpline(f1.height, f2.height, f3.height, s))

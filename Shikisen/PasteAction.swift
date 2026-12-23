@@ -608,9 +608,10 @@ final class APasteAction: Action {
                                     lineWidth: sheetView.animationView.convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale)),
                                     lineType: .color(.selected))
             if sheetView.model.isEnabledAnimation {
-                selectingLineNode.children = [selectedNode]
-                + sheetView.animationView.interpolationNodes(from: [lineView.model.interID], scale: scale)
+                selectingLineNode.children =
+                sheetView.animationView.interpolationNodes(from: [lineView.model.interID], scale: scale)
                 + sheetView.interporatedTimelineNodes(from: [lineView.model.interID])
+                + [selectedNode]
             } else {
                 selectingLineNode.children = [selectedNode]
             }

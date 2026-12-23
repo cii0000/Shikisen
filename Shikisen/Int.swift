@@ -254,6 +254,9 @@ extension Int: Interpolatable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         Int(Double.lerp(Double(f0), Double(f1), t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        Int(Double.lerpSpline(Double(f1), Double(f2), s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         Int(Double.firstSpline(Double(f1), Double(f2), Double(f3), s))
     }

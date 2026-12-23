@@ -156,8 +156,8 @@ extension Color {
     static let border = Color(white: 0.92)
     static let subBorder = Color(white: 0.8)
     static let draft = Color(red: 0.1, green: 0.4, blue: 1)
-    static let previous = Color(red: 1, green: 0.5, blue: 0.5, opacity: 0.125)
-    static let next = Color(red: 0.2, green: 0.9, blue: 0.35, opacity: 0.125)
+    static let previous = Color(red: 1, green: 0.25, blue: 0.25, opacity: 0.15)
+    static let next = Color(red: 0.15, green: 0.9, blue: 0.25, opacity: 0.15)
     static let previousNextKnob = Color(white: 0, opacity: 0.5)
     static let disabledText = Color(white: 0.5)
     static let draftLine = Color(red: 0.1, green: 0.4, blue: 1, opacity: 0.15)
@@ -369,6 +369,11 @@ extension Color: Interpolatable {
               f0.colorSpace,
               bloom: .lerp(f0.bloom, f1.bloom, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(.lerpSpline(f1.rgba, f2.rgba, s),
+              f1.colorSpace,
+              bloom: .lerpSpline(f1.bloom, f2.bloom, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(.firstSpline(f1.rgba, f2.rgba, f3.rgba, s),
               f1.colorSpace,
@@ -392,6 +397,14 @@ extension Color: Interpolatable {
               opacity: .lerp(f0.opacity, f1.opacity, t: t),
               f0.colorSpace,
               bloom: .lerp(f0.bloom, f1.bloom, t: t))
+    }
+    static func lerpSplineLab(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(lightness: .lerpSpline(f1.lightness, f2.lightness, s),
+              a: .lerpSpline(f1.a, f2.a, s),
+              b: .lerpSpline(f1.b, f2.b, s),
+              opacity: .lerpSpline(f1.opacity, f2.opacity, s),
+              f1.colorSpace,
+              bloom: .lerpSpline(f1.bloom, f2.bloom, s))
     }
     static func firstSplineLab(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(lightness: .firstSpline(f1.lightness, f2.lightness, f3.lightness, s),
@@ -449,6 +462,9 @@ extension Bloom: Protobuf {
 extension Bloom: Interpolatable {
     static func lerp(_ f0: Self, _ f1: Self, t: Double) -> Self {
         .init(radius: .lerp(f0.radius, f1.radius, t: t))
+    }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(radius: .lerpSpline(f1.radius, f2.radius, s))
     }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(radius: .firstSpline(f1.radius, f2.radius, f3.radius, s))
@@ -624,6 +640,12 @@ extension RGBA: Interpolatable {
               .lerp(f0.g, f1.g, t: t),
               .lerp(f0.b, f1.b, t: t),
               .lerp(f0.a, f1.a, t: t))
+    }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(.lerpSpline(f1.r, f2.r, s),
+              .lerpSpline(f1.g, f2.g, s),
+              .lerpSpline(f1.b, f2.b, s),
+              .lerpSpline(f1.a, f2.a, s))
     }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(.firstSpline(f1.r, f2.r, f3.r, s),

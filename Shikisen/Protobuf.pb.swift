@@ -175,8 +175,8 @@ nonisolated enum PBOrientation: SwiftProtobuf.Enum, Swift.CaseIterable {
 nonisolated enum PBInterpolatorKeyType: SwiftProtobuf.Enum, Swift.CaseIterable {
   typealias RawValue = Int
   case normal // = 0
-  case split // = 1
-  case stop // = 2
+  case accelerate // = 1
+  case decelerate // = 2
   case UNRECOGNIZED(Int)
 
   init() {
@@ -186,8 +186,8 @@ nonisolated enum PBInterpolatorKeyType: SwiftProtobuf.Enum, Swift.CaseIterable {
   init?(rawValue: Int) {
     switch rawValue {
     case 0: self = .normal
-    case 1: self = .split
-    case 2: self = .stop
+    case 1: self = .accelerate
+    case 2: self = .decelerate
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -195,8 +195,8 @@ nonisolated enum PBInterpolatorKeyType: SwiftProtobuf.Enum, Swift.CaseIterable {
   var rawValue: Int {
     switch self {
     case .normal: return 0
-    case .split: return 1
-    case .stop: return 2
+    case .accelerate: return 1
+    case .decelerate: return 2
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -204,8 +204,8 @@ nonisolated enum PBInterpolatorKeyType: SwiftProtobuf.Enum, Swift.CaseIterable {
   // The compiler won't synthesize support with the UNRECOGNIZED case.
   static let allCases: [PBInterpolatorKeyType] = [
     .normal,
-    .split,
-    .stop,
+    .accelerate,
+    .decelerate,
   ]
 
 }
@@ -3833,7 +3833,7 @@ nonisolated extension PBOrientation: SwiftProtobuf._ProtoNameProviding {
 }
 
 nonisolated extension PBInterpolatorKeyType: SwiftProtobuf._ProtoNameProviding {
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0normal\0\u{1}split\0\u{1}stop\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0normal\0\u{1}accelerate\0\u{1}decelerate\0")
 }
 
 nonisolated extension PBPreviousNext: SwiftProtobuf._ProtoNameProviding {

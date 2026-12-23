@@ -747,6 +747,10 @@ extension Rect: Interpolatable {
         .init(origin: .lerp(f0.origin, f1.origin, t: t),
               size: .lerp(f0.size, f1.size, t: t))
     }
+    static func lerpSpline(_ f1: Self, _ f2: Self, _ s: Spline) -> Self {
+        .init(origin: .lerpSpline(f1.origin, f2.origin, s),
+              size: .lerpSpline(f1.size, f2.size, s))
+    }
     static func firstSpline(_ f1: Self, _ f2: Self, _ f3: Self, _ s: Spline) -> Self {
         .init(origin: .firstSpline(f1.origin, f2.origin, f3.origin, s),
               size: .firstSpline(f1.size, f2.size, f3.size, s))
