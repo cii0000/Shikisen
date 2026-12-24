@@ -375,6 +375,13 @@ extension Dictionary where Value: RangeReplaceableCollection {
             self[key] = Value([element])
         }
     }
+    mutating func append(_ elements: [Value.Element], forKey key: Key) {
+        if self[key] != nil {
+            self[key]! += elements
+        } else {
+            self[key] = Value(elements)
+        }
+    }
 }
 
 extension Dictionary {

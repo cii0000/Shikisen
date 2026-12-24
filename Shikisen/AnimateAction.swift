@@ -682,54 +682,9 @@ final class InsertAction: InputKeyEventAction {
                             }
                             
                             if animation.keyframes.count > 1 {
-                                var vs = [ClosedRange<Int>: [UUID]]()
-                                loop: for line in animation.keyframes[i].picture.lines {
-                                    guard line.interType != .none else { continue }
-                                    
-                                    func isKey(at ki: Int) -> Bool? {
-                                        guard let type = animation.keyframes[ki].picture.lines
-                                            .first(where: { $0.interID == line.interID && $0.interType != .none })?
-                                                .interType else { return nil }
-                                        return type == .key
-                                    }
-                                    
-                                    var nRKI = i + 1
-                                    var ni = i + 1 < animation.keyframes.count ? i + 1 : 0
-                                    while ni != i {
-                                        guard let isKey = isKey(at: ni) else { continue loop }
-                                        if isKey { break }
-                                        nRKI += 1
-                                        ni = ni + 1 < animation.keyframes.count ? ni + 1 : 0
-                                    }
-                                    nRKI += 1
-                                    
-                                    var oRKI = i
-                                    ni = i
-                                    if line.interType != .key {
-                                        oRKI -= 1
-                                        ni = ni - 1 >= 0 ? ni - 1 : animation.keyframes.count - 1
-                                        while ni != i {
-                                            guard let isKey = isKey(at: ni) else { continue loop }
-                                            if isKey { break }
-                                            oRKI -= 1
-                                            ni = ni - 1 >= 0 ? ni - 1 : animation.keyframes.count - 1
-                                        }
-                                    }
-                                    
-                                    if vs[oRKI...nRKI] != nil {
-                                        vs[oRKI...nRKI]?.append(line.interID)
-                                    } else {
-                                        vs[oRKI...nRKI] = [line.interID]
-                                    }
-                                }
-                                
+                                let vs = sheetView.interpolatableResults(atKey: i)
                                 sheetView.insert([IndexValue(value: keyframe, index: i + 1)])
-                                for v in vs {
-                                    sheetView.interpolation(v.value,
-                                                            fromRoot: v.key.lowerBound,
-                                                            toRoot: v.key.upperBound,
-                                                            isNewUndoGroup: false)
-                                }
+                                sheetView.interpolate(with: vs, isNewUndoGroup: false)
                             } else {
                                 sheetView.insert([IndexValue(value: keyframe, index: i + 1)])
                             }
@@ -753,7 +708,7 @@ final class InsertAction: InputKeyEventAction {
                             sheetView.set([IndexValue(value: idivs, index: i)])
                             
                             let ids = idivs.map { $0.value.id }
-                            sheetView.interpolation(ids,
+                            sheetView.interpolate(ids,
                                                     fromRoot: i - animation.keyframes.count,
                                                     toRoot: i,
                                                     isNewUndoGroup: false)
@@ -977,6 +932,14 @@ final class InterpolateAction: InputKeyEventAction {
                         sheetView.set(idvs)
                     }
                     
+                    var vs = [ClosedRange<Rational> : [UUID]]()
+                    for j in kis {
+                        let nvs = sheetView.interpolatableResults(atKey: j)
+                        for nv in nvs {
+                            vs.append(nv.value, forKey: nv.key)
+                        }
+                    }
+                    
                     for j in kis {
                         let durBeat = animationView.model.keyframeDurBeat(at: j + nj)
                         if durBeat >= oneBeat {
@@ -994,6 +957,10 @@ final class InterpolateAction: InputKeyEventAction {
                             })
                             nj += count
                         }
+                    }
+                    
+                    if !isNewUndoGroup {
+                        sheetView.interpolate(with: vs, isNewUndoGroup: false)
                     }
                     
                     sheetView.rootBeat = animationView.model.localDurBeat * count + beat
@@ -1210,10 +1177,9 @@ final class InterpolateAction: InputKeyEventAction {
                     }
                 }
             }
-            guard let o = cos.first else { return }
             
             let sheetID: UUID, ios: [InterOption], oRootKI: Int, oldLines: [Line]
-            switch o {
+            switch cos.first {
             case .sheetValue(let v):
                 sheetID = v.id
                 ios = v.lines.map { $0.interOption.with(.key) }
@@ -1269,6 +1235,48 @@ final class InterpolateAction: InputKeyEventAction {
                     }
                 }
                 return
+            case nil:
+                if let sheetView = rootView.sheetView(at: p) {
+                    let currentKeyframe = sheetView.animationView.model.keyframe(atRootInter: sheetView.animationView.model.rootInterIndex)
+                    let idSet = Set(currentKeyframe.picture.lines.map { $0.interID })
+                    var rki: Int?, line: Line?, isFilledFirst = false
+                    func update(_ previousNext: PreviousNext, isEnabledFirst: Bool = true,
+                                atRootInter ri :Int) {
+                        let i = sheetView.animationView.model.index(atRootInter: ri)
+                        let keyframeView = sheetView.animationView.elementViews[i]
+                        let dp = previousNext == .previous ?
+                        currentKeyframe.previousPosition : currentKeyframe.nextPosition
+                        if dp != .init(), !isFilledFirst,
+                           let li = keyframeView.linesView.elementViews
+                            .firstIndex(where: { !idSet.contains($0.model.interID) }) {
+                                
+                            line = keyframeView.linesView.elementViews[li].model
+                            rki = sheetView.animationView.model.rootIndex(atRootInter: ri)
+                            isFilledFirst = true
+                        }
+                    }
+                    switch sheetView.animationView.model.previousNext {
+                    case .none: break
+                    case .previous:
+                        update(.previous, atRootInter: sheetView.animationView.model.rootInterIndex - 1)
+                    case .next:
+                        update(.next, atRootInter: sheetView.animationView.model.rootInterIndex + 1)
+                    case .previousAndNext:
+                        update(.previous, atRootInter: sheetView.animationView.model.rootInterIndex - 1)
+                        update(.next, atRootInter: sheetView.animationView.model.rootInterIndex + 1)
+                    }
+                    
+                    if let rki, let line {
+                        sheetID = sheetView.id
+                        ios = [line].map { $0.interOption.with(.key) }
+                        oRootKI = rki
+                        oldLines = [line]
+                    } else {
+                        return
+                    }
+                } else {
+                    return
+                }
             default:
                 rootView.cursor = .ban(string: "There is no line on the pasteboard".localized)
                 Feedback.beep()
@@ -1526,7 +1534,7 @@ final class InterpolateAction: InputKeyEventAction {
                         let nli = animationView.model.keyframes[nKI].picture.lines.firstIndex { upperLineIDs.contains($0.interID) }
                         if let nli, nli != idiv.index {
                             let line = animationView.model.keyframes[nKI].picture.lines[idiv.index]
-                            if line.uuColor != Line.defaultUUColor {
+                            if line.isColor {
                                 let nnli = nli > idiv.index ? nli - 1 : nli
                                 if nKI == animationView.model.index {
                                     updateUndoGroup()
@@ -1544,7 +1552,7 @@ final class InterpolateAction: InputKeyEventAction {
                     sheetView.updateNode(from: sheetView.selection, old: sheetView.selection)
                     
                     let nids = nidivs.map { $0.value.id }
-                    sheetView.interpolation(nids, fromRoot: oRootKI, toRoot: nRootKI,
+                    sheetView.interpolate(nids, fromRoot: oRootKI, toRoot: nRootKI,
                                             isNewUndoGroup: isNewUndoGroup)
                     
                     let iNodes = animationView.interpolationNodes(from: nids, scale: scale,
@@ -1569,7 +1577,7 @@ final class InterpolateAction: InputKeyEventAction {
     }
 }
 extension SheetView {
-    func interpolation(_ ids: [UUID], fromRoot fromRKI: Int, toRoot toRKI: Int,
+    func interpolate(_ ids: [UUID], fromRoot fromRKI: Int, toRoot toRKI: Int,
                        isNewUndoGroup: Bool) {
         var interOptionIVs = [Int: [IndexValue<InterOption>]](),
             repLIVs = [Int: [IndexValue<Line>]](),
@@ -1753,6 +1761,60 @@ extension SheetView {
                     insertKeyLines(insertValues)
                 }
             }
+        }
+    }
+    
+    func interpolatableResults(atKey i: Int) -> [ClosedRange<Rational> : [UUID]] {
+        var vs = [ClosedRange<Rational>: [UUID]]()
+        loop: for line in model.animation.keyframes[i].picture.lines {
+            guard line.interType != .none else { continue }
+            
+            func isKey(at ki: Int) -> Bool? {
+                guard let type = model.animation.keyframes[ki].picture.lines
+                    .first(where: { $0.interID == line.interID && $0.interType != .none })?
+                        .interType else { return nil }
+                return type == .key
+            }
+            
+            var nRKI = i + 1
+            var ni = i + 1 < model.animation.keyframes.count ? i + 1 : 0
+            while ni != i {
+                guard let isKey = isKey(at: ni) else { continue loop }
+                if isKey { break }
+                nRKI += 1
+                ni = ni + 1 < model.animation.keyframes.count ? ni + 1 : 0
+            }
+            
+            var oRKI = i
+            ni = i
+            if line.interType != .key {
+                oRKI -= 1
+                ni = ni - 1 >= 0 ? ni - 1 : model.animation.keyframes.count - 1
+                while ni != i {
+                    guard let isKey = isKey(at: ni) else { continue loop }
+                    if isKey { break }
+                    oRKI -= 1
+                    ni = ni - 1 >= 0 ? ni - 1 : model.animation.keyframes.count - 1
+                }
+            }
+            
+            let oRKBeat = model.animation.rootBeat(atRoot: oRKI)
+            let nRKBeat = model.animation.rootBeat(atRoot: nRKI)
+            if vs[oRKBeat...nRKBeat] != nil {
+                vs[oRKBeat...nRKBeat]?.append(line.interID)
+            } else {
+                vs[oRKBeat...nRKBeat] = [line.interID]
+            }
+        }
+        
+        return vs
+    }
+    func interpolate(with results: [ClosedRange<Rational> : [UUID]], isNewUndoGroup: Bool) {
+        for v in results {
+            interpolate(v.value,
+                        fromRoot: model.animation.rootIndex(atRootBeat: v.key.lowerBound),
+                        toRoot: model.animation.rootIndex(atRootBeat: v.key.upperBound),
+                        isNewUndoGroup: isNewUndoGroup)
         }
     }
 }

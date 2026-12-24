@@ -1200,18 +1200,9 @@ final class LineAction: Action {
                 if sheetView.model.isEnabledAnimation, sheetView.id == beganSheetID,
                    beganAnimationRootIndex != sheetView.model.animation.rootIndex {
                     
-                    if uuColor == Line.splittableUUColor {
-                        sheetView.insertKeyLines([.init([.init(tempLine, at: 0)],
-                                                        at: beganAnimationRootIndex)])
-                    } else {
-                        sheetView.append(tempLine, atRoot: beganAnimationRootIndex)
-                    }
+                    sheetView.append(tempLine, atRoot: beganAnimationRootIndex)
                 } else {
-                    if uuColor == Line.splittableUUColor {
-                        sheetView.insert([.init(tempLine, at: 0)])
-                    } else {
-                        sheetView.append(tempLine)
-                    }
+                    sheetView.append(tempLine)
                 }
             }
             

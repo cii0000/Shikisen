@@ -2695,7 +2695,7 @@ final class MoveSheetAction: DragEventAction {
                     
                     let ids = oldLines.filter { $0.interType != .none }.map { $0.interID }
                     if !ids.isEmpty {
-                        sheetView.interpolation(ids,
+                        sheetView.interpolate(ids,
                                                 fromRoot: sheetView.rootKeyframeIndex,
                                                 toRoot: sheetView.rootKeyframeIndex,
                                                 isNewUndoGroup: false)
@@ -3219,7 +3219,7 @@ final class MoveLineAction: DragEventAction {
                             .filter { $0.value.interType != .none }
                             .map { $0.value.interID }
                         if !ids.isEmpty {
-                            sheetView.interpolation(ids,
+                            sheetView.interpolate(ids,
                                                     fromRoot: sheetView.rootKeyframeIndex,
                                                     toRoot: sheetView.rootKeyframeIndex,
                                                     isNewUndoGroup: false)

@@ -1195,11 +1195,12 @@ final class AnimationView: TimelineView, @unchecked Sendable {
     func updatePreviousNext() {
         guard !isPlaying else { return }
         
+        let currentKeyframe = model.keyframe(atRootInter: model.rootInterIndex)
+        let idSet = Set(currentKeyframe.picture.lines.map { $0.interID })
+        var isFilledFirst = false
         func otherNodes(color: Color, _ previousNext: PreviousNext, atRootInter i :Int) -> [Node] {
             let i = model.index(atRootInter: i)
             let keyframeView = elementViews[i]
-            let currentKeyframe = model.keyframe(atRootInter: model.rootInterIndex)
-            let idSet = Set(currentKeyframe.picture.lines.map { $0.interID })
             let dp = previousNext == .previous ?
             currentKeyframe.previousPosition : currentKeyframe.nextPosition
             if dp != .init() {
@@ -1209,9 +1210,18 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                     node.lineType = .color(.background)
                     return node
                 }
-                let nodes0 = keyframeView.linesView.elementViews
+                var nodes0 = keyframeView.linesView.elementViews
                     .filter { !idSet.contains($0.model.interID) }
                     .map { colorNode(with: $0) }
+                let fNodes: [Node]
+                if !isFilledFirst, let node = nodes0.first {
+                    nodes0.removeFirst()
+                    node.lineType = .color(color.with(multiplyOpacity: 6))
+                    fNodes = [node]
+                    isFilledFirst = true
+                } else {
+                    fNodes = []
+                }
                 let nodes1 = keyframeView.linesView.elementViews
                     .filter { idSet.contains($0.model.interID) }
                     .map { colorNode(with: $0) }
@@ -1229,7 +1239,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                         return [fNode, lNode]
                     }
                 
-                return [Node(children: nodes0, isClippingChildrenLines: true,
+                return fNodes + [Node(children: nodes0, isClippingChildrenLines: true,
                              path: .init(bounds), fillType: .color(color.with(multiplyOpacity: 3))),
                         Node(children: nodes1, isClippingChildrenLines: true,
                              path: .init(bounds), fillType: .color(color)),
@@ -1456,7 +1466,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
         let nP = model.currentKeyframe.nextPosition
         if !nP.isEmpty {
             let rki = model.rootIndex(atRootInter: model.rootInterIndex + 1)
-            pnPs[model.index(atRoot: rki)] = pP
+            pnPs[model.index(atRoot: rki)] = nP
         }
         
         let nlw = convertToWorldScale(max(lw * 1.5, lw * 2.5 * scale, 1 * scale))
@@ -5546,7 +5556,7 @@ final class SheetView: View, @unchecked Sendable {
                                          rootKeyframeI: Int)? {
             guard !isSelectedOnly || keyframeView.linesView.elementViews[i].isSelected,
                   line.uuColor != removingUUColor else { return nil }
-            if line.uuColor != Line.defaultUUColor && isNoneDefaultColorPlane {
+            if line.isColor && isNoneDefaultColorPlane {
                 if line.containsPressure(at: p - dp) {
                     return (linesView.elementViews[i], i, rki)
                 }
@@ -5567,6 +5577,11 @@ final class SheetView: View, @unchecked Sendable {
             if let n = update(i, model.animation.rootIndex, from: line) {
                 return n
             }
+        }
+        
+        if minDSq < animationView.convertFromWorldScale(60 * scale).squared, let minI, let minRKI {
+            return (animationView.elementViews[model.animation.index(atRoot: minRKI)]
+                .linesView.elementViews[minI], minI, minRKI)
         }
         
         if isEnabledPreviousNext && model.animation.keyframes.count > 1 {
@@ -6220,7 +6235,7 @@ final class SheetColorOwner {
     }
     
     func moveLine(with uuColor: UUColor, old oldUUColor: UUColor) {
-        if oldUUColor == Line.defaultUUColor && uuColor != Line.defaultUUColor {
+        if !Line.isColor(oldUUColor) && Line.isColor(uuColor) {
             if colorValue.keysLineIs.count >= 1 {
                 var removeKeyLines = [IndexValue<[Int]>]()
                 var insertKeyLines = [IndexValue<[IndexValue<Line>]>]()

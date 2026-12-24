@@ -958,6 +958,14 @@ extension Line {
         return nil
     }
     
+    static func isColor(_ uuColor: UUColor) -> Bool {
+        uuColor != Line.defaultUUColor
+        && uuColor != Line.splittableUUColor && uuColor != Line.splittedUUColor
+    }
+    var isColor: Bool {
+        Self.isColor(uuColor)
+    }
+    
     func with(size: Double) -> Self {
         var line = self
         line.size = size

@@ -942,6 +942,7 @@ final class APasteAction: Action {
         }
         
         rootView.cursor = .arrowWith(string: "Empty".localized)
+        Pasteboard.shared.copiedObjects = []
         return false
     }
     
@@ -1598,6 +1599,7 @@ final class APasteAction: Action {
             sheetView.unselect(isNewUndoGroup: &isNewUndoGroup)
         }
         rootView.cursor = .arrowWith(string: "Empty".localized)
+        Pasteboard.shared.copiedObjects = []
         return false
     }
     
@@ -2311,7 +2313,7 @@ final class APasteAction: Action {
                     isRootNewUndoGroup = false
                 }
                 updateUndoGroup(with: sheetView)
-                let bottomLines = nLines.filter { $0.uuColor != Line.defaultUUColor }
+                let bottomLines = nLines.filter { $0.isColor }
                 if bottomLines.isEmpty {
                     sheetView.append(nLines)
                     
@@ -2322,7 +2324,7 @@ final class APasteAction: Action {
                                     atKeyframe: sheetView.model.animation.index)
                     }
                 } else {
-                    let topLines = nLines.filter { $0.uuColor == Line.defaultUUColor }
+                    let topLines = nLines.filter { !$0.isColor }
                     sheetView.insert(bottomLines.enumerated()
                         .map { .init(value: $0.element, index: $0.offset) })
                     sheetView.append(topLines)

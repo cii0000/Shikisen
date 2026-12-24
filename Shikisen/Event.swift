@@ -375,10 +375,10 @@ extension Gesture {
     
     static let selectTime = Self(.swipe)
     static let keySelectTime = Self(modifier: [.control, .command], .drag)
-    static let goPrevious = Self(modifier: [.control], .z)
-    static let goNext = Self(modifier: [.control], .x)
-    static let goPreviousKeyframe = Self(modifier: [.control, .option], .z)
-    static let goNextKeyframe = Self(modifier: [.control, .option], .x)
+    static let goPrevious = Self(modifier: [.control, .option], .z)
+    static let goNext = Self(modifier: [.control, .option], .x)
+    static let goPreviousKeyframe = Self(modifier: [.control], .z)
+    static let goNextKeyframe = Self(modifier: [.control], .x)
     static let play = Self(.fourFingersTap)
     static let keyPlay = Self(modifier: [.control], .c)
     
@@ -407,6 +407,9 @@ extension Gesture {
     static let cut = Self(modifier: [.command], .x)
     static let copy = Self(modifier: [.command], .c)
     static let paste = Self(modifier: [.command], .v)
+    
+    static let controlCopy = Self(modifier: [.control], .c)
+    static let controlInterpolate = Self(modifier: [.control], .s)
     
     static let cutColor = Self(modifier: [.option, .command], .x)
     static let copyColor = Self(modifier: [.option, .command], .c)
