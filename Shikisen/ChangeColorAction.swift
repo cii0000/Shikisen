@@ -253,7 +253,7 @@ final class ChangeColorAction: Action {
                 if let sheetView = rootView.sheetView(at: p) {
                     owners = [sheetView.sheetColorOwner(at: sheetView.convertFromWorld(p),
                                                         isEnabledLinePlane: true,
-                                                        removingUUColor: Line.defaultUUColor,
+                                                        isEnabledWithoutLineColor: false,
                                                         scale: rootView.screenToWorldScale).value]
                 } else {
                     owners = []

@@ -408,9 +408,6 @@ extension Gesture {
     static let copy = Self(modifier: [.command], .c)
     static let paste = Self(modifier: [.command], .v)
     
-    static let controlCopy = Self(modifier: [.control], .c)
-    static let controlInterpolate = Self(modifier: [.control], .s)
-    
     static let cutColor = Self(modifier: [.option, .command], .x)
     static let copyColor = Self(modifier: [.option, .command], .c)
     

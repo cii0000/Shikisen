@@ -1784,8 +1784,7 @@ final class IOAction: Action {
                                 for result in sb.view.history.undoResults(to: toTopIndex) {
                                     let undoItem = try sb.view.history
                                         .undoItem(with: result, sb.view.model)
-                                    sb.view.update(undoItem,
-                                                   isMakeRect: false, isSleep: false)
+                                    sb.view.update(undoItem, isMakeRect: false, isSleep: false)
                                     switch undoItem {
                                     case .setSelection(let selection):
                                         if !selection.isEmpty {
@@ -1906,7 +1905,8 @@ final class IOAction: Action {
                                 emptyColor : mainBackgroundColor
                                 for ki in updateKIs {
                                     let node = sb.view.animationView.elementViews[ki].node
-                                    guard let image = Node(children: [node],
+                                    let bloomsNode = sb.view.animationView.elementViews[ki].bloomsNode
+                                    guard let image = Node(children: [node, bloomsNode],
                                                            pose: .init(position: origin),
                                                            path: Path(sheetBounds),
                                                            fillType: .color(backgroundColor))

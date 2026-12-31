@@ -1185,42 +1185,44 @@ final class APasteAction: Action {
                   let (lineView, li) = sheetView
             .lineTuple(at: sheetView.convertFromWorld(p),
                        scale: rootView.screenToWorldScale) {
-            
-            let sheetP = sheetView.convertFromWorld(p)
-            let t = Transform(translation: -sheetP)
-            let ssv = SheetValue(lines: [sheetView.animationView.convert(lineView.model, to: sheetView.node)],
-                                 planes: [], texts: [],
-                                 origin: sheetP,
-                                 scale: sheetView.animationView.convertToWorldScale(1),
-                                 id: sheetView.id,
-                                 rootKeyframeIndex: sheetView.model.animation.rootIndex,
-                                 isSelected: false) * t
-            Pasteboard.shared.copiedObjects = [.sheetValue(ssv)]
-            
-            if sheetView.model.isEnabledAnimation {
-                let scale = rootView.screenToWorldScale
-                let nodes = sheetView.animationView.interpolationNodes(from: [lineView.model.interID], scale: scale,
-                                                                       removeLineIndex: li)
-                if nodes.count > 1 {
-                    selectingLineNode.children = nodes
-                }
-            }
-            
-            sheetView.newUndoGroup()
-            sheetView.unselect()
-            
+            let animationP = sheetView.animationView.convertFromWorld(p)
             let line = lineView.model
             if rootView.isFullEdit,
                line.controls.count > 2,
-               let pi = lineView.model.mainPointSequence.nearestIndex(at: sheetP),
-               lineView.model.mainPoint(at: pi).distanceSquared(sheetP)
+               let pi = lineView.model.mainPointSequence.nearestIndex(at: animationP),
+               lineView.model.mainPoint(at: pi).distanceSquared(animationP)
                 < (lineView.model.mainPressure(at: pi) * line.size / 2).squared {
                 
                 var line = line
                 line.controls.remove(at: pi)
+                
+                sheetView.newUndoGroup()
+                sheetView.unselect()
                 sheetView.removeLines(at: [li])
                 sheetView.insert([IndexValue(value: line, index: li)])
             } else {
+                let sheetP = sheetView.convertFromWorld(p)
+                let t = Transform(translation: -sheetP)
+                let ssv = SheetValue(lines: [sheetView.animationView.convert(lineView.model, to: sheetView.node)],
+                                     planes: [], texts: [],
+                                     origin: sheetP,
+                                     scale: sheetView.animationView.convertToWorldScale(1),
+                                     id: sheetView.id,
+                                     rootKeyframeIndex: sheetView.model.animation.rootIndex,
+                                     isSelected: false) * t
+                Pasteboard.shared.copiedObjects = [.sheetValue(ssv)]
+                
+                if sheetView.model.isEnabledAnimation {
+                    let scale = rootView.screenToWorldScale
+                    let nodes = sheetView.animationView.interpolationNodes(from: [lineView.model.interID], scale: scale,
+                                                                           removeLineIndex: li)
+                    if nodes.count > 1 {
+                        selectingLineNode.children = nodes
+                    }
+                }
+                
+                sheetView.newUndoGroup()
+                sheetView.unselect()
                 sheetView.removeLines(at: [li])
             }
             return true
@@ -2186,7 +2188,7 @@ final class APasteAction: Action {
                                                      scale: rootView.screenToWorldScale),
                let (_, owners) = rootView.madeColorOwnersWithSelection(at: p,
                                                                        isEnabledLine: true,
-                                                                       removingUUColor: nil) {
+                                                                       isEnabledWithoutLineColor: true) {
                 let ownerDic = owners.reduce(into: [SheetView: [SheetColorOwner]]()) {
                     if $0[$1.sheetView] == nil {
                         $0[$1.sheetView] = [$1]
@@ -2862,7 +2864,7 @@ final class APasteAction: Action {
                                                      scale: rootView.screenToWorldScale),
                let (_, owners) = rootView.madeColorOwnersWithSelection(at: p,
                                                                        isEnabledLine: true,
-                                                                       removingUUColor: nil) {
+                                                                       isEnabledWithoutLineColor: true) {
                 let ownerDic = owners.reduce(into: [SheetView: [SheetColorOwner]]()) {
                     if $0[$1.sheetView] == nil {
                         $0[$1.sheetView] = [$1]

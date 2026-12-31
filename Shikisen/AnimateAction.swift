@@ -1364,8 +1364,9 @@ final class InterpolateAction: InputKeyEventAction {
                         .linesView.elementViews[idiv.index].node.path
                     let worldLinePath = sheetView.animationView.convertToWorld(linePath)
                     
-                    if ((!isInterpolated || !oIsInterpolated) && idLines.isEmpty)
-                        || (idLines.count == 1 && idLines[0] == line) {
+                    if !(oRootKI == nRootKI && !isInterpolated)
+                        && (((!isInterpolated || !oIsInterpolated) && idLines.isEmpty)
+                        || (idLines.count == 1 && idLines[0] == line)) {
                         
                         nodes.append(Node(path: worldLinePath,
                                           lineWidth: blw,

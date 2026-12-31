@@ -2468,9 +2468,6 @@ final class MoveSheetAction: DragEventAction {
                     self.sheetView = sheetView
                     sheetView.hideSelected()
                     
-                    let cd = 15 * rootView.screenToWorldScale
-                    let rd = 15 / .sqrt(2) * rootView.screenToWorldScale
-                    
                     if containsSelectedFrame,
                         let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
                         
@@ -2489,18 +2486,10 @@ final class MoveSheetAction: DragEventAction {
                         update(rect.minXMaxYPoint, .scaleLeftTop)
                         update(rect.maxXMinYPoint, .scaleRightBottom)
                         update(rect.maxXMaxYPoint, .scaleRightTop)
-                        update(rect.minXMidYPoint, .scaleLeft)
-                        update(rect.midXMinYPoint, .scaleBottom)
-                        update(rect.maxXMidYPoint, .scaleRight)
-                        update(rect.midXMaxYPoint, .scaleTop)
-                        update(rect.minXMinYPoint + .init(-rd, -rd), .scaleLeftBottom, false)
-                        update(rect.minXMaxYPoint + .init(-rd, rd), .scaleLeftTop, false)
-                        update(rect.maxXMinYPoint + .init(rd, -rd), .scaleRightBottom, false)
-                        update(rect.maxXMaxYPoint + .init(rd, rd), .scaleRightTop, false)
-                        update(rect.minXMidYPoint + .init(-cd, 0), .scaleLeft, false)
-                        update(rect.midXMinYPoint + .init(0, -cd), .scaleBottom, false)
-                        update(rect.maxXMidYPoint + .init(cd, 0), .scaleRight, false)
-                        update(rect.midXMaxYPoint + .init(0, cd), .scaleTop, false)
+                        update(rect.minXMidYPoint, .scaleLeft, false)
+                        update(rect.midXMinYPoint, .scaleBottom, false)
+                        update(rect.maxXMidYPoint, .scaleRight, false)
+                        update(rect.midXMaxYPoint, .scaleTop, false)
                         update(rect.minXMinYPoint.mid(rect.midXMinYPoint), .rotate)
                         update(rect.midXMinYPoint.mid(rect.maxXMinYPoint), .rotate)
                         update(rect.maxXMinYPoint.mid(rect.maxXMidYPoint), .rotate)
@@ -2525,7 +2514,7 @@ final class MoveSheetAction: DragEventAction {
                                                            scale: rootView.screenToWorldScale) {
                     let line = lineView.model
                     let d = line.minDistanceSquared(at: sheetView.animationView.convertFromWorld(p)).squareRoot()
-                    if d > 10 * rootView.screenToWorldScale,
+                    if d > 40 * rootView.screenToWorldScale,
                        let rect = sheetView.selectedFrame(scale: rootView.screenToWorldScale) {
                         typeRect = sheetView.convertToWorld(rect)
                         type = .warp
@@ -3034,7 +3023,7 @@ final class MoveLineAction: DragEventAction {
                                     .mid(line.controls.last!), at: 1)
                             }
                             
-                            line = line.warpedBezierWith(deltaPoint: dp, at: fol)
+                            line = line.warpedWith(deltaPoint: dp, at: fol == .first ? 0 : line.count - 1)
                             
                             if line.isSplitted {
                                 line.uuColor = Line.splittableUUColor
@@ -3052,8 +3041,7 @@ final class MoveLineAction: DragEventAction {
                             .first : (pointI == line.mainPointCount - 1 ? .last : nil)
                         if isSnappable, let firstOrLast {
                             let np = line.point(firstOrLast) + dp
-                            let nLine = line.warpedBezierWith(deltaPoint: dp - snapDP,
-                                                              at: firstOrLast)
+                            let nLine = line.warpedWith(deltaPoint: dp - snapDP, at: pointI)
                             var lines = sheetView.keyframeView.linesView.model
                             lines.remove(at: lineI)
                             let nnp = LineAction.snap(firstOrLast, nLine,
@@ -3085,7 +3073,7 @@ final class MoveLineAction: DragEventAction {
                             dp = (isSnapped ? snapP : np - snapDP) - line.point(firstOrLast)
                         }
                         
-                        line = line.warpedBezierWith(deltaPoint: dp, at: firstOrLast)
+                        line = line.warpedWith(deltaPoint: dp, at: pointI)
                         
                         if line.isSplitted {
                             line.uuColor = Line.splittableUUColor

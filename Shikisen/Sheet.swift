@@ -384,6 +384,9 @@ extension Animation: BeatRangeType {
     var mainBeat: Rational {
         rootBeat.loop(0 ..< localDurBeat) + beatRange.start
     }
+    func mainBeat(deltaBeat: Rational) -> Rational {
+        (rootBeat + deltaBeat).loop(0 ..< localDurBeat) + beatRange.start
+    }
     var mainSec: Rational {
         sec(fromBeat: mainBeat)
     }
@@ -584,7 +587,7 @@ extension Animation: BeatRangeType {
     mutating func goPrevious() {
         self.rootBeat = rootBeat(dx: -1, fromRoot: rootBeat, keyD: 1, otherD: 1)
     }
-    func rootBeat(dx: Double, fromRoot beganRootBeat: Rational, deltaBeat: Rational = .init(1, 4),
+    func rootBeat(dx: Double, fromRoot beganRootBeat: Rational, deltaBeat: Rational = .init(1),
                   keyD: Double = 17.5, otherD: Double = 8.75) -> Rational {
         var bws = keyframes.count.range.reduce(into: [Rational: Double]()) {
             $0[keyframes[$1].beat] = keyframes[$1].isKey ? keyD : otherD
@@ -821,8 +824,11 @@ extension Animation: BeatRangeType {
                                                           frameRate: Rational) {
             (Rational(60, k) * fps, fps)
         }
-        return (((1 ... 48).map { tempoAndFrameRate(fps: 24, k: $0) }
-                + (1 ... 120).map { tempoAndFrameRate(fps: 60, k: $0) })
+        return (((1 ... 30).map { tempoAndFrameRate(fps: 15, k: $0) }
+                 + (1 ... 40).map { tempoAndFrameRate(fps: 20, k: $0) }
+                 + (1 ... 48).map { tempoAndFrameRate(fps: 24, k: $0) }
+                 + (1 ... 60).map { tempoAndFrameRate(fps: 30, k: $0) }
+                 + (1 ... 120).map { tempoAndFrameRate(fps: 60, k: $0) })
         .filter { fpbPrime(fromTempo: $0.tempo, frameRate: $0.frameRate) != nil }
                 + (1 ..< 400).map { (Rational($0), 60) })
         .sorted { $0.tempo < $1.tempo }
@@ -1074,9 +1080,9 @@ extension SheetSelection {
     }
     mutating func insert(plane planeIs: Set<Int>, atKeyframe ki: Int) {
         if keyframeSelections[ki] != nil {
-            keyframeSelections[ki]?.lineIs.formUnion(planeIs)
+            keyframeSelections[ki]?.planeIs.formUnion(planeIs)
         } else {
-            keyframeSelections[ki] = .init(lineIs: planeIs)
+            keyframeSelections[ki] = .init(planeIs: planeIs)
         }
     }
 }

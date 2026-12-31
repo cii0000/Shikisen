@@ -279,7 +279,7 @@ extension Picture {
         
         var lps = [LinePoint](capacity: lines.count * 2)
         for (li, line) in lines.enumerated() {
-            let fp = line.firstPoint, lp = line.lastPoint, d = line.size / 2
+            let fp = line.firstPoint, lp = line.lastPoint, d = 0.5
             let length = line.length()
             lps.append(.init(p: fp, d: d, length: length, vector: -line.firstVector,
                              i: li, fol: .first, bounds: .init(fp, distance: scd * d)))

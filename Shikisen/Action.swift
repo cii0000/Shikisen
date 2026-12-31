@@ -323,7 +323,7 @@ final class RootAction: Action {
         case .redo: RedoAction(self)
         case .cut: CutAction(self)
         case .cutColor: CutColorAction(self)
-        case .copy, .controlCopy: CopyAction(self)
+        case .copy: CopyAction(self)
         case .copyColor: CopyColorAction(self)
         case .paste: PasteAction(self)
         case .insert: InsertAction(self)
@@ -332,7 +332,7 @@ final class RootAction: Action {
         case .cutDraft: CutDraftAction(self)
         case .fillAll: FillAllAction(self)
         case .cutColorsAll: CutColorsAllAction(self)
-        case .interpolate, .controlInterpolate: InterpolateAction(self)
+        case .interpolate: InterpolateAction(self)
         case .disconnect: DisconnectAction(self)
         case .changeToSuperscript: ChangeToSuperscriptAction(self)
         case .changeToSubscript: ChangeToSubscriptAction(self)
@@ -961,9 +961,18 @@ final class SelectAction: Action {
                 return
             }
             
-            let rect = AABB(firstP, p).rect
-            node.path = .init(rect, cornerRadius: min(rect.width / 2, rect.height / 2,
-                                                      2 * rootView.screenToWorldScale))
+//            if rootView.pov.rotation != 0 {
+//                let cp = firstP.mid(p)
+//                let transform = Transform(translation: -cp).rotated(by: -rootView.pov.rotation)
+//                let nRect = AABB(firstP * transform, p * transform).rect
+//                node.pose = .init(position: cp, rotation: rootView.pov.rotation)
+//                node.path = .init(nRect, cornerRadius: min(nRect.width / 2, nRect.height / 2,
+//                                                          2 * rootView.screenToWorldScale))
+//            } else {
+                let rect = AABB(firstP, p).rect
+                node.path = .init(rect, cornerRadius: min(rect.width / 2, rect.height / 2,
+                                                          2 * rootView.screenToWorldScale))
+//            }
             
             if rootView.isEditingSheet, let sheetView = firstSheetView,
                 let ti = firstTextI, ti < sheetView.model.texts.count,

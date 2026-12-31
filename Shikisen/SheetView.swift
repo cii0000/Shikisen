@@ -336,32 +336,35 @@ final class KeyframeView: BindableView, @unchecked Sendable {
                 }
             }
         }
-        var bloomVs = [Color: [V]]()
-        
-        var noneUpdateIDs = Set<String>()
+        var bloomVs = [Color: [V]](), updateKeys = Set<Color>()
         linesView.elementViews.forEach {
             guard $0.model.uuColor.value.isDrawableBloom else { return }
+            bloomVs.append(.line(path: $0.node.path, lineWidth: $0.model.size, id: $0.id),
+                           forKey: $0.model.uuColor.value)
             if $0.needsUpdateBloom {
-                bloomVs.append(.line(path: $0.node.path, lineWidth: $0.model.size, id: $0.id),
-                               forKey: $0.model.uuColor.value)
+                updateKeys.insert($0.model.uuColor.value)
                 $0.needsUpdateBloom = false
-            } else {
-                noneUpdateIDs.insert($0.id.uuidString)
             }
         }
         planesView.elementViews.forEach {
             guard $0.model.uuColor.value.isDrawableBloom else { return }
+            bloomVs.append(.plane(path: $0.node.path, id: $0.id),
+                           forKey: $0.model.uuColor.value)
             if $0.needsUpdateBloom {
-                bloomVs.append(.plane(path: $0.node.path, id: $0.id),
-                               forKey: $0.model.uuColor.value)
+                updateKeys.insert($0.model.uuColor.value)
                 $0.needsUpdateBloom = false
-            } else {
-                noneUpdateIDs.insert($0.id.uuidString)
             }
         }
         
-        let oldNodes = bloomsNode.children.filter {
-            $0.name.split(separator: "|").contains { noneUpdateIDs.contains(String($0)) }
+        let idss = bloomsNode.children.map { Set($0.name.split(separator: "|").map { String($0) }) }
+        var oldNodes = [Node]()
+        for (key, value) in bloomVs {
+            if !updateKeys.contains(key),
+               let i = idss.firstIndex(where: { $0 == Set(value.map { $0.id.uuidString }) }) {
+                
+                bloomVs[key] = nil
+                oldNodes.append(bloomsNode.children[i])
+            }
         }
         
         var nNodes = [Node]()
@@ -377,7 +380,6 @@ final class KeyframeView: BindableView, @unchecked Sendable {
             guard let allB else { continue }
             let allSize = (Int(allB.width) + kernelW - 1).nextPow2()
             * (Int(allB.height) + kernelW - 1).nextPow2()
-//            print(subSize, allSize, vs.count == 1 || subSize * 2 <= allSize)
             if vs.count == 1 || subSize * 2 <= allSize {
                 nNodes += vs.compactMap {
                     let n = switch $0 {
@@ -1482,7 +1484,7 @@ final class AnimationView: TimelineView, @unchecked Sendable {
                 }
                 if isAppend, idSet.contains(line.interID) {
                     if let node = lineNodeDic[line.controls] {
-                        node.lineWidth = nlw * 3
+                        node.lineWidth = nlw * 1.5
                         node.lineType = .color(removeLineIndex != nil ? .removing : .selected)
                     } else {
                         func node(pnP: Point = .init()) -> Node {
@@ -1781,11 +1783,8 @@ final class SheetView: View, @unchecked Sendable {
             return frameNodes
         }
         let allPs = rect.allPoints
-        let allRPs = rect.allPoints(outsetDistance: 15 * scale)
-        frameNodes.append(.init(path: .init(zip(allPs, allRPs).map { .init([$0, $1]) }),
-                                lineWidth: scale, lineType: .color(.selected)))
         let cp = rect.centerPoint
-        let knobNodes = (allPs + allRPs).map {
+        let knobNodes = allPs.map {
             Node(name: "knob",
                  pose: .init(position: $0, scale: .init(square: scale)),
                  path: Path(circleRadius: 3),
@@ -2124,7 +2123,7 @@ final class SheetView: View, @unchecked Sendable {
         if model.score.isEnabled, let selectedFrame = scoreView.selectedFrame {
             rect += convert(selectedFrame, from: scoreView.node)
         }
-        return rect?.outset(by: 24 * scale)
+        return rect?.outset(by: 50 * scale)
     }
     func updateSelectedColor(isMain: Bool) {
         animationView.timelineNode.children.forEach {
@@ -2207,9 +2206,8 @@ final class SheetView: View, @unchecked Sendable {
             return frame.edges.contains { $0.distanceSquared(from: p) < edSq }
         } else {
             let dSq = (Sheet.moveKnobEditDistance * scale).squared
-            let edSq = (Sheet.moveKnobEditDistance / 2 * scale).squared
-            return (frame.allPoints + frame.allPoints(outsetDistance: 12 * scale)).contains { $0.distanceSquared(p) < dSq }
-            || frame.edges.contains { $0.distanceSquared(from: p) < edSq }
+            return frame.allPoints.contains { $0.distanceSquared(p) < dSq }
+            || frame.edges.contains { $0.distanceSquared(from: p) < dSq }
         }
     }
     func selectedFrameDistanceSquared(_ p: Point, scale: Double) -> Double? {
@@ -2218,7 +2216,7 @@ final class SheetView: View, @unchecked Sendable {
         let maxEDSq = (Sheet.moveKnobEditDistance / 2 * scale).squared
         var minDSq = Double.infinity
         if !model.score.isEnabled {
-            (frame.allPoints + frame.allPoints(outsetDistance: 12 * scale)).forEach {
+            frame.allPoints.forEach {
                 let dSq = $0.distanceSquared(p)
                 if dSq < minDSq && dSq < maxDSq {
                     minDSq = dSq
@@ -3597,12 +3595,12 @@ final class SheetView: View, @unchecked Sendable {
                          isEnabledLine: Bool = true, isEnabledLinePlane: Bool = true,
                          isEnabledAlwaysAnimation: Bool = false,
                          isEnabledEmpty: Bool = true,
-                         removingUUColor: UUColor? = Line.defaultUUColor,
+                         isEnabledWithoutLineColor: Bool = false,
                          scale: Double) -> (isLine: Bool, value: SheetColorOwner) {
         if isEnabledLine,
            let (lineView, li) = lineTuple(at: p,
                                           isEnabledPlane: isEnabledLinePlane,
-                                          removingUUColor: removingUUColor,
+                                          isEnabledWithoutLineColor: isEnabledWithoutLineColor,
                                           scale: scale) {
             let uuColor = lineView.model.uuColor
             
@@ -3804,6 +3802,7 @@ final class SheetView: View, @unchecked Sendable {
     }
     @discardableResult
     func update(_ item: SheetUndoItem,
+                isUpdateBloom: Bool = true,
                 isMakeRect: Bool = false,
                 isSleep: Bool = false) -> (rect: Rect?, nodes: [Node]) {
         selectedTextView = nil
@@ -3926,7 +3925,7 @@ final class SheetView: View, @unchecked Sendable {
             }
             
         case .appendPlanes(let planes):
-            appendNode(planes)
+            appendNode(planes, isUpdateBloom: isUpdateBloom)
             updatePreviousNext()
             if isMakeRect {
                 let rect = planesView.elementViews[(planesView.elementViews.count - planes.count)...]
@@ -3945,15 +3944,15 @@ final class SheetView: View, @unchecked Sendable {
                             $0 += animationView.convert(b, to: node)
                         }
                     }
-                removeLastsPlaneNode(count: count)
+                removeLastsPlaneNode(count: count, isUpdateBloom: isUpdateBloom)
                 updatePreviousNext()
                 return (rect, [])
             } else {
-                removeLastsPlaneNode(count: count)
+                removeLastsPlaneNode(count: count, isUpdateBloom: isUpdateBloom)
                 updatePreviousNext()
             }
         case .insertPlanes(let pivs):
-            insertNode(pivs)
+            insertNode(pivs, isUpdateBloom: isUpdateBloom)
             updatePreviousNext()
             if isMakeRect {
                 let rect = pivs.reduce(into: Rect?.none) {
@@ -4010,18 +4009,18 @@ final class SheetView: View, @unchecked Sendable {
                         $0 += animationView.convert(b, to: node)
                     }
                 }
-                removePlanesNode(at: planeIs)
+                removePlanesNode(at: planeIs, isUpdateBloom: isUpdateBloom)
                 updatePreviousNext()
                 return (rect, [])
             } else {
-                removePlanesNode(at: planeIs)
+                removePlanesNode(at: planeIs, isUpdateBloom: isUpdateBloom)
                 updatePreviousNext()
             }
         case .setPlaneValue(let planeValue):
             let planeIs = planeValue.moveIndexValues.map {
                 IndexValue(value: planesView.elementViews[$0.value].model, index: $0.index)
             }
-            setNode(planeValue.planes)
+            setNode(planeValue.planes, isUpdateBloom: isUpdateBloom)
             if isMakeRect {
                 let rect = planesView.elementViews
                     .reduce(into: Rect?.none) {
@@ -4029,11 +4028,11 @@ final class SheetView: View, @unchecked Sendable {
                             $0 += animationView.convert(b, to: node)
                         }
                     }
-                insertNode(planeIs)
+                insertNode(planeIs, isUpdateBloom: isUpdateBloom)
                 updatePreviousNext()
                 return (rect, [])
             } else {
-                insertNode(planeIs)
+                insertNode(planeIs, isUpdateBloom: isUpdateBloom)
                 updatePreviousNext()
             }
         case .setKeyPlaneValues(let kvs):
@@ -4075,7 +4074,7 @@ final class SheetView: View, @unchecked Sendable {
                         $0.isHiddenPoints = animationView.editGrid != .full
                     }
                     setDraftNode([Line]())
-                    setNode(draftPlanesView.model)
+                    setNode(draftPlanesView.model, isUpdateBloom: isUpdateBloom)
                     setDraftNode([Plane]())
                 }
             } else {
@@ -4083,7 +4082,7 @@ final class SheetView: View, @unchecked Sendable {
                     setDraftNode(linesView.model)
                     setNode([Line]())
                     setDraftNode(planesView.model)
-                    setNode([Plane]())
+                    setNode([Plane](), isUpdateBloom: isUpdateBloom)
                 }
             }
             updateTimeline()
@@ -4093,7 +4092,7 @@ final class SheetView: View, @unchecked Sendable {
             }
         case .setPicture(let picture):
             setNode(picture.lines)
-            setNode(picture.planes)
+            setNode(picture.planes, isUpdateBloom: isUpdateBloom)
             animationView.updateTimelineAtCurrentKeyframe()
             updatePreviousNext()
             if isMakeRect {
@@ -4158,7 +4157,7 @@ final class SheetView: View, @unchecked Sendable {
             }
             
         case .changedColors(let colorValue):
-            changeColorsNode(colorValue)
+            changeColorsNode(colorValue, isUpdateBloom: isUpdateBloom)
             
             if isMakeRect {
                 let rect = colorValue.planeIs.reduce(into: Rect?.none) {
@@ -4878,31 +4877,41 @@ final class SheetView: View, @unchecked Sendable {
         animationView.updateTimelineAtCurrentKeyframe()
     }
     
-    private func appendNode(_ planes: [Plane]) {
+    private func appendNode(_ planes: [Plane], isUpdateBloom: Bool) {
         planesView.append(planes)
-        keyframeView.updateBlooms()
+        if isUpdateBloom {
+            keyframeView.updateBlooms()
+        }
     }
-    private func removeLastsPlaneNode(count: Int) {
+    private func removeLastsPlaneNode(count: Int, isUpdateBloom: Bool) {
         planesView.removeLasts(count: count)
-        keyframeView.updateBlooms()
+        if isUpdateBloom {
+            keyframeView.updateBlooms()
+        }
     }
     private func insertNode(_ livs: [IndexValue<Line>]) {
         linesView.insert(livs)
     }
-    private func insertNode(_ pivs: [IndexValue<Plane>]) {
+    private func insertNode(_ pivs: [IndexValue<Plane>], isUpdateBloom: Bool) {
         planesView.insert(pivs)
-        keyframeView.updateBlooms()
+        if isUpdateBloom {
+            keyframeView.updateBlooms()
+        }
     }
-    private func removePlanesNode(at planeIs: [Int]) {
+    private func removePlanesNode(at planeIs: [Int], isUpdateBloom: Bool) {
         planesView.remove(at: planeIs)
-        keyframeView.updateBlooms()
+        if isUpdateBloom {
+            keyframeView.updateBlooms()
+        }
     }
     private func setNode(_ lines: [Line]) {
         linesView.model = lines
     }
-    private func setNode(_ planes: [Plane]) {
+    private func setNode(_ planes: [Plane], isUpdateBloom: Bool) {
         planesView.model = planes
-        keyframeView.updateBlooms()
+        if isUpdateBloom {
+            keyframeView.updateBlooms()
+        }
     }
     private func setDraftNode(_ lines: [Line]) {
         draftLinesView.model = lines
@@ -5523,18 +5532,18 @@ final class SheetView: View, @unchecked Sendable {
     }
     func lineTuple(at p: Point, isEnabledPlane: Bool = false,
                    isSelectedOnly: Bool = false,
-                   removingUUColor: UUColor? = nil,
+                   isEnabledWithoutLineColor: Bool = true,
                    scale: Double) -> (lineView: SheetLineView, lineIndex: Int)? {
         guard let v = lineTuple(at: p,
                                 isEnabledPlane: isEnabledPlane,
                                 isSelectedOnly: isSelectedOnly,
-                                removingUUColor: removingUUColor,
+                                isEnabledWithoutLineColor: isEnabledWithoutLineColor,
                                 isEnabledPreviousNext: false, scale: scale) else { return nil }
         return (v.lineView, v.lineIndex)
     }
     func lineTuple(at p: Point, isEnabledPlane: Bool = false,
                    isSelectedOnly: Bool = false,
-                   removingUUColor: UUColor? = nil,
+                   isEnabledWithoutLineColor: Bool = true,
                    isEnabledPreviousNext: Bool, isEnabledAlwaysPreviousNext: Bool = false,
                    scale: Double) -> (lineView: SheetLineView,
                                       lineIndex: Int, rootKeyframeI: Int)? {
@@ -5555,7 +5564,7 @@ final class SheetView: View, @unchecked Sendable {
                     from line: Line) -> (lineView: SheetLineView, lineIndex: Int,
                                          rootKeyframeI: Int)? {
             guard !isSelectedOnly || keyframeView.linesView.elementViews[i].isSelected,
-                  line.uuColor != removingUUColor else { return nil }
+                  isEnabledWithoutLineColor || line.isColor else { return nil }
             if line.isColor && isNoneDefaultColorPlane {
                 if line.containsPressure(at: p - dp) {
                     return (linesView.elementViews[i], i, rki)

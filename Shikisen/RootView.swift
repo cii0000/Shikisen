@@ -3603,7 +3603,7 @@ final class RootView: View, @unchecked Sendable {
                         isEnabledLine: Bool = true,
                         isEnabledAlwaysAnimation: Bool = false,
                         isEnabledEmpty: Bool = true,
-                        removingUUColor: UUColor? = Line.defaultUUColor) -> [SheetColorOwner] {
+                        isEnabledWithoutLineColor: Bool = false) -> [SheetColorOwner] {
         guard let sheetView = madeSheetView(at: p) else {
             return []
         }
@@ -3612,13 +3612,13 @@ final class RootView: View, @unchecked Sendable {
                                           isEnabledLine: isEnabledLine,
                                           isEnabledAlwaysAnimation: isEnabledAlwaysAnimation,
                                           isEnabledEmpty: isEnabledEmpty,
-                                          removingUUColor: removingUUColor,
+                                          isEnabledWithoutLineColor: isEnabledWithoutLineColor,
                                           scale: screenToWorldScale).value]
     }
     func madeColorOwnersWithSelection(at p: Point,
                                       isEnabledLine: Bool = true,
                                       isEnabledLinePlane: Bool = true,
-                                      removingUUColor: UUColor? = Line.defaultUUColor) -> (firstUUColor: UUColor,
+                                      isEnabledWithoutLineColor: Bool = false) -> (firstUUColor: UUColor,
                                                                                            owners: [SheetColorOwner])? {
         guard let sheetView = madeSheetView(at: p) else { return nil }
         
@@ -3627,7 +3627,7 @@ final class RootView: View, @unchecked Sendable {
             let (isLine, topOwner) = sheetView.sheetColorOwner(at: sheetP,
                                                                isEnabledLine: isEnabledLine,
                                                                isEnabledLinePlane: isEnabledLinePlane,
-                                                               removingUUColor: nil,
+                                                               isEnabledWithoutLineColor: true,
                                                                scale: screenToWorldScale)
             var colorOwners = [SheetColorOwner]()
             for co in sheetView.sheetColorOwnerWithSelection(isLine: isLine) {
@@ -3639,7 +3639,7 @@ final class RootView: View, @unchecked Sendable {
             let (_, topOwner) = sheetView.sheetColorOwner(at: sheetP,
                                                           isEnabledLine: isEnabledLine,
                                                           isEnabledLinePlane: isEnabledLinePlane,
-                                                          removingUUColor: removingUUColor,
+                                                          isEnabledWithoutLineColor: isEnabledWithoutLineColor,
                                                           scale: screenToWorldScale)
             let colorOwners: [SheetColorOwner] = if let co = sheetView
                 .sheetColorOwner(with: topOwner.uuColor) { [co] } else { [] }
